@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Windhover trade bridge</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <p id="elsewhere" class="elsewhere" hidden>Active only on the Path of Exile 2 trade site</p>
+  <main id="main" hidden>
+  <header>
+    <img src="icons/icon-32.png" alt="" width="24" height="24">
+    <h1>Windhover trade bridge</h1>
+  </header>
+  <p id="status" class="status">…</p>
+  <label class="switch">
+    <input type="checkbox" id="on">
+    <span>Pass trade listings to Windhover</span>
+  </label>
+  <details id="saw">
+    <summary>What it saw</summary>
+    <pre id="diag"></pre>
+    <button type="button" id="reset">Count again</button>
+  </details>
+  <p class="help">Only on www.pathofexile.com/trade2/search/poe2. It reads the listings your trade page
+    already loaded and passes them to Windhover on this PC. It sends no requests, never
+    clicks, searches or loads more, never reads cookies, and stores nothing. Live searches
+    are left alone.</p>
+  <p class="help">This product isn't affiliated with or endorsed by Grinding Gear Games in
+    any way.</p>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

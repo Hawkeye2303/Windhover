@@ -1,0 +1,11 @@
+Item Class: Belt
+Rarity: Unique
+Utility Belt
+--------
+Item Level: 79
+--------
+Has 1 Charm Slot (implicit)
+20% of Flask Recovery applied Instantly (implicit)
+--------
+--------
+Unidentified

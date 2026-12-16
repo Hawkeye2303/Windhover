@@ -1,0 +1,25 @@
+Item Class: Boots
+Rarity: Rare
+Bramble Trail
+Fortress Sabatons
+--------
+Quality: +20% (augmented)
+Armour: 176 (augmented)
+Evasion Rating: 161 (augmented)
+--------
+Requires: Level 75, 56 Str, 56 Dex
+--------
+Sockets: S 
+--------
+Item Level: 80
+--------
+Bonded: +20 to maximum Life (rune)
+Bonded: +20 to maximum Mana (rune)
++18% to Cold Resistance (rune)
+--------
+30% increased Movement Speed
++94 to maximum Mana
++101 to maximum Life
+16% increased Rarity of Items found
++39% to Lightning Resistance
+9.7 Life Regeneration per second

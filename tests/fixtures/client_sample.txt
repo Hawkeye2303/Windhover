@@ -1,0 +1,31 @@
+2026/09/22 21:40:00 ***** LOG FILE OPENING *****
+2026/09/22 21:40:00 23000000 84b56fbd [INFO Client 1234] [JOB] Irrecoverable Exception Callback: SET
+2026/09/22 21:40:05 23005000 7fbd1225 [INFO Client 1234] [WINDOW] Gained focus
+2026/09/22 21:40:10 23010000 2d8e64dd [DEBUG Client 1234] Got Instance Details from login server
+2026/09/22 21:40:10 23010010 91c6cc1 [INFO Client 1234] Connecting to instance server at 192.0.2.10:21360
+2026/09/22 21:40:11 23010100 2caa229f [DEBUG Client 1234] Generating level 65 area "HideoutCanal" with seed 1
+2026/09/22 21:40:11 23010200 7fbd1225 [INFO Client 1234] [SCENE] Set Source [Canal Hideout]
+2026/09/22 21:40:15 23014000 4cba6a94 [INFO Client 1234] [LOADING SCREEN] (Canal Hideout) Duration = 4.92558 seconds
+2026/09/22 21:41:00 23059000 7fbd1225 [INFO Client 1234] [SCENE] Set Source [Atlas]
+2026/09/22 21:50:33 23828250 2caa229f [DEBUG Client 1234] Generating level 80 area "MapAlpineRidge" with seed 1968127988
+2026/09/22 21:50:41 23836937 4cba6a94 [INFO Client 1234] [LOADING SCREEN] (Alpine Ridge) Duration = 8.82031 seconds
+2026/09/22 21:50:45 23840000 1a62086e [WARN Client 1234] Matching object found for InstanceClientActionUpdate, but no matching action was found on object to update.
+2026/09/22 21:51:00 23855000 3ef23348 [INFO Client 1234] : OtherPlayer has joined the area.
+2026/09/22 21:52:00 23915000 3ef23348 [INFO Client 1234] #ChatPerson: TestHero has been slain.
+2026/09/22 21:52:01 23916000 3ef23348 [INFO Client 1234] @From ChatPerson: : TestHero has been slain.
+2026/09/22 21:52:02 23917000 3ef23348 [INFO Client 1234] $Seller: WTS stuff
+2026/09/22 21:52:03 23918000 3ef23348 [INFO Client 1234] %PartyFriend: : AFK mode is now ON.
+2026/09/22 21:52:04 23919000 3ef23348 [INFO Client 1234] &GuildMate: Generating level 80 area "MapFake" with seed 1
+2026/09/22 21:53:00 23975000 3ef23348 [INFO Client 1234] : TestHero has been slain.
+2026/09/22 21:53:30 24005000 3ef23348 [INFO Client 1234] : OtherPlayer has committed suicide.
+2026/09/22 21:54:00 24035000 3ef23348 [INFO Client 1234] : TestHero (Huntress) is now level 86
+2026/09/22 21:54:01 24036000 3ef23348 [INFO Client 1234] : Other_Player_2 (Gemling Legionnaire) is now level 25
+2026/09/22 21:54:30 24065000 3ef23348 [INFO Client 1234] The King in the Mists: You've returned... to me...
+2026/09/22 21:55:00 24095000 3ef23348 [INFO Client 1234] : 9 Items identified
+2026/09/22 21:56:00 24155000 7fbd1225 [INFO Client 1234] [WINDOW] Lost focus
+2026/09/22 21:57:14 24229000 2caa229f [DEBUG Client 1234] Generating level 65 area "HideoutCanal" with seed 1
+2026/09/22 21:57:22 24237000 2caa229f [DEBUG Client 1234] Generating level 80 area "MapAlpineRidge" with seed 1968127988
+2026/09/22 21:58:00 24275000 3ef23348 [INFO Client 1234] : AFK mode is now ON. Autoreply "This player is AFK."
+2026/09/22 21:59:00 24335000 3ef23348 [INFO Client 1234] : AFK mode is now OFF.
+2026/09/22 22:00:00 24395000 3ef23348 [INFO Client 1234] Abnormal disconnect: This operation requires the account to be logged in.
+2026/09/22 22:01:00 24455000 3ef23348 [INFO Client 1234] Closing game gracefully

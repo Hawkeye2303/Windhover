@@ -1,0 +1,115 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/2986e220b3/CurrencyModValues.png",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lBZGRNb2RUb1JhcmUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/ad7c366789/CurrencyAddModToRare.png",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/c0ca392a78/CurrencyRerollRare.png",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 387.3,
+   "chaos": 11.3
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": "greater-essence-of-ice",
+   "primaryValue": 0.01248,
+   "volumePrimaryValue": 0.01248,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 0.2069,
+   "sparkline": {
+    "totalChange": 11.54,
+    "data": [
+     -30.36,
+     99.24,
+     36.54,
+     44.43,
+     84.62,
+     55.58,
+     11.54
+    ]
+   }
+  },
+  {
+   "id": "essence-of-seeking",
+   "primaryValue": 0.001291,
+   "volumePrimaryValue": 0.0004303,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 2,
+   "sparkline": {
+    "totalChange": -50.0,
+    "data": [
+     0,
+     null,
+     0,
+     null,
+     null,
+     null,
+     -50.0
+    ]
+   }
+  },
+  {
+   "id": "essence-of-ruin",
+   "primaryValue": 0.002582,
+   "volumePrimaryValue": 0.0004303,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 1,
+   "sparkline": {
+    "totalChange": 0,
+    "data": [
+     null,
+     0,
+     null,
+     0,
+     0,
+     null,
+     0
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "greater-essence-of-ice",
+   "name": "Greater Essence of Ice",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvRXNzZW5jZS9HcmVhdGVyQ29sZEVzc2VuY2UiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/e5224bace0/GreaterColdEssence.png",
+   "category": "Essences",
+   "detailsId": "greater-essence-of-ice"
+  },
+  {
+   "id": "essence-of-seeking",
+   "name": "Essence of Seeking",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvRXNzZW5jZS9Dcml0aWNhbEVzc2VuY2UiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/febf231da7/CriticalEssence.png",
+   "category": "Essences",
+   "detailsId": "essence-of-seeking"
+  },
+  {
+   "id": "essence-of-ruin",
+   "name": "Essence of Ruin",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvRXNzZW5jZS9DaGFvc0Vzc2VuY2UiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/5f0d3c7014/ChaosEssence.png",
+   "category": "Essences",
+   "detailsId": "essence-of-ruin"
+  }
+ ]
+}

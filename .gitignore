@@ -1,0 +1,73 @@
+# ---- Project-specific: never commit these ----
+# Real game logs contain private chat, whispers and other players' names.
+samples/
+# Local databases (loot logs, sessions, price caches)
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm
+# Secrets / credentials
+.env
+.env.*
+!.env.example
+*.secret
+credentials*.json
+secrets*.json
+# Per-user runtime data (settings, caches, logs written by the app)
+userdata/
+# Dated copies of userdata/ made before a merge (docs/architecture.md)
+backups/
+cache/
+*.log
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+*.spec
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Testing / tooling
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.tox/
+
+# ---- Editors / OS ----
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Claude Code local settings
+.claude/settings.json
+.claude/settings.local.json
+
+# Raw community data downloaded for tools/build_regex_data.py (never committed: GGG-owned data)
+data_raw/
+
+# Build tools and outputs of tools\build_installer.bat (docs/installer.md): never committed
+.build-tools/
+!packaging/windhover.spec

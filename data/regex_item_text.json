@@ -1,0 +1,165 @@
+{
+  "_comment": "How items read in the game's advanced copy (Ctrl+Alt+C): the fixed lines a regex search can meet besides mod lines. Ours, from the copies in tests/fixtures/items/advanced/ and RePoE-fork's base items (bases, tablet implicits). Read by the Windhover regex engine (regex_engine/) and by the semantic tests (tests/regex_semantics.py); docs/regex-engine-spec.md section 2.",
+  "common": {
+    "class_line": "Item Class: {item_class}",
+    "rarity_line": "Rarity: {rarity}",
+    "rarities": [
+      "Normal",
+      "Magic",
+      "Rare",
+      "Unique"
+    ],
+    "separator": "--------",
+    "item_level_line": "Item Level: {level}",
+    "header_lines": [
+      "{{ {kind} Modifier \"{name}\" (Tier: {tier}) }}",
+      "{{ {kind} Modifier \"{name}\" }}",
+      "{ Implicit Modifier }"
+    ],
+    "unscalable": " — Unscalable Value",
+    "augmented": " (augmented)",
+    "corrupted_line": "Corrupted",
+    "rare_names": [
+      "Bleak Direction",
+      "Empyrean Myth",
+      "Grim Hold",
+      "Dread Song",
+      "Storm Trail",
+      "Hate Ward"
+    ]
+  },
+  "waystone": {
+    "item_class": "Waystones",
+    "base": "Waystone (Tier {tier})",
+    "tiers": [
+      1,
+      16
+    ],
+    "revives_line": "Revives Available: {revives}",
+    "revives": [
+      0,
+      6
+    ],
+    "property_line": "{label}: +{value}%",
+    "property_max": 300,
+    "properties": [
+      {
+        "key": "item_rarity",
+        "label": "Item Rarity",
+        "short": "Item rarity"
+      },
+      {
+        "key": "pack_size",
+        "label": "Pack Size",
+        "short": "Pack size"
+      },
+      {
+        "key": "monster_rarity",
+        "label": "Monster Rarity",
+        "short": "Monster rarity"
+      },
+      {
+        "key": "monster_effectiveness",
+        "label": "Monster Effectiveness",
+        "short": "Effectiveness"
+      },
+      {
+        "key": "drop_chance",
+        "label": "Waystone Drop Chance",
+        "short": "Waystone chance",
+        "note": "Waystone Chance"
+      }
+    ],
+    "footer": "Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once."
+  },
+  "tablet": {
+    "item_class": "Tablet",
+    "uses_line": "{uses} uses remaining",
+    "uses_line_one": "1 use remaining",
+    "uses": [
+      1,
+      18
+    ],
+    "uses_new": 10,
+    "_uses_comment": "10 on every copied magic or rare tablet, 1 on a copied unique (\"1 use remaining\"); up to 18 is assumed (not seen in a copy).",
+    "types": [
+      {
+        "key": "breach",
+        "label": "Breach",
+        "base": "Breach Tablet",
+        "tag": "breach",
+        "implicit": "Adds an Otherworldy Breach to a Map"
+      },
+      {
+        "key": "expedition",
+        "label": "Expedition",
+        "base": "Expedition Tablet",
+        "tag": "expedition",
+        "implicit": "Adds a Kalguuran Expedition to a Map"
+      },
+      {
+        "key": "delirium",
+        "label": "Delirium",
+        "base": "Delirium Tablet",
+        "tag": "delirium",
+        "implicit": "Adds a Mirror of Delirium to a Map"
+      },
+      {
+        "key": "ritual",
+        "label": "Ritual",
+        "base": "Ritual Tablet",
+        "tag": "ritual",
+        "implicit": "Adds Ritual Altars to a Map"
+      },
+      {
+        "key": "irradiated",
+        "label": "Irradiated",
+        "base": "Irradiated Tablet",
+        "tag": "",
+        "implicit": "Adds Irradiated to a Map"
+      },
+      {
+        "key": "overseer",
+        "label": "Overseer",
+        "base": "Overseer Tablet",
+        "tag": "map_boss",
+        "implicit": "Empowers the Map Boss of a Map"
+      },
+      {
+        "key": "abyss",
+        "label": "Abyss",
+        "base": "Abyss Tablet",
+        "tag": "abyss",
+        "implicit": "Adds Abysses to a Map"
+      },
+      {
+        "key": "temple",
+        "label": "Temple",
+        "base": "Temple Tablet",
+        "tag": "incursion",
+        "implicit": "Adds Vaal Beacons to a Map"
+      }
+    ],
+    "any_type_tag": "default",
+    "footer": "Can be used in a personal Map Device to add modifiers to a Map."
+  },
+  "relic": {
+    "item_class": "Relics",
+    "bases": [
+      "Urn Relic",
+      "Seal Relic",
+      "Amphora Relic",
+      "Tapestry Relic",
+      "Vase Relic",
+      "Coffer Relic",
+      "Incense Relic"
+    ],
+    "footer": "Place this item on the Relic Altar at the start of the Trial of the Sekhemas",
+    "other_wordings": {
+      "_comment": "Relic.json holds one wording per mod; a tier worded differently (RePoE's relic mod tiers, in data/regex_own/lines.json) is listed here: an item showing it has the mod.",
+      "# additional Rooms are revealed on the Trial Map": [
+        "An additional Room is revealed on the Trial Map"
+      ]
+    }
+  }
+}

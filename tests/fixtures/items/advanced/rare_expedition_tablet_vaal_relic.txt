@@ -1,0 +1,21 @@
+Item Class: Tablet
+Rarity: Rare
+Ancient Provocation
+Expedition Tablet
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+Adds a Kalguuran Expedition to a Map
+10 uses remaining
+--------
+{ Prefix Modifier "Challenger's" (Tier: 1) }
+Monsters have 14(10-15)% increased Effectiveness
+{ Prefix Modifier "Elevated" (Tier: 1) }
+13(12-18)% increased Experience gain in Map
+{ Suffix Modifier "of Treasure" (Tier: 1) }
+Expeditions contain 2(1-2) buried Strongboxes in Map
+{ Suffix Modifier "of the Past" (Tier: 1) }
+Expeditions contain 1 Vaal Relic in Map
+--------
+Can be used in a personal Map Device to add modifiers to a Map.

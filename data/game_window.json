@@ -1,0 +1,5 @@
+{
+  "_comment": "How the PoE2 game window is recognised (exact match on both). Verified in-game 2026-12-04; re-check with tools/show_foreground_window.py after patches.",
+  "titles": ["Path of Exile 2"],
+  "classes": ["POEWindowClass"]
+}

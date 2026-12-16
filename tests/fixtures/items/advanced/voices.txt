@@ -1,0 +1,17 @@
+Item Class: Jewels
+Rarity: Unique
+Voices
+Sapphire
+--------
+Limited to: 1
+--------
+Item Level: 80
+--------
+{ Unique Modifier }
+Allocates 2 Sinister Jewel sockets
+--------
+Only a madman would ignore a god's instructions.
+--------
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+--------
+Corrupted

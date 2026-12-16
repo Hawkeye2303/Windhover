@@ -1,0 +1,26 @@
+# Build tools for tools\build_installer.bat (docs/installer.md). Exact versions and
+# SHA-256 hashes: pip refuses any other file (--require-hashes). Downloaded 2026-12-10.
+
+altgraph==0.17.5 --hash=sha256:f3a22400bce1b0c701683820ac4f3b159cd301acab067c51c653e06961600597
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+pefile==2024.8.26 --hash=sha256:76f8b485dcd3b1bb8166f1128d395fa3d87af26360c2358fb75b80019b957c6f
+pyinstaller==6.22.3 --hash=sha256:500bd58c7bf7e584a8435adccbd763a0b918d5c12b08d74ff50fd79b2915458b
+pyinstaller-hooks-contrib==2026.11 --hash=sha256:20709535dc4e30d19b1767097ce622f40e12c3112b88d084a1289d01f1183f1b
+pyside6-essentials==6.12.1 --hash=sha256:b5b31abbf2d5c64e8b756d81b198744ef62b0a3c47f0e33ca87523fdd369a9ea
+pywin32-ctypes==0.2.3 --hash=sha256:8a1513379d709975552d202d942d9837758905c8d01eb82b8bcc30918929e7b8
+setuptools==84.2.1 --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
+# The app's own, bundled (1.0.0.2: certificates checked by Windows). Downloaded 2026-12-15.
+truststore==0.10.5 --hash=sha256:9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c
+shiboken6==6.12.1 --hash=sha256:2f1946526681a6b18c5cb9bc3dd40c30d1eb1e074d5ae092ab05ecdd9b50b8ff
+# Windows' text recognition for the Runeshape check (1.0.1.22, screen/ocr.py; pywinrt, MIT;
+# typing_extensions is winrt-runtime's own dependency, PSF-2.0). Downloaded 2026-12-15. winrt
+# brings its own PyInstaller hook (winrt/__pyinstaller); a frozen build read the first
+# screenshot's 7 rows (docs/remnant-ocr.md "Bundled").
+typing_extensions==4.16.0 --hash=sha256:481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8
+winrt-runtime==4.2.1 --hash=sha256:63c1105fd84c96e5db9757364333645d4f5cfe56907d40538a1bb3b19394c32c
+winrt-Windows.Foundation==4!10.0.28000.3231 --hash=sha256:6ea26d3eba0a2ca7652f7aabb86d4d6887506a5ea2daad9c5784ee0359d4097d
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231 --hash=sha256:a4bf6ec4f714c7feb00edb2bb3bd04231828eb81ae7a21ae50c19e3ad703f5a7
+winrt-Windows.Globalization==4!10.0.28000.3231 --hash=sha256:7d88ababfc80f19bb12010b4713bbe828f23962601d45f7b7d5fea88894b10bc
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231 --hash=sha256:302b8568c3b0a390754a5bc2c9d98f41173014833330d858da354181cf6ec0dd
+winrt-Windows.Media.Ocr==4!10.0.28000.3231 --hash=sha256:a67c8587f9537f81a6f32e96bf2d16c4fe4905a975f3ebe49f18ac72e60f1766
+winrt-Windows.Storage.Streams==4!10.0.28000.3231 --hash=sha256:b6ac387a83520ee3c4f27ee728612c108751fcbeaa1af7cddc75e786ec8fe7c3

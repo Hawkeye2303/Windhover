@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Download Windhover or ask about installing
+    url: https://github.com/Hawkeye2303/Windhover/releases/latest
+    about: The installer and the release notes are on this repository's Releases page.
+  - name: Report a security problem privately
+    url: https://github.com/Hawkeye2303/Windhover/security
+    about: Please don't open a public issue for vulnerabilities (see SECURITY.md).

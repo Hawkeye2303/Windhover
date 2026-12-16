@@ -1,0 +1,3662 @@
+{
+ "_comment": "Cleaned trade listings (item data only: no seller, note, league, ids or picture links), one or more per wearable kind, from the user's Format check fetches of 2026-12-05 and 2026-12-07; for the listing -> item text conversion (items/from_listing.py). The last one is an unidentified tablet.",
+ "result": [
+  {
+   "id": "w1",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 25,
+     "currency": "divine"
+    },
+    "indexed": "2026-11-19T09:12:26Z",
+    "fee": null
+   },
+   "item": {
+    "w": 2,
+    "h": 2,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Agony Paw",
+    "typeLine": "Sirenscale Gloves",
+    "baseType": "Sirenscale Gloves",
+    "rarity": "Rare",
+    "ilvl": 81,
+    "identified": true,
+    "corrupted": true,
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "283",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "80",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "101",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "enchantMods": [
+     {
+      "description": "Damage [Penetration|Penetrates] 10% [Resistances|Fire Resistance]",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_2653955271",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "15"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3523867985"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2280525771"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2926029365"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+59 to maximum [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4052037485",
+      "mods": [
+       {
+        "name": "Blazing",
+        "tier": "P1",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "48",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "91% increased [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4015621042",
+      "mods": [
+       {
+        "name": "Indomitable",
+        "tier": "P2",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "91"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 17 to 28 [Fire] damage to [Attack|Attacks]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1573130764",
+      "mods": [
+       {
+        "name": "Incinerating",
+        "tier": "P3",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "13",
+          "max": "19"
+         },
+         {
+          "min": "27",
+          "max": "32"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+34 to [Dexterity|Dexterity]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3261801346",
+      "mods": [
+       {
+        "name": "of the Wind",
+        "tier": "S1",
+        "level": 81,
+        "magnitudes": [
+         {
+          "min": "34",
+          "max": "36"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+39% to [Resistances|Lightning Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1671376347",
+      "mods": [
+       {
+        "name": "of the Lightning",
+        "tier": "S2",
+        "level": 71,
+        "magnitudes": [
+         {
+          "min": "36",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+8% to [Resistances|Cold Resistance]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4220027924",
+      "mods": [
+       {
+        "name": "of the Seal",
+        "tier": "S8",
+        "magnitudes": [
+         {
+          "min": "6",
+          "max": "10"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "desecrated": true,
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "name": "",
+      "typeLine": "Greater Iron Rune",
+      "baseType": "Greater Iron Rune",
+      "frameType": 5,
+      "socket": 0
+     }
+    ],
+    "extended": {
+     "es": 283,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_4052037485",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_4015621042",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_1573130764",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_3261801346",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_1671376347",
+        [
+         4
+        ]
+       ]
+      ],
+      "enchant": [
+       [
+        "enchant.stat_2653955271",
+        [
+         0
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_3523867985",
+        null
+       ],
+       [
+        "rune.stat_2280525771",
+        null
+       ],
+       [
+        "rune.stat_2926029365",
+        null
+       ]
+      ],
+      "desecrated": [
+       [
+        "desecrated.stat_4220027924",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w2",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 12,
+     "currency": "divine"
+    },
+    "indexed": "2026-10-18T10:46:20Z",
+    "fee": null
+   },
+   "item": {
+    "w": 2,
+    "h": 2,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Gale Knuckle",
+    "typeLine": "Sirenscale Gloves",
+    "baseType": "Sirenscale Gloves",
+    "rarity": "Rare",
+    "ilvl": 82,
+    "identified": true,
+    "corrupted": true,
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "280",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "80",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "101",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3523867985"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2280525771"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2926029365"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+54 to maximum [EnergyShield|Energy Shield]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4052037485",
+      "mods": [
+       {
+        "name": "Blazing",
+        "tier": "P1",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "48",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "98% increased [EnergyShield|Energy Shield]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4015621042",
+      "mods": [
+       {
+        "name": "Unassailable",
+        "tier": "P1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "92",
+          "max": "100"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+59 to maximum Life",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_3299347043",
+      "mods": [
+       {
+        "name": "Stalwart",
+        "tier": "P6",
+        "level": 24,
+        "magnitudes": [
+         {
+          "min": "40",
+          "max": "59"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "10% increased [Attack] Speed",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_681332047",
+      "mods": [
+       {
+        "name": "of Ease",
+        "tier": "S3",
+        "level": 22,
+        "magnitudes": [
+         {
+          "min": "8",
+          "max": "10"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+18% to [Resistances|Fire Resistance]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_3372524247",
+      "mods": [
+       {
+        "name": "of the Drake",
+        "tier": "S6",
+        "level": 24,
+        "magnitudes": [
+         {
+          "min": "16",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[LifeLeech|Leech] 9.24% of [Physical] [Attack] Damage as Life",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_2557965901",
+      "mods": [
+       {
+        "name": "of the Vampire",
+        "tier": "S1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "9",
+          "max": "9.9"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "desecrated": true,
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "name": "",
+      "typeLine": "Greater Iron Rune",
+      "baseType": "Greater Iron Rune",
+      "frameType": 5,
+      "socket": 0
+     }
+    ],
+    "extended": {
+     "es": 280,
+     "hashes": {
+      "rune": [
+       [
+        "rune.stat_3523867985",
+        null
+       ],
+       [
+        "rune.stat_2280525771",
+        null
+       ],
+       [
+        "rune.stat_2926029365",
+        null
+       ]
+      ],
+      "desecrated": [
+       [
+        "desecrated.stat_4052037485",
+        [
+         2
+        ]
+       ],
+       [
+        "desecrated.stat_4015621042",
+        [
+         0
+        ]
+       ],
+       [
+        "desecrated.stat_3299347043",
+        [
+         1
+        ]
+       ],
+       [
+        "desecrated.stat_681332047",
+        [
+         4
+        ]
+       ],
+       [
+        "desecrated.stat_3372524247",
+        [
+         3
+        ]
+       ],
+       [
+        "desecrated.stat_2557965901",
+        [
+         5
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w3",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 15,
+     "currency": "divine"
+    },
+    "indexed": "2026-11-11T19:41:17Z",
+    "fee": null
+   },
+   "item": {
+    "w": 2,
+    "h": 2,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Golem Claw",
+    "typeLine": "Sirenscale Gloves",
+    "baseType": "Sirenscale Gloves",
+    "rarity": "Rare",
+    "ilvl": 82,
+    "identified": true,
+    "corrupted": true,
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "277",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "80",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "101",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3523867985"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2280525771"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2926029365"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+55 to maximum [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4052037485",
+      "mods": [
+       {
+        "name": "Blazing",
+        "tier": "P1",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "48",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "94% increased [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4015621042",
+      "mods": [
+       {
+        "name": "Unassailable",
+        "tier": "P1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "92",
+          "max": "100"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+283 to [Accuracy|Accuracy] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_803737631",
+      "mods": [
+       {
+        "name": "Hunter's",
+        "tier": "P3",
+        "level": 58,
+        "magnitudes": [
+         {
+          "min": "237",
+          "max": "346"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "29% increased [CriticalDamageBonus|Critical Damage Bonus]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3556824919",
+      "mods": [
+       {
+        "name": "of Fury",
+        "tier": "S2",
+        "level": 45,
+        "magnitudes": [
+         {
+          "min": "25",
+          "max": "29"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+28% to [Resistances|Lightning Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1671376347",
+      "mods": [
+       {
+        "name": "of the Tempest",
+        "tier": "S4",
+        "level": 49,
+        "magnitudes": [
+         {
+          "min": "26",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[ManaLeech|Leech] 8.11% of [Physical] [Attack] Damage as Mana",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_707457662",
+      "mods": [
+       {
+        "name": "of the Desperate",
+        "tier": "S1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "8",
+          "max": "8.9"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "name": "",
+      "typeLine": "Greater Iron Rune",
+      "baseType": "Greater Iron Rune",
+      "frameType": 5,
+      "socket": 0
+     }
+    ],
+    "extended": {
+     "es": 277,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_4052037485",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_4015621042",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_803737631",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_3556824919",
+        [
+         4
+        ]
+       ],
+       [
+        "explicit.stat_1671376347",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_707457662",
+        [
+         5
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_3523867985",
+        null
+       ],
+       [
+        "rune.stat_2280525771",
+        null
+       ],
+       [
+        "rune.stat_2926029365",
+        null
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w4",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 506,
+     "currency": "divine"
+    },
+    "indexed": "2026-12-05T15:34:44Z",
+    "fee": null
+   },
+   "item": {
+    "w": 2,
+    "h": 2,
+    "fractured": true,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     },
+     {
+      "group": 1,
+      "type": "rune"
+     }
+    ],
+    "name": "Viper Hold",
+    "typeLine": "Sirenscale Gloves",
+    "baseType": "Sirenscale Gloves",
+    "rarity": "Rare",
+    "ilvl": 80,
+    "identified": true,
+    "corrupted": true,
+    "doubleCorrupted": true,
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+24%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "307",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "80",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "89",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "enchantMods": [
+     {
+      "description": "11% reduced [Attributes|Attribute] Requirements",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_3639275092",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "-20",
+          "max": "-10"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "20% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3523867985"
+     },
+     {
+      "description": "Can roll Marksman modifiers",
+      "domain": "rune",
+      "hash": "stat.rune.stat_201332984"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2280525771"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2926029365"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: 20% increased [Projectile] Damage",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2418344131"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "39% increased [Projectile] Speed",
+      "flags": {
+       "fractured": true
+      },
+      "domain": "fractured",
+      "hash": "stat.fractured.stat_3759663284",
+      "mods": [
+       {
+        "name": "Kolr's",
+        "tier": "P1",
+        "level": 75,
+        "magnitudes": [
+         {
+          "min": "31",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+59 to maximum [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4052037485",
+      "mods": [
+       {
+        "name": "Blazing",
+        "tier": "P1",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "48",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+2 to Level of all [Projectile] Skills",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1202301673",
+      "mods": [
+       {
+        "name": "of the Hunt",
+        "tier": "S1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "2",
+          "max": "2"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "17% increased [ItemRarity|Rarity of Items] found",
+      "flags": {
+       "crafted": true
+      },
+      "domain": "crafted",
+      "hash": "stat.crafted.stat_3917489142",
+      "mods": [
+       {
+        "name": "of Archaeology",
+        "tier": "S1",
+        "level": 40,
+        "magnitudes": [
+         {
+          "min": "15",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "28% increased [CriticalDamageBonus|Critical Damage Bonus]",
+      "flags": {
+       "crafted": true
+      },
+      "domain": "crafted",
+      "hash": "stat.crafted.stat_3556824919",
+      "mods": [
+       {
+        "name": "of Fury",
+        "tier": "S2",
+        "level": 45,
+        "magnitudes": [
+         {
+          "min": "25",
+          "max": "29"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "99% increased [EnergyShield|Energy Shield]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4015621042",
+      "mods": [
+       {
+        "name": "Unassailable",
+        "tier": "P1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "92",
+          "max": "100"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "desecrated": true,
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "name": "",
+      "typeLine": "Kolr's Hunt",
+      "baseType": "Kolr's Hunt",
+      "frameType": 5,
+      "socket": 0
+     },
+     {
+      "name": "",
+      "typeLine": "Perfect Iron Rune",
+      "baseType": "Perfect Iron Rune",
+      "frameType": 5,
+      "socket": 1
+     }
+    ],
+    "extended": {
+     "es": 307,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_4052037485",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1202301673",
+        [
+         0
+        ]
+       ]
+      ],
+      "fractured": [
+       [
+        "fractured.stat_3759663284",
+        [
+         0
+        ]
+       ]
+      ],
+      "crafted": [
+       [
+        "crafted.stat_3917489142",
+        [
+         0
+        ]
+       ],
+       [
+        "crafted.stat_3556824919",
+        [
+         1
+        ]
+       ]
+      ],
+      "enchant": [
+       [
+        "enchant.stat_3639275092",
+        [
+         0
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_3523867985",
+        null
+       ],
+       [
+        "rune.stat_201332984",
+        null
+       ],
+       [
+        "rune.stat_2280525771",
+        null
+       ],
+       [
+        "rune.stat_2926029365",
+        null
+       ],
+       [
+        "rune.stat_2418344131",
+        null
+       ]
+      ],
+      "desecrated": [
+       [
+        "desecrated.stat_4015621042",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w5",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 2,
+     "currency": "divine"
+    },
+    "indexed": "2026-12-07T18:22:21Z",
+    "fee": 6843
+   },
+   "item": {
+    "w": 2,
+    "h": 4,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     },
+     {
+      "group": 1,
+      "type": "rune"
+     }
+    ],
+    "name": "Widowhail",
+    "typeLine": "Crude Bow",
+    "baseType": "Crude Bow",
+    "rarity": "Unique",
+    "ilvl": 77,
+    "identified": true,
+    "corrupted": true,
+    "properties": [
+     {
+      "name": "[Bow]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "6-9",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "[ElementalDamage|Elemental] Damage",
+      "values": [
+       [
+        "13-16",
+        4
+       ],
+       [
+        "1-30",
+        6
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "5.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.20",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "30",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "Adds 13 to 16 [Fire|Fire] Damage",
+      "domain": "rune",
+      "hash": "stat.rune.stat_709508406"
+     },
+     {
+      "description": "Adds 1 to 30 [Lightning|Lightning] Damage",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3336890334"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: 30% increased [Ignite|Ignite] [BuffMagnitude|Magnitude]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_1857162058"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: 30% increased [BuffMagnitude|Magnitude] of [Shock|Shock] you inflict",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2430860292"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "276% increased bonuses gained from Equipped [Quiver]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1200678966",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "150",
+          "max": "250"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "flavourText": [
+     "\"I loosed a volley of arrows into the heart of the man\r",
+     "who slew my beloved. There was no satisfaction, no\r",
+     "healing, no revenge. There was only... emptiness.\""
+    ],
+    "frameType": 3,
+    "frameTypeId": "Unique",
+    "socketedItems": [
+     {
+      "name": "",
+      "typeLine": "Greater Desert Rune",
+      "baseType": "Greater Desert Rune",
+      "frameType": 5,
+      "socket": 0
+     },
+     {
+      "name": "",
+      "typeLine": "Greater Storm Rune",
+      "baseType": "Greater Storm Rune",
+      "frameType": 5,
+      "socket": 1
+     }
+    ],
+    "extended": {
+     "dps": 45,
+     "pdps": 9,
+     "edps": 36,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1200678966",
+        [
+         0
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_709508406",
+        null
+       ],
+       [
+        "rune.stat_3336890334",
+        null
+       ],
+       [
+        "rune.stat_1857162058",
+        null
+       ],
+       [
+        "rune.stat_2430860292",
+        null
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w6",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 4,
+     "currency": "divine"
+    },
+    "indexed": "2026-11-15T03:54:43Z",
+    "fee": 8211
+   },
+   "item": {
+    "w": 2,
+    "h": 4,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     },
+     {
+      "group": 1,
+      "type": "rune"
+     }
+    ],
+    "name": "Widowhail",
+    "typeLine": "Crude Bow",
+    "baseType": "Crude Bow",
+    "rarity": "Unique",
+    "ilvl": 82,
+    "identified": true,
+    "corrupted": true,
+    "properties": [
+     {
+      "name": "[Bow]",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[Physical] Damage",
+      "values": [
+       [
+        "7-11",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 9
+     },
+     {
+      "name": "Lightning Damage",
+      "values": [
+       [
+        "1-30",
+        6
+       ]
+      ],
+      "displayMode": 0,
+      "type": 10
+     },
+     {
+      "name": "[Critical|Critical Hit] Chance",
+      "values": [
+       [
+        "5.00%",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 12
+     },
+     {
+      "name": "Attacks per Second",
+      "values": [
+       [
+        "1.20",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 13
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "30",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "Adds 1 to 30 [Lightning|Lightning] Damage",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3336890334"
+     },
+     {
+      "description": "Causes 40% increased [Stun|Stun] Buildup",
+      "domain": "rune",
+      "hash": "stat.rune.stat_791928121"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: 40% increased Damage against [Immobilised] Enemies",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3823333703"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: 30% increased [BuffMagnitude|Magnitude] of [Shock|Shock] you inflict",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2430860292"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "274% increased bonuses gained from Equipped [Quiver]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1200678966",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "150",
+          "max": "250"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "flavourText": [
+     "\"I loosed a volley of arrows into the heart of the man\r",
+     "who slew my beloved. There was no satisfaction, no\r",
+     "healing, no revenge. There was only... emptiness.\""
+    ],
+    "frameType": 3,
+    "frameTypeId": "Unique",
+    "socketedItems": [
+     {
+      "name": "",
+      "typeLine": "Greater Storm Rune",
+      "baseType": "Greater Storm Rune",
+      "frameType": 5,
+      "socket": 0
+     },
+     {
+      "name": "",
+      "typeLine": "Greater Stone Rune",
+      "baseType": "Greater Stone Rune",
+      "frameType": 5,
+      "socket": 1
+     }
+    ],
+    "extended": {
+     "dps": 29.4,
+     "pdps": 10.8,
+     "edps": 18.6,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_1200678966",
+        [
+         0
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_3336890334",
+        null
+       ],
+       [
+        "rune.stat_791928121",
+        null
+       ],
+       [
+        "rune.stat_3823333703",
+        null
+       ],
+       [
+        "rune.stat_2430860292",
+        null
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w7",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 2,
+     "currency": "divine"
+    },
+    "indexed": "2026-11-09T03:47:16Z",
+    "fee": 19906
+   },
+   "item": {
+    "w": 2,
+    "h": 3,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     },
+     {
+      "group": 1,
+      "type": "rune"
+     },
+     {
+      "group": 2,
+      "type": "rune"
+     }
+    ],
+    "name": "Sacrosanctum",
+    "typeLine": "Corvus Mantle",
+    "baseType": "Corvus Mantle",
+    "rarity": "Unique",
+    "ilvl": 76,
+    "identified": true,
+    "corrupted": true,
+    "doubleCorrupted": true,
+    "properties": [
+     {
+      "name": "Body Armour",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[Armour]",
+      "values": [
+       [
+        "675",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 16
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "188",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "68",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "67",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "67",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "enchantMods": [
+     {
+      "description": "10% of Damage taken [Recoup|Recouped] as Mana",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_472520716",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "5% of Damage taken bypasses [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2448633171"
+     },
+     {
+      "description": "15% of Damage is taken from Mana before Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_458438597"
+     },
+     {
+      "description": "[Idol|Other Idols] socketed in this item gain the benefits of their [ShamanOnlyMods|Bonded] modifiers",
+      "domain": "rune",
+      "hash": "stat.rune.stat_726496846"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +5% to [Quality] of all Skills",
+      "domain": "rune",
+      "hash": "stat.rune.stat_1134865274"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +12% to [Resistances|Lightning Resistance]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3294435116"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: 8% of Maximum Life [StatConversion|Converted] to [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2100249038"
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "+22 to [Spirit|Spirit]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_3981240776",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "106% increased [Armour|Armour] and [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3321629045",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "120"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+22 to [Strength|Strength]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4080418644",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+20 to [Intelligence|Intelligence]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_328541901",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+18% to [Resistances|Chaos Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2923486259",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "17",
+          "max": "23"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "18% of Damage taken [Recoup|Recouped] as Life",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1444556985",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Damage taken [Recoup|Recouped] as Life is also [Recoup|Recouped] as [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2432200638",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "flavourText": [
+     "The Twilight Order rejected the gods, choosing\r",
+     "instead to put their faith in each other."
+    ],
+    "frameType": 3,
+    "frameTypeId": "Unique",
+    "socketedItems": [
+     {
+      "name": "",
+      "typeLine": "Stoat Idol",
+      "baseType": "Stoat Idol",
+      "frameType": 5,
+      "socket": 0
+     },
+     {
+      "name": "",
+      "typeLine": "The Greatwolf's Rune of Willpower",
+      "baseType": "The Greatwolf's Rune of Willpower",
+      "frameType": 5,
+      "socket": 1
+     },
+     {
+      "name": "",
+      "typeLine": "Fox Idol",
+      "baseType": "Fox Idol",
+      "frameType": 5,
+      "socket": 2
+     }
+    ],
+    "extended": {
+     "ar": 675,
+     "es": 188,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3321629045",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_4080418644",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_328541901",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_2923486259",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1444556985",
+        [
+         5
+        ]
+       ],
+       [
+        "explicit.stat_2432200638",
+        [
+         4
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_3981240776",
+        [
+         0
+        ]
+       ]
+      ],
+      "enchant": [
+       [
+        "enchant.stat_472520716",
+        [
+         0
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_2448633171",
+        null
+       ],
+       [
+        "rune.stat_458438597",
+        null
+       ],
+       [
+        "rune.stat_726496846",
+        null
+       ],
+       [
+        "rune.stat_1134865274",
+        null
+       ],
+       [
+        "rune.stat_3294435116",
+        null
+       ],
+       [
+        "rune.stat_2100249038",
+        null
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w8",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "divine"
+    },
+    "indexed": "2026-09-15T18:20:08Z",
+    "fee": 19906
+   },
+   "item": {
+    "w": 2,
+    "h": 3,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     },
+     {
+      "group": 1,
+      "type": "rune"
+     }
+    ],
+    "name": "Sacrosanctum",
+    "typeLine": "Corvus Mantle",
+    "baseType": "Corvus Mantle",
+    "rarity": "Unique",
+    "ilvl": 82,
+    "identified": true,
+    "corrupted": true,
+    "doubleCorrupted": true,
+    "properties": [
+     {
+      "name": "Body Armour",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[Armour]",
+      "values": [
+       [
+        "606",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 16
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "169",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "68",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "56",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "56",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "enchantMods": [
+     {
+      "description": "+35 to maximum Life",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_3299347043",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "30",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "15% reduced [Attributes|Attribute] Requirements",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_3639275092",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "-20",
+          "max": "-10"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "+23 to [Spirit|Spirit]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_3981240776",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "85% increased [Armour|Armour] and [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3321629045",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "120"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+20 to [Strength|Strength]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4080418644",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+24 to [Intelligence|Intelligence]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_328541901",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+22% to [Resistances|Chaos Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2923486259",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "17",
+          "max": "23"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "19% of Damage taken [Recoup|Recouped] as Life",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1444556985",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Damage taken [Recoup|Recouped] as Life is also [Recoup|Recouped] as [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2432200638",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "flavourText": [
+     "The Twilight Order rejected the gods, choosing\r",
+     "instead to put their faith in each other."
+    ],
+    "frameType": 3,
+    "frameTypeId": "Unique",
+    "socketedItems": [],
+    "extended": {
+     "ar": 606,
+     "es": 169,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3321629045",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_4080418644",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_328541901",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_2923486259",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1444556985",
+        [
+         5
+        ]
+       ],
+       [
+        "explicit.stat_2432200638",
+        [
+         4
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_3981240776",
+        [
+         0
+        ]
+       ]
+      ],
+      "enchant": [
+       [
+        "enchant.stat_3299347043",
+        [
+         1
+        ]
+       ],
+       [
+        "enchant.stat_3639275092",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w9",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 2,
+     "currency": "divine"
+    },
+    "indexed": "2026-12-04T14:52:23Z",
+    "fee": 19906
+   },
+   "item": {
+    "w": 2,
+    "h": 3,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     },
+     {
+      "group": 1,
+      "type": "rune"
+     }
+    ],
+    "name": "Sacrosanctum",
+    "typeLine": "Corvus Mantle",
+    "baseType": "Corvus Mantle",
+    "rarity": "Unique",
+    "ilvl": 79,
+    "identified": true,
+    "corrupted": true,
+    "doubleCorrupted": true,
+    "properties": [
+     {
+      "name": "Body Armour",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[Armour]",
+      "values": [
+       [
+        "672",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 16
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "187",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "68",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Strength|Str]",
+      "values": [
+       [
+        "56",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 63
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "56",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "enchantMods": [
+     {
+      "description": "16% increased [Armour|Armour] and [EnergyShield|Energy Shield]",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_3321629045",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "15",
+          "max": "25"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "16% reduced [Attributes|Attribute] Requirements",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_3639275092",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "-20",
+          "max": "-10"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "+30 to [Spirit|Spirit]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_3981240776",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "89% increased [Armour|Armour] and [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3321629045",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "120"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+28 to [Strength|Strength]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4080418644",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+30 to [Intelligence|Intelligence]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_328541901",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+19% to [Resistances|Chaos Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2923486259",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "17",
+          "max": "23"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "19% of Damage taken [Recoup|Recouped] as Life",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1444556985",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Damage taken [Recoup|Recouped] as Life is also [Recoup|Recouped] as [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2432200638",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "flavourText": [
+     "The Twilight Order rejected the gods, choosing\r",
+     "instead to put their faith in each other."
+    ],
+    "frameType": 3,
+    "frameTypeId": "Unique",
+    "socketedItems": [],
+    "extended": {
+     "ar": 672,
+     "es": 187,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3321629045",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_4080418644",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_328541901",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_2923486259",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1444556985",
+        [
+         5
+        ]
+       ],
+       [
+        "explicit.stat_2432200638",
+        [
+         4
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_3981240776",
+        [
+         0
+        ]
+       ]
+      ],
+      "enchant": [
+       [
+        "enchant.stat_3321629045",
+        [
+         0
+        ]
+       ],
+       [
+        "enchant.stat_3639275092",
+        [
+         1
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w10",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 175,
+     "currency": "divine"
+    },
+    "indexed": "2026-12-07T19:26:12Z",
+    "fee": 20274
+   },
+   "item": {
+    "w": 2,
+    "h": 1,
+    "name": "Mageblood",
+    "typeLine": "Utility Belt",
+    "baseType": "Utility Belt",
+    "rarity": "Unique",
+    "ilvl": 81,
+    "identified": true,
+    "properties": [
+     {
+      "name": "Belt",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "55",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "Has 2 [Charm] Slots",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_1416292992",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "3"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "20% of [Flask|Flask] Recovery applied Instantly",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_462041840",
+      "mods": [
+       {
+        "level": 69,
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Legacy of [LegacyOfBasalt|Basalt]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_264262054|2",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": 1,
+          "max": 1
+         }
+        ]
+       },
+       {
+        "magnitudes": [
+         {
+          "min": 1,
+          "max": 1
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Legacy of [LegacyOfGold|Gold]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_264262054|5",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": 1,
+          "max": 1
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Legacy of [LegacyOfBasalt|Basalt]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_264262054|2",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": 1,
+          "max": 1
+         }
+        ]
+       },
+       {
+        "magnitudes": [
+         {
+          "min": 1,
+          "max": 1
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Legacy of [LegacyOfJade|Jade]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_264262054|7",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": 1,
+          "max": 1
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "All [MagesLegacy|Mage's Legacies] have 47% increased effect per duplicate [MagesLegacy|Mage's Legacy] you have",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3874491706",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "25",
+          "max": "50"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "flavourText": [
+     "Rivers of power coursed through their veins.\r",
+     "Now, that power is yours, for good or ill."
+    ],
+    "frameType": 3,
+    "frameTypeId": "Unique",
+    "extended": {
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_264262054|2",
+        [
+         0,
+         2
+        ]
+       ],
+       [
+        "explicit.stat_264262054|5",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_264262054|2",
+        [
+         0,
+         2
+        ]
+       ],
+       [
+        "explicit.stat_264262054|7",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_3874491706",
+        [
+         4
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_1416292992",
+        [
+         1
+        ]
+       ],
+       [
+        "implicit.stat_462041840",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w11",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "divine"
+    },
+    "indexed": "2026-10-25T23:00:53Z",
+    "fee": 11190
+   },
+   "item": {
+    "w": 1,
+    "h": 1,
+    "name": "Corruption Gyre",
+    "typeLine": "Breach Ring",
+    "baseType": "Breach Ring",
+    "rarity": "Rare",
+    "ilvl": 80,
+    "identified": true,
+    "properties": [
+     {
+      "name": "Ring",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "63",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "+20% to Maximum [Quality]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_2039822488",
+      "mods": [
+       {
+        "level": 50,
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "18% increased [ItemRarity|Rarity of Items] found",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3917489142",
+      "mods": [
+       {
+        "name": "of Archaeology",
+        "tier": "S1",
+        "level": 40,
+        "magnitudes": [
+         {
+          "min": "15",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+17 to [Strength|Strength]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4080418644",
+      "mods": [
+       {
+        "name": "of the Lion",
+        "tier": "S5",
+        "level": 33,
+        "magnitudes": [
+         {
+          "min": "17",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "38% increased [BuffEffect|effect] of [ArcaneSurge|Arcane Surge] on you",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2103650854",
+      "mods": [
+       {
+        "name": "Passionate",
+        "tier": "P0",
+        "level": 79,
+        "magnitudes": [
+         {
+          "min": "33",
+          "max": "39"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[Spell|Spell] Skills have 10% increased Area of Effect",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1967040409",
+      "mods": [
+       {
+        "name": "of Experimentation",
+        "tier": "S0",
+        "level": 48,
+        "magnitudes": [
+         {
+          "min": "9",
+          "max": "11"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3917489142",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_4080418644",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_2103650854",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1967040409",
+        [
+         0
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_2039822488",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w12",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "divine"
+    },
+    "indexed": "2026-11-01T11:44:05Z",
+    "fee": 9365
+   },
+   "item": {
+    "w": 1,
+    "h": 1,
+    "name": "Torment Gyre",
+    "typeLine": "Breach Ring",
+    "baseType": "Breach Ring",
+    "rarity": "Rare",
+    "ilvl": 79,
+    "identified": true,
+    "properties": [
+     {
+      "name": "Ring",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "40",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "+20% to Maximum [Quality]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_2039822488",
+      "mods": [
+       {
+        "level": 50,
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "16% increased [ItemRarity|Rarity of Items] found",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3917489142",
+      "mods": [
+       {
+        "name": "Hoarder's",
+        "tier": "P1",
+        "level": 47,
+        "magnitudes": [
+         {
+          "min": "16",
+          "max": "19"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+24% to [Resistances|Cold Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4220027924",
+      "mods": [
+       {
+        "name": "of the Yeti",
+        "tier": "S5",
+        "level": 38,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "25"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[Minion|Minions] have 18% increased maximum Life",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_770672621",
+      "mods": [
+       {
+        "name": "Toughening",
+        "tier": "P0",
+        "level": 41,
+        "magnitudes": [
+         {
+          "min": "15",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[Minion|Minions] have 26% increased [Critical|Critical Hit Chance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_491450213",
+      "mods": [
+       {
+        "name": "of Gouging",
+        "tier": "S0",
+        "level": 45,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "28"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3917489142",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_4220027924",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_770672621",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_491450213",
+        [
+         0
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_2039822488",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w13",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "divine"
+    },
+    "indexed": "2026-10-12T14:10:48Z",
+    "fee": 10670
+   },
+   "item": {
+    "w": 1,
+    "h": 1,
+    "name": "Doom Twirl",
+    "typeLine": "Breach Ring",
+    "baseType": "Breach Ring",
+    "rarity": "Rare",
+    "ilvl": 79,
+    "identified": true,
+    "properties": [
+     {
+      "name": "Ring",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "52",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "+20% to Maximum [Quality]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_2039822488",
+      "mods": [
+       {
+        "level": 50,
+        "magnitudes": [
+         {
+          "min": "20",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "Adds 10 to 16 [Physical|Physical] Damage to [Attack|Attacks]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3032590688",
+      "mods": [
+       {
+        "name": "Annealed",
+        "tier": "P4",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "6",
+          "max": "10"
+         },
+         {
+          "min": "12",
+          "max": "17"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+196 to [Evasion] Rating",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2144192055",
+      "mods": [
+       {
+        "name": "Elusory",
+        "tier": "P2",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "175",
+          "max": "202"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "15% increased [ItemRarity|Rarity of Items] found",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3917489142",
+      "mods": [
+       {
+        "name": "of Archaeology",
+        "tier": "S1",
+        "level": 40,
+        "magnitudes": [
+         {
+          "min": "15",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+20% to [Resistances|Lightning Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1671376347",
+      "mods": [
+       {
+        "name": "of the Storm",
+        "tier": "S6",
+        "level": 25,
+        "magnitudes": [
+         {
+          "min": "16",
+          "max": "20"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "extended": {
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_3032590688",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_2144192055",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_3917489142",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_1671376347",
+        [
+         0
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_2039822488",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w14",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "aug"
+    },
+    "indexed": "2026-12-05T21:13:30Z",
+    "fee": 684
+   },
+   "item": {
+    "w": 1,
+    "h": 1,
+    "name": "",
+    "typeLine": "Analyst's Sapphire Charm of the Wide",
+    "baseType": "Sapphire Charm",
+    "rarity": "Magic",
+    "ilvl": 49,
+    "identified": true,
+    "properties": [
+     {
+      "name": "Charm",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "Lasts {0} Seconds",
+      "values": [
+       [
+        "4.90",
+        1
+       ]
+      ],
+      "displayMode": 3
+     },
+     {
+      "name": "Consumes {0} of {1} Charges on use",
+      "values": [
+       [
+        "20",
+        0
+       ],
+       [
+        "50",
+        1
+       ]
+      ],
+      "displayMode": 3
+     },
+     {
+      "name": "Currently has {0} Charges",
+      "values": [
+       [
+        "0",
+        0
+       ]
+      ],
+      "displayMode": 3
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "16",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     }
+    ],
+    "utilityMods": [
+     "+25% to [Resistances|Cold Resistance]"
+    ],
+    "implicitMods": [
+     {
+      "description": "Used when you take [Cold] damage from a [Hit]",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_2994271459",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "1",
+          "max": "1"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "23% increased Duration",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2541588185",
+      "mods": [
+       {
+        "name": "Analyst's",
+        "tier": "P4",
+        "level": 20,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "25"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "25% increased Charges",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1366840608",
+      "mods": [
+       {
+        "name": "of the Wide",
+        "tier": "S6",
+        "magnitudes": [
+         {
+          "min": "23",
+          "max": "30"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "descrText": "Used automatically when condition is met. Can only hold charges while in belt. Refill at [Wells|Wells] or by killing monsters.",
+    "frameType": 1,
+    "frameTypeId": "Magic",
+    "extended": {
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_2541588185",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1366840608",
+        [
+         0
+        ]
+       ]
+      ],
+      "implicit": [
+       [
+        "implicit.stat_2994271459",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "w15",
+   "listing": {
+    "price": {
+     "type": "~b/o",
+     "amount": 1,
+     "currency": "vaal"
+    },
+    "indexed": "2026-12-07T02:17:06Z",
+    "fee": 1320
+   },
+   "item": {
+    "w": 1,
+    "h": 1,
+    "name": "",
+    "typeLine": "Delirium Tablet",
+    "baseType": "Delirium Tablet",
+    "rarity": "Magic",
+    "ilvl": 80,
+    "identified": false,
+    "properties": [
+     {
+      "name": "Tablet",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     }
+    ],
+    "implicitMods": [
+     {
+      "description": "Adds a [ContainsDelirium|Mirror of Delirium] to a Map \n10 uses remaining",
+      "domain": "implicit",
+      "hash": "stat.implicit.stat_3879011313",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "10"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "descrText": "Can be used in a personal Map Device to add modifiers to a Map.",
+    "frameType": 1,
+    "frameTypeId": "Magic",
+    "extended": {
+     "hashes": {
+      "implicit": [
+       [
+        "implicit.stat_3879011313",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

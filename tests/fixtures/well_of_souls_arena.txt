@@ -1,0 +1,119 @@
+2026/11/07 22:56:04 38465078 2caa22f9 [DEBUG Client 10080] Generating level 82 area "Abyss_Pinnacle" with seed 1723689063
+2026/11/07 22:56:05 38465421 7fbd1225 [INFO Client 10080] [SCENE] Set Source [(null)]
+2026/11/07 22:56:05 38465437 7fbd1225 [INFO Client 10080] [SCENE] Set Source [The Well of Souls]
+2026/11/07 22:56:06 38466546 4cba6a95 [INFO Client 10080] [LOADING SCREEN] (The Well of Souls) Duration = 1.58427 seconds
+2026/11/07 22:56:10 38470312 3ef23348 [INFO Client 10080] Kulemak: You enter... my Well of Souls... You are no Lich... Prove to me... you are worthy of Darkness...
+2026/11/07 22:56:14 38475031 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Light in your inventory has been consumed}
+2026/11/07 22:56:22 38482484 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Dextral Necromancy in your inventory has been consumed}
+2026/11/07 22:56:24 38484859 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Abyssal Echoes in your inventory has been consumed}
+2026/11/07 22:56:31 38492062 3ef23348 [INFO Client 10080] Lurking Creature: I serve!
+2026/11/07 22:56:39 38499312 3ef23348 [INFO Client 10080] Lurking Creature: Abundance.
+2026/11/07 22:56:43 38503765 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Light in your inventory has been consumed}
+2026/11/07 22:56:46 38506765 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Dextral Necromancy in your inventory has been consumed}
+2026/11/07 22:56:49 38509781 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Abyssal Echoes in your inventory has been consumed}
+2026/11/07 22:56:56 38516796 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Light in your inventory has been consumed}
+2026/11/07 22:56:57 38517625 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Dextral Necromancy in your inventory has been consumed}
+2026/11/07 22:56:58 38519078 3ef23348 [INFO Client 10080] : <colour:ancestralblue>{Omen of Abyssal Echoes in your inventory has been consumed}
+2026/11/07 22:57:08 38529031 528852df [INFO Client 10080] [WINDOW] Lost focus
+2026/11/07 22:57:11 38531562 5288531e [INFO Client 10080] [WINDOW] Gained focus
+2026/11/07 22:57:31 38551890 2caa22f9 [DEBUG Client 10080] Generating level 65 area "HideoutDreadnought" with seed 1
+2026/11/07 22:57:31 38551968 7fbd1225 [INFO Client 10080] [SCENE] Set Source [(null)]
+2026/11/07 22:57:31 38551968 7fbd1225 [INFO Client 10080] [SCENE] Set Source [The Dreadnought Hideout]
+2026/11/07 22:57:33 38553484 4cba6a95 [INFO Client 10080] [LOADING SCREEN] (The Dreadnought Hideout) Duration = 2.68554 seconds
+2026/11/07 23:04:55 38996078 7fbd1225 [INFO Client 10080] [SCENE] Set Source [Atlas]
+2026/11/07 23:04:56 38997125 7fbd1225 [INFO Client 10080] [SCENE] Set Source [(null)]
+2026/11/07 23:04:56 38997125 7fbd1225 [INFO Client 10080] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/14 21:32:38 41369343 2caa05ff [DEBUG Client 11956] Generating level 79 area "Abyss_Pinnacle" with seed 2079074104
+2026/12/14 21:32:38 41369781 775ae813 [INFO Client 11956] [SCENE] Set Source [(null)]
+2026/12/14 21:32:38 41369781 775ae813 [INFO Client 11956] [SCENE] Set Source [The Well of Souls]
+2026/12/14 21:32:40 41371671 4cba6a97 [INFO Client 11956] [LOADING SCREEN] (The Well of Souls) Duration = 2.44306 seconds
+2026/12/14 21:32:46 41378000 775ae813 [INFO Client 11956] [SCENE] Set Source [Atlas]
+2026/12/14 21:32:54 41385468 775ae813 [INFO Client 11956] [SCENE] Set Source [(null)]
+2026/12/14 21:32:54 41385468 775ae813 [INFO Client 11956] [SCENE] Set Source [The Well of Souls]
+2026/12/14 21:32:59 41390234 2caa05ff [DEBUG Client 11956] Generating level 65 area "HideoutDreadnought" with seed 1
+2026/12/14 21:32:59 41390375 775ae813 [INFO Client 11956] [SCENE] Set Source [(null)]
+2026/12/14 21:32:59 41390375 775ae813 [INFO Client 11956] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/14 21:33:01 41392187 4cba6a97 [INFO Client 11956] [LOADING SCREEN] (The Dreadnought Hideout) Duration = 2.06874 seconds
+2026/12/14 21:33:03 41394578 775ae813 [INFO Client 11956] [SCENE] Set Source [Atlas]
+2026/12/14 21:33:17 41409031 775ae813 [INFO Client 11956] [SCENE] Set Source [(null)]
+2026/12/14 21:33:17 41409062 775ae813 [INFO Client 11956] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/15 20:09:15 39034546 2caa05ff [DEBUG Client 15556] Generating level 79 area "Abyss_Pinnacle" with seed 628500635
+2026/12/15 20:09:16 39034937 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 20:09:16 39034953 775ae813 [INFO Client 15556] [SCENE] Set Source [The Well of Souls]
+2026/12/15 20:09:17 39036312 4cba6a97 [INFO Client 15556] [LOADING SCREEN] (The Well of Souls) Duration = 1.84441 seconds
+2026/12/15 20:09:23 39042218 775ae813 [INFO Client 15556] [SCENE] Set Source [Atlas]
+2026/12/15 20:09:28 39046906 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 20:09:28 39046906 775ae813 [INFO Client 15556] [SCENE] Set Source [The Well of Souls]
+2026/12/15 20:09:32 39050953 782f5055 [INFO Client 15556] Successfully allocated passive skill id: AtlasAbyssNotable9, name: Vile Treasures
+2026/12/15 20:09:48 39066921 2caa05ff [DEBUG Client 15556] Generating level 65 area "HideoutDreadnought" with seed 1
+2026/12/15 20:09:48 39067015 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 20:09:48 39067015 775ae813 [INFO Client 15556] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/15 20:09:49 39068859 4cba6a97 [INFO Client 15556] [LOADING SCREEN] (The Dreadnought Hideout) Duration = 2.02413 seconds
+2026/12/15 20:13:20 39278953 775ae813 [INFO Client 15556] [SCENE] Set Source [Atlas]
+2026/12/15 20:13:28 39287484 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 20:13:28 39287500 775ae813 [INFO Client 15556] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/15 22:22:42 47041593 2caa05ff [DEBUG Client 15556] Generating level 79 area "Abyss_Pinnacle" with seed 3215144194
+2026/12/15 22:22:43 47042000 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 22:22:43 47042000 775ae813 [INFO Client 15556] [SCENE] Set Source [The Well of Souls]
+2026/12/15 22:22:44 47043234 528852d4 [INFO Client 15556] [WINDOW] Lost focus
+2026/12/15 22:22:44 47043437 4cba6a97 [INFO Client 15556] [LOADING SCREEN] (The Well of Souls) Duration = 1.91493 seconds
+2026/12/15 22:22:53 47051937 5288531b [INFO Client 15556] [WINDOW] Gained focus
+2026/12/15 22:22:59 47057953 775ae813 [INFO Client 15556] [SCENE] Set Source [Atlas]
+2026/12/15 22:23:02 47061296 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 22:23:02 47061296 775ae813 [INFO Client 15556] [SCENE] Set Source [The Well of Souls]
+2026/12/15 22:23:06 47065250 528852d4 [INFO Client 15556] [WINDOW] Lost focus
+2026/12/15 22:23:07 47066625 5288531b [INFO Client 15556] [WINDOW] Gained focus
+2026/12/15 22:23:08 47067703 528852d4 [INFO Client 15556] [WINDOW] Lost focus
+2026/12/15 22:23:09 47068375 5288531b [INFO Client 15556] [WINDOW] Gained focus
+2026/12/15 22:23:11 47070125 528852d4 [INFO Client 15556] [WINDOW] Lost focus
+2026/12/15 22:23:13 47072718 5288531b [INFO Client 15556] [WINDOW] Gained focus
+2026/12/15 22:23:14 47073500 528852d4 [INFO Client 15556] [WINDOW] Lost focus
+2026/12/15 22:23:19 47078328 2caa05ff [DEBUG Client 15556] Generating level 65 area "HideoutDreadnought" with seed 1
+2026/12/15 22:23:19 47078406 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 22:23:19 47078406 775ae813 [INFO Client 15556] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/15 22:23:20 47079781 4cba6a97 [INFO Client 15556] [LOADING SCREEN] (The Dreadnought Hideout) Duration = 1.53792 seconds
+2026/12/15 22:23:30 47089156 775ae813 [INFO Client 15556] [SCENE] Set Source [Atlas]
+2026/12/15 22:23:38 47097406 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 22:23:38 47097421 775ae813 [INFO Client 15556] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/15 23:23:12 50671390 2caa05ff [DEBUG Client 15556] Generating level 79 area "Abyss_Pinnacle" with seed 1701494928
+2026/12/15 23:23:12 50671718 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 23:23:12 50671718 775ae813 [INFO Client 15556] [SCENE] Set Source [The Well of Souls]
+2026/12/15 23:23:14 50672921 4cba6a97 [INFO Client 15556] [LOADING SCREEN] (The Well of Souls) Duration = 1.59229 seconds
+2026/12/15 23:23:22 50681125 3ef23181 [INFO Client 15556] Kulemak: Closer... come...
+2026/12/15 23:23:59 50718062 3ef23181 [INFO Client 15556] Kulemak: My vessel... deliver them unto Darkness...
+2026/12/15 23:24:12 50731781 3ef23181 [INFO Client 15556] Kulemak: Tether... your soul... to me...
+2026/12/15 23:24:25 50744234 3ef23181 [INFO Client 15556] Kulemak: Rise... again...
+2026/12/15 23:24:31 50750421 3ef23181 [INFO Client 15556] Kulemak: Vision... of endless hate...
+2026/12/15 23:24:43 50762343 3ef23181 [INFO Client 15556] Kulemak: Tether... your soul... to me...
+2026/12/15 23:24:49 50768796 3ef23181 [INFO Client 15556] Kulemak: The gift... of Amanamu...
+2026/12/15 23:24:58 50777171 3ef23181 [INFO Client 15556] Kulemak: Do not fail... again...
+2026/12/15 23:25:05 50784015 3ef23181 [INFO Client 15556] Kulemak: Loathe the Lightless...
+2026/12/15 23:25:08 50787453 3ef23181 [INFO Client 15556] Kulemak: Vision... of endless hate...
+2026/12/15 23:25:11 50790312 3ef23181 [INFO Client 15556] Kulemak: Tether... your soul... to me...
+2026/12/15 23:25:18 50796984 3ef23181 [INFO Client 15556] Kulemak: Amanamu... rise...
+2026/12/15 23:25:25 50804562 3ef23181 [INFO Client 15556] Kulemak: Living death... reborn...
+2026/12/15 23:25:27 50806203 3ef23181 [INFO Client 15556] Kulemak: Vision... of endless hate...
+2026/12/15 23:25:40 50819484 3ef23181 [INFO Client 15556] Kulemak: You impress... even I...
+2026/12/15 23:25:52 50831140 3ef23181 [INFO Client 15556] Kulemak: By the power... of Darkness...
+2026/12/15 23:26:01 50840406 3ef23181 [INFO Client 15556] Kulemak: Fate... unyielding...
+2026/12/15 23:26:09 50848640 3ef23181 [INFO Client 15556] Kulemak: Your grievous wounds shall bear new life...
+2026/12/15 23:26:14 50853781 3ef23181 [INFO Client 15556] Kulemak: Vision... of endless hate...
+2026/12/15 23:26:23 50862828 3ef23181 [INFO Client 15556] : You have received 3 Abyss Atlas Skill Points.
+2026/12/15 23:26:24 50863812 3ef23181 [INFO Client 15556] Kulemak: We must... recover...
+2026/12/15 23:26:26 50865484 528852d4 [INFO Client 15556] [WINDOW] Lost focus
+2026/12/15 23:26:55 50893890 5288531b [INFO Client 15556] [WINDOW] Gained focus
+2026/12/15 23:27:14 50913453 2caa05ff [DEBUG Client 15556] Generating level 65 area "HideoutDreadnought" with seed 1
+2026/12/15 23:27:14 50913531 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 23:27:14 50913531 775ae813 [INFO Client 15556] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/15 23:27:15 50914687 4cba6a97 [INFO Client 15556] [LOADING SCREEN] (The Dreadnought Hideout) Duration = 1.31651 seconds
+2026/12/15 23:32:07 51206343 775ae813 [INFO Client 15556] [SCENE] Set Source [Atlas]
+2026/12/15 23:32:09 51208109 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 23:32:09 51208140 775ae813 [INFO Client 15556] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/15 23:32:53 51251921 775ae813 [INFO Client 15556] [SCENE] Set Source [Atlas]
+2026/12/15 23:33:06 51265078 775ae813 [INFO Client 15556] [SCENE] Set Source [Maraketh Town]
+2026/12/15 23:34:04 51323750 775ae813 [INFO Client 15556] [SCENE] Set Source [Atlas]
+2026/12/15 23:34:46 51365000 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 23:34:46 51365015 775ae813 [INFO Client 15556] [SCENE] Set Source [The Dreadnought Hideout]
+2026/12/15 23:39:41 51660140 775ae813 [INFO Client 15556] [SCENE] Set Source [Atlas]
+2026/12/15 23:39:42 51660984 775ae813 [INFO Client 15556] [SCENE] Set Source [(null)]
+2026/12/15 23:39:42 51661000 775ae813 [INFO Client 15556] [SCENE] Set Source [The Dreadnought Hideout]

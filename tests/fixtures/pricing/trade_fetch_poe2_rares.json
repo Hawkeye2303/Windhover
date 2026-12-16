@@ -1,0 +1,1615 @@
+{
+ "_comment": [
+  "Real PoE2 trade fetch results (2026-12-05, Forbidden Rites, Sirenscale Gloves), saved by",
+  "the Format check switch (pricing/fetch_samples.py: seller and seller-written fields removed).",
+  "Listing and item ids replaced by fake ones; everything else as the site sent it.",
+  "Viper Hold: fractured line (flags.fractured), two crafted lines, a desecrated line, the",
+  "corruption enchant, doubleCorrupted, two filled rune sockets. Damnation Fingers: crafted +",
+  "desecrated. Agony Paw: enchant + desecrated. Hate Clutches: every explicit line desecrated."
+ ],
+ "result": [
+  {
+   "id": "042896dc1966b8a6214e5383aba5b8b931cfa049d17aafa37eb8a77c859b95da",
+   "listing": {
+    "indexed": "2026-12-05T15:34:44Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 506,
+     "currency": "divine"
+    },
+    "method": "psapi"
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9HbG92ZXMvQmFzZXR5cGVzL0dsb3Zlc0ludDA2IiwidyI6MiwiaCI6Miwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/472c12ee59/GlovesInt06.png",
+    "league": "Forbidden Rites",
+    "id": "dba0082ec68e72d47fa926dcc91fb9b00961ceb4342554a0c2aa567144a5a6d3",
+    "fractured": true,
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     },
+     {
+      "group": 1,
+      "type": "rune"
+     }
+    ],
+    "name": "Viper Hold",
+    "typeLine": "Sirenscale Gloves",
+    "baseType": "Sirenscale Gloves",
+    "rarity": "Rare",
+    "ilvl": 80,
+    "identified": true,
+    "corrupted": true,
+    "doubleCorrupted": true,
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+24%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "307",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "80",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "89",
+        1
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "enchantMods": [
+     {
+      "description": "11% reduced [Attributes|Attribute] Requirements",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_3639275092",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "-20",
+          "max": "-10"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "20% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3523867985"
+     },
+     {
+      "description": "Can roll Marksman modifiers",
+      "domain": "rune",
+      "hash": "stat.rune.stat_201332984"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2280525771"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2926029365"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: 20% increased [Projectile] Damage",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2418344131"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "39% increased [Projectile] Speed",
+      "flags": {
+       "fractured": true
+      },
+      "domain": "fractured",
+      "hash": "stat.fractured.stat_3759663284",
+      "mods": [
+       {
+        "name": "Kolr's",
+        "tier": "P1",
+        "level": 75,
+        "magnitudes": [
+         {
+          "min": "31",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+59 to maximum [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4052037485",
+      "mods": [
+       {
+        "name": "Blazing",
+        "tier": "P1",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "48",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+2 to Level of all [Projectile] Skills",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1202301673",
+      "mods": [
+       {
+        "name": "of the Hunt",
+        "tier": "S1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "2",
+          "max": "2"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "17% increased [ItemRarity|Rarity of Items] found",
+      "flags": {
+       "crafted": true
+      },
+      "domain": "crafted",
+      "hash": "stat.crafted.stat_3917489142",
+      "mods": [
+       {
+        "name": "of Archaeology",
+        "tier": "S1",
+        "level": 40,
+        "magnitudes": [
+         {
+          "min": "15",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "28% increased [CriticalDamageBonus|Critical Damage Bonus]",
+      "flags": {
+       "crafted": true
+      },
+      "domain": "crafted",
+      "hash": "stat.crafted.stat_3556824919",
+      "mods": [
+       {
+        "name": "of Fury",
+        "tier": "S2",
+        "level": 45,
+        "magnitudes": [
+         {
+          "min": "25",
+          "max": "29"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "99% increased [EnergyShield|Energy Shield]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4015621042",
+      "mods": [
+       {
+        "name": "Unassailable",
+        "tier": "P1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "92",
+          "max": "100"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "desecrated": true,
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvRXhwZWRpdGlvbjIvR2FtZVdhcnBSdW5lRGV4IiwidyI6MSwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/f101e34f8a/GameWarpRuneDex.png",
+      "stackSize": 1,
+      "maxStackSize": 10,
+      "league": "Forbidden Rites",
+      "id": "dfd5922f5aa9441e95d21ed58bb9f2209a004912a1232e89f75f725bd37f3d4a",
+      "name": "",
+      "typeLine": "Kolr's Hunt",
+      "baseType": "Kolr's Hunt",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "Stack Size",
+        "values": [
+         [
+          "1/10",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 32
+       },
+       {
+        "name": "[Rune|Rune]",
+        "values": [],
+        "displayMode": 0
+       },
+       {
+        "name": "Limited to",
+        "values": [
+         [
+          "1",
+          0
+         ]
+        ],
+        "displayMode": 0
+       }
+      ],
+      "runeMods": [
+       "[SocketBound|Socket-bound]"
+      ],
+      "explicitMods": [
+       {
+        "description": "Gloves: Can roll Marksman modifiers"
+       }
+      ],
+      "bondedMods": [
+       "[ShamanOnlyMods|Bonded]:",
+       "Gloves: 20% increased [Projectile] Damage"
+      ],
+      "descrText": "Place into an empty [Augment] Socket in a pair of Gloves to apply its effect to that item. Once socketed it cannot be retrieved or replaced.",
+      "flavourText": [
+       "To win over the Wildking, Aldur spent a winter on the\r",
+       "hunt with Kolr and his men. He did not land a single\r",
+       "arrow on any stag, yet Kolr agreed to unify. It was not\r",
+       "an arrow that mattered. It was the determined attempt."
+      ],
+      "frameType": 5,
+      "frameTypeId": "Currency",
+      "socket": 0,
+      "socketedIcon": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkRGV4IiwicmVhbG0iOiJwb2UyIn1d/71274981b6/RuneSocketFilledDex.png"
+     },
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvUGVyZmVjdFJ1bmVFbmhhbmNlIiwidyI6MSwiaCI6MSwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/21cf0ab567/PerfectRuneEnhance.png",
+      "stackSize": 1,
+      "maxStackSize": 10,
+      "league": "Forbidden Rites",
+      "id": "8c09b37123eb0d9dcec63788149e576b1614ed481ad002512d0a47a09cbf59fc",
+      "name": "",
+      "typeLine": "Perfect Iron Rune",
+      "baseType": "Perfect Iron Rune",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "Stack Size",
+        "values": [
+         [
+          "1/10",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 32
+       },
+       {
+        "name": "[Rune|Rune]",
+        "values": [],
+        "displayMode": 0
+       }
+      ],
+      "requirements": [
+       {
+        "name": "Level",
+        "values": [
+         [
+          "50",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 62
+       }
+      ],
+      "explicitMods": [
+       {
+        "description": "[MartialWeapon|Martial Weapon]: 20% increased [Physical] Damage"
+       },
+       {
+        "description": "Wand or Staff: 35% increased [Spell] Damage"
+       },
+       {
+        "description": "Armour: 20% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]"
+       }
+      ],
+      "bondedMods": [
+       "[ShamanOnlyMods|Bonded]:",
+       "[MartialWeapon|Martial Weapon]: 20% increased effect of [ArmourBreak|Fully Broken Armour]",
+       "Wand or Staff: [ArmourBreak|Break] [Armour] on [Critical|Critical Hit] with [Spell|Spells] equal to 12% of [Physical|Physical] Damage dealt",
+       "Armour:",
+       "+20 to maximum Life",
+       "+20 to maximum Mana"
+      ],
+      "descrText": "Place into an empty [Augment] Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other [Augment] items.",
+      "frameType": 5,
+      "frameTypeId": "Currency",
+      "socket": 1,
+      "socketedIcon": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9FbmRnYW1lUnVuZVNvY2tldEZpbGxlZCIsInJlYWxtIjoicG9lMiJ9XQ/bf6782a224/EndgameRuneSocketFilled.png"
+     }
+    ],
+    "extended": {
+     "es": 307,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_4052037485",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_1202301673",
+        [
+         0
+        ]
+       ]
+      ],
+      "fractured": [
+       [
+        "fractured.stat_3759663284",
+        [
+         0
+        ]
+       ]
+      ],
+      "crafted": [
+       [
+        "crafted.stat_3917489142",
+        [
+         0
+        ]
+       ],
+       [
+        "crafted.stat_3556824919",
+        [
+         1
+        ]
+       ]
+      ],
+      "enchant": [
+       [
+        "enchant.stat_3639275092",
+        [
+         0
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_3523867985",
+        null
+       ],
+       [
+        "rune.stat_201332984",
+        null
+       ],
+       [
+        "rune.stat_2280525771",
+        null
+       ],
+       [
+        "rune.stat_2926029365",
+        null
+       ],
+       [
+        "rune.stat_2418344131",
+        null
+       ]
+      ],
+      "desecrated": [
+       [
+        "desecrated.stat_4015621042",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "c1db13ab836db24060490c83b83c089adb1ce9e6e1899d81e02d398cec22e6b1",
+   "listing": {
+    "indexed": "2026-09-29T15:21:32Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 20,
+     "currency": "divine"
+    },
+    "method": "psapi"
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9HbG92ZXMvQmFzZXR5cGVzL0dsb3Zlc0ludDA2IiwidyI6MiwiaCI6Miwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/472c12ee59/GlovesInt06.png",
+    "league": "Forbidden Rites",
+    "id": "01dc6054f16adcd6557fd9261016d679b2b3ad2b4b1da6d19449e8ebe02697bf",
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Damnation Fingers",
+    "typeLine": "Sirenscale Gloves",
+    "baseType": "Sirenscale Gloves",
+    "rarity": "Rare",
+    "ilvl": 80,
+    "identified": true,
+    "corrupted": true,
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "284",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "80",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "101",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3523867985"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2280525771"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2926029365"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+57 to maximum [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4052037485",
+      "mods": [
+       {
+        "name": "Blazing",
+        "tier": "P1",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "48",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 6 to 13 [Physical|Physical] Damage to [Attack|Attacks]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3032590688",
+      "mods": [
+       {
+        "name": "Annealed",
+        "tier": "P4",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "6",
+          "max": "10"
+         },
+         {
+          "min": "12",
+          "max": "17"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "16% increased [ItemRarity|Rarity of Items] found",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3917489142",
+      "mods": [
+       {
+        "name": "of Archaeology",
+        "tier": "S1",
+        "level": 40,
+        "magnitudes": [
+         {
+          "min": "15",
+          "max": "18"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[LifeLeech|Leech] 8.12% of [Physical] [Attack] Damage as Life",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_2557965901",
+      "mods": [
+       {
+        "name": "of the Lamprey",
+        "tier": "S2",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "8",
+          "max": "8.9"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+32% to [Resistances|Cold Resistance]",
+      "flags": {
+       "crafted": true
+      },
+      "domain": "crafted",
+      "hash": "stat.crafted.stat_4220027924",
+      "mods": [
+       {
+        "name": "of the Polar Bear",
+        "tier": "S3",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "31",
+          "max": "35"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "95% increased [EnergyShield|Energy Shield]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4015621042",
+      "mods": [
+       {
+        "name": "Unassailable",
+        "tier": "P1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "92",
+          "max": "100"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "desecrated": true,
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvRW5oYW5jZVJ1bmVUaWVyMiIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/6b729ab5a0/EnhanceRuneTier2.png",
+      "stackSize": 1,
+      "maxStackSize": 10,
+      "league": "Forbidden Rites",
+      "id": "bf7be128c7d4dc05da04c62f93c864bf00620d58d53613b228ba8085440cf858",
+      "name": "",
+      "typeLine": "Greater Iron Rune",
+      "baseType": "Greater Iron Rune",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "Stack Size",
+        "values": [
+         [
+          "1/10",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 32
+       },
+       {
+        "name": "[Rune|Rune]",
+        "values": [],
+        "displayMode": 0
+       }
+      ],
+      "requirements": [
+       {
+        "name": "Level",
+        "values": [
+         [
+          "30",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 62
+       }
+      ],
+      "explicitMods": [
+       {
+        "description": "[MartialWeapon|Martial Weapon]: 18% increased [Physical] Damage"
+       },
+       {
+        "description": "Wand or Staff: 30% increased [Spell] Damage"
+       },
+       {
+        "description": "Armour: 18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]"
+       }
+      ],
+      "bondedMods": [
+       "[ShamanOnlyMods|Bonded]:",
+       "[MartialWeapon|Martial Weapon]: 20% increased effect of [ArmourBreak|Fully Broken Armour]",
+       "Wand or Staff: [ArmourBreak|Break] [Armour] on [Critical|Critical Hit] with [Spell|Spells] equal to 12% of [Physical|Physical] Damage dealt",
+       "Armour:",
+       "+20 to maximum Life",
+       "+20 to maximum Mana"
+      ],
+      "descrText": "Place into an empty [Augment] Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other [Augment] items.",
+      "frameType": 5,
+      "frameTypeId": "Currency",
+      "socket": 0,
+      "socketedIcon": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkIiwicmVhbG0iOiJwb2UyIn1d/d02d26cbf0/RuneSocketFilled.png"
+     }
+    ],
+    "extended": {
+     "es": 284,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_4052037485",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_3032590688",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_3917489142",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_2557965901",
+        [
+         2
+        ]
+       ]
+      ],
+      "crafted": [
+       [
+        "crafted.stat_4220027924",
+        [
+         0
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_3523867985",
+        null
+       ],
+       [
+        "rune.stat_2280525771",
+        null
+       ],
+       [
+        "rune.stat_2926029365",
+        null
+       ]
+      ],
+      "desecrated": [
+       [
+        "desecrated.stat_4015621042",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "f3bc822097333cae6697b15854e917ef62e98a4a6a6be0ca0cc616912f3dea9a",
+   "listing": {
+    "indexed": "2026-11-19T09:12:26Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 25,
+     "currency": "divine"
+    },
+    "method": "psapi"
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9HbG92ZXMvQmFzZXR5cGVzL0dsb3Zlc0ludDA2IiwidyI6MiwiaCI6Miwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/472c12ee59/GlovesInt06.png",
+    "league": "Forbidden Rites",
+    "id": "4dc776a81b9ac9c85a9364a5050815faf826211393fae0b7fbce9b93f45a4cdf",
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Agony Paw",
+    "typeLine": "Sirenscale Gloves",
+    "baseType": "Sirenscale Gloves",
+    "rarity": "Rare",
+    "ilvl": 81,
+    "identified": true,
+    "corrupted": true,
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "283",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "80",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "101",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "enchantMods": [
+     {
+      "description": "Damage [Penetration|Penetrates] 10% [Resistances|Fire Resistance]",
+      "domain": "enchant",
+      "hash": "stat.enchant.stat_2653955271",
+      "mods": [
+       {
+        "magnitudes": [
+         {
+          "min": "10",
+          "max": "15"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3523867985"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2280525771"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2926029365"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+59 to maximum [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4052037485",
+      "mods": [
+       {
+        "name": "Blazing",
+        "tier": "P1",
+        "level": 54,
+        "magnitudes": [
+         {
+          "min": "48",
+          "max": "60"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "91% increased [EnergyShield|Energy Shield]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_4015621042",
+      "mods": [
+       {
+        "name": "Indomitable",
+        "tier": "P2",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "80",
+          "max": "91"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "Adds 17 to 28 [Fire] damage to [Attack|Attacks]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1573130764",
+      "mods": [
+       {
+        "name": "Incinerating",
+        "tier": "P3",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "13",
+          "max": "19"
+         },
+         {
+          "min": "27",
+          "max": "32"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+34 to [Dexterity|Dexterity]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_3261801346",
+      "mods": [
+       {
+        "name": "of the Wind",
+        "tier": "S1",
+        "level": 81,
+        "magnitudes": [
+         {
+          "min": "34",
+          "max": "36"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+39% to [Resistances|Lightning Resistance]",
+      "domain": "explicit",
+      "hash": "stat.explicit.stat_1671376347",
+      "mods": [
+       {
+        "name": "of the Lightning",
+        "tier": "S2",
+        "level": 71,
+        "magnitudes": [
+         {
+          "min": "36",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+8% to [Resistances|Cold Resistance]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4220027924",
+      "mods": [
+       {
+        "name": "of the Seal",
+        "tier": "S8",
+        "magnitudes": [
+         {
+          "min": "6",
+          "max": "10"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "desecrated": true,
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvRW5oYW5jZVJ1bmVUaWVyMiIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/6b729ab5a0/EnhanceRuneTier2.png",
+      "stackSize": 1,
+      "maxStackSize": 10,
+      "league": "Forbidden Rites",
+      "id": "4e90553f9801bdb5a4ffd95a5bb57ae6da23a144e8849221bbde00d9dba4fad3",
+      "name": "",
+      "typeLine": "Greater Iron Rune",
+      "baseType": "Greater Iron Rune",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "Stack Size",
+        "values": [
+         [
+          "1/10",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 32
+       },
+       {
+        "name": "[Rune|Rune]",
+        "values": [],
+        "displayMode": 0
+       }
+      ],
+      "requirements": [
+       {
+        "name": "Level",
+        "values": [
+         [
+          "30",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 62
+       }
+      ],
+      "explicitMods": [
+       {
+        "description": "[MartialWeapon|Martial Weapon]: 18% increased [Physical] Damage"
+       },
+       {
+        "description": "Wand or Staff: 30% increased [Spell] Damage"
+       },
+       {
+        "description": "Armour: 18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]"
+       }
+      ],
+      "bondedMods": [
+       "[ShamanOnlyMods|Bonded]:",
+       "[MartialWeapon|Martial Weapon]: 20% increased effect of [ArmourBreak|Fully Broken Armour]",
+       "Wand or Staff: [ArmourBreak|Break] [Armour] on [Critical|Critical Hit] with [Spell|Spells] equal to 12% of [Physical|Physical] Damage dealt",
+       "Armour:",
+       "+20 to maximum Life",
+       "+20 to maximum Mana"
+      ],
+      "descrText": "Place into an empty [Augment] Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other [Augment] items.",
+      "frameType": 5,
+      "frameTypeId": "Currency",
+      "socket": 0,
+      "socketedIcon": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkIiwicmVhbG0iOiJwb2UyIn1d/d02d26cbf0/RuneSocketFilled.png"
+     }
+    ],
+    "extended": {
+     "es": 283,
+     "hashes": {
+      "explicit": [
+       [
+        "explicit.stat_4052037485",
+        [
+         1
+        ]
+       ],
+       [
+        "explicit.stat_4015621042",
+        [
+         3
+        ]
+       ],
+       [
+        "explicit.stat_1573130764",
+        [
+         2
+        ]
+       ],
+       [
+        "explicit.stat_3261801346",
+        [
+         0
+        ]
+       ],
+       [
+        "explicit.stat_1671376347",
+        [
+         4
+        ]
+       ]
+      ],
+      "enchant": [
+       [
+        "enchant.stat_2653955271",
+        [
+         0
+        ]
+       ]
+      ],
+      "rune": [
+       [
+        "rune.stat_3523867985",
+        null
+       ],
+       [
+        "rune.stat_2280525771",
+        null
+       ],
+       [
+        "rune.stat_2926029365",
+        null
+       ]
+      ],
+      "desecrated": [
+       [
+        "desecrated.stat_4220027924",
+        [
+         0
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  },
+  {
+   "id": "8d26d2f8b050c0dab9a4626ab6353de65d4993860566f846fde81edf0e7250a0",
+   "listing": {
+    "indexed": "2026-09-18T02:05:55Z",
+    "price": {
+     "type": "~b/o",
+     "amount": 25,
+     "currency": "divine"
+    },
+    "method": "psapi"
+   },
+   "item": {
+    "realm": "poe2",
+    "verified": true,
+    "w": 2,
+    "h": 2,
+    "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9HbG92ZXMvQmFzZXR5cGVzL0dsb3Zlc0ludDA2IiwidyI6MiwiaCI6Miwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/472c12ee59/GlovesInt06.png",
+    "league": "Forbidden Rites",
+    "id": "b6b3be77081f89dc5aee6cb88a482a41ccd0afc3f73c4c3e69ee67dc996753b7",
+    "sockets": [
+     {
+      "group": 0,
+      "type": "rune"
+     }
+    ],
+    "name": "Hate Clutches",
+    "typeLine": "Sirenscale Gloves",
+    "baseType": "Sirenscale Gloves",
+    "rarity": "Rare",
+    "ilvl": 82,
+    "identified": true,
+    "corrupted": true,
+    "properties": [
+     {
+      "name": "Gloves",
+      "values": [],
+      "displayMode": 0,
+      "type": 109
+     },
+     {
+      "name": "[Quality]",
+      "values": [
+       [
+        "+20%",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 6
+     },
+     {
+      "name": "[EnergyShield|Energy Shield]",
+      "values": [
+       [
+        "295",
+        1
+       ]
+      ],
+      "displayMode": 0,
+      "type": 18
+     }
+    ],
+    "requirements": [
+     {
+      "name": "Level",
+      "values": [
+       [
+        "80",
+        0
+       ]
+      ],
+      "displayMode": 0,
+      "type": 62
+     },
+     {
+      "name": "[Intelligence|Int]",
+      "values": [
+       [
+        "101",
+        0
+       ]
+      ],
+      "displayMode": 1,
+      "type": 65
+     }
+    ],
+    "runeMods": [
+     {
+      "description": "18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+      "domain": "rune",
+      "hash": "stat.rune.stat_3523867985"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2280525771"
+     },
+     {
+      "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+      "domain": "rune",
+      "hash": "stat.rune.stat_2926029365"
+     }
+    ],
+    "explicitMods": [
+     {
+      "description": "+46 to maximum [EnergyShield|Energy Shield]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4052037485",
+      "mods": [
+       {
+        "name": "Pulsing",
+        "tier": "P2",
+        "level": 46,
+        "magnitudes": [
+         {
+          "min": "42",
+          "max": "47"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "128% increased [EnergyShield|Energy Shield]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4015621042",
+      "mods": [
+       {
+        "name": "Exarch's",
+        "tier": "P2",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "33",
+          "max": "38"
+         }
+        ]
+       },
+       {
+        "name": "Unassailable",
+        "tier": "P1",
+        "level": 65,
+        "magnitudes": [
+         {
+          "min": "92",
+          "max": "100"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+36 to maximum Life",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_3299347043",
+      "mods": [
+       {
+        "name": "Exarch's",
+        "tier": "P2",
+        "level": 60,
+        "magnitudes": [
+         {
+          "min": "33",
+          "max": "41"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+22 to [Dexterity|Dexterity]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_3261801346",
+      "mods": [
+       {
+        "name": "of the Panther",
+        "tier": "S5",
+        "level": 44,
+        "magnitudes": [
+         {
+          "min": "21",
+          "max": "24"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "+39% to [Resistances|Cold Resistance]",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_4220027924",
+      "mods": [
+       {
+        "name": "of the Ice",
+        "tier": "S2",
+        "level": 71,
+        "magnitudes": [
+         {
+          "min": "36",
+          "max": "40"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "description": "[LifeLeech|Leech] 6.02% of [Physical] [Attack] Damage as Life",
+      "flags": {
+       "desecrated": true
+      },
+      "domain": "desecrated",
+      "hash": "stat.desecrated.stat_2557965901",
+      "mods": [
+       {
+        "name": "of the Locust",
+        "tier": "S4",
+        "level": 21,
+        "magnitudes": [
+         {
+          "min": "6",
+          "max": "6.9"
+         }
+        ]
+       }
+      ]
+     }
+    ],
+    "desecrated": true,
+    "frameType": 2,
+    "frameTypeId": "Rare",
+    "socketedItems": [
+     {
+      "realm": "poe2",
+      "verified": true,
+      "w": 1,
+      "h": 1,
+      "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvRW5oYW5jZVJ1bmVUaWVyMiIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/6b729ab5a0/EnhanceRuneTier2.png",
+      "stackSize": 1,
+      "maxStackSize": 10,
+      "league": "Forbidden Rites",
+      "id": "959b91529855d314ebd7551ab08b54e3f5947e0abc7a6161edcd53cf7f074c94",
+      "name": "",
+      "typeLine": "Greater Iron Rune",
+      "baseType": "Greater Iron Rune",
+      "ilvl": 0,
+      "identified": true,
+      "properties": [
+       {
+        "name": "Stack Size",
+        "values": [
+         [
+          "1/10",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 32
+       },
+       {
+        "name": "[Rune|Rune]",
+        "values": [],
+        "displayMode": 0
+       }
+      ],
+      "requirements": [
+       {
+        "name": "Level",
+        "values": [
+         [
+          "30",
+          0
+         ]
+        ],
+        "displayMode": 0,
+        "type": 62
+       }
+      ],
+      "explicitMods": [
+       {
+        "description": "[MartialWeapon|Martial Weapon]: 18% increased [Physical] Damage"
+       },
+       {
+        "description": "Wand or Staff: 30% increased [Spell] Damage"
+       },
+       {
+        "description": "Armour: 18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]"
+       }
+      ],
+      "bondedMods": [
+       "[ShamanOnlyMods|Bonded]:",
+       "[MartialWeapon|Martial Weapon]: 20% increased effect of [ArmourBreak|Fully Broken Armour]",
+       "Wand or Staff: [ArmourBreak|Break] [Armour] on [Critical|Critical Hit] with [Spell|Spells] equal to 12% of [Physical|Physical] Damage dealt",
+       "Armour:",
+       "+20 to maximum Life",
+       "+20 to maximum Mana"
+      ],
+      "descrText": "Place into an empty [Augment] Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other [Augment] items.",
+      "frameType": 5,
+      "frameTypeId": "Currency",
+      "socket": 0,
+      "socketedIcon": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkIiwicmVhbG0iOiJwb2UyIn1d/d02d26cbf0/RuneSocketFilled.png"
+     }
+    ],
+    "extended": {
+     "es": 295,
+     "hashes": {
+      "rune": [
+       [
+        "rune.stat_3523867985",
+        null
+       ],
+       [
+        "rune.stat_2280525771",
+        null
+       ],
+       [
+        "rune.stat_2926029365",
+        null
+       ]
+      ],
+      "desecrated": [
+       [
+        "desecrated.stat_4052037485",
+        [
+         0
+        ]
+       ],
+       [
+        "desecrated.stat_4015621042",
+        [
+         1,
+         2
+        ]
+       ],
+       [
+        "desecrated.stat_3299347043",
+        [
+         1
+        ]
+       ],
+       [
+        "desecrated.stat_3261801346",
+        [
+         3
+        ]
+       ],
+       [
+        "desecrated.stat_4220027924",
+        [
+         4
+        ]
+       ],
+       [
+        "desecrated.stat_2557965901",
+        [
+         5
+        ]
+       ]
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

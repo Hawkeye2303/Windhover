@@ -1,0 +1,21 @@
+Rarity: Rare
+Breeding Resolve
+Waystone (Tier 15)
+--------
+Revives Available: 0
+Item Rarity: +10%
+Pack Size: +21%
+Monster Rarity: +18%
+Monster Effectiveness: +15%
+Waystone Drop Chance: +85%
+--------
+Item Level: 82
+--------
+Area has patches of Ignited Ground
+Players are periodically Cursed with Temporal Chains
+Monsters take 30% reduced Extra Damage from Critical Hits
+Monsters are Evasive
+41% less effect of Curses on Monsters
+Players gain 32% reduced Flask Charges
+--------
+Corrupted

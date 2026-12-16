@@ -1,0 +1,66 @@
+{
+  "_comment": "The maintainer's first in-game panel of 2026-12-16 (dev 1.0.1.49): 'Support: <gem>' and 'Skill: <gem>' rows, 1.0's gem formats; rows 5-8 got no label before 1.0.1.50. A crop of their screenshot at the size played, cut just left of the labels the app had drawn (the app reads the screen before it draws any). Read at 1.0, 1.33 and 1.5.",
+  "window": [
+    573,
+    701
+  ],
+  "played_at": [
+    573,
+    701
+  ],
+  "scales": [
+    1.0,
+    1.33,
+    1.5
+  ],
+  "rows": [
+    [
+      "Verisium Pile",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Scouring Flame",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Runeforged Blades",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Verisium Manifestations",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Powered by Verisium",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Remnants of Kalguur",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Grim Pillars",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Bitter Dead",
+      1,
+      null,
+      "not_on_exchange"
+    ]
+  ]
+}

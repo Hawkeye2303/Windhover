@@ -1,0 +1,15 @@
+Item Class: Augment
+Rarity: Currency
+Idol of Oak
+--------
+Stack Size: 5/10
+Idol
+Limited to: 1
+--------
+Requires: Level 50
+--------
+Boots: 15% chance when you gain an Endurance Charge to gain an additional Endurance Charge
+Sceptres: If you would gain an Endurance Charge, Allies in your Presence gain that Charge instead
+--------
+Place into an empty Augment Socket in Boots or a Sceptre to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other Augment items.
+Shift click to unstack.

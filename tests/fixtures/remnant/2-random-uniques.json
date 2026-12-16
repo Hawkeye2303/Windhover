@@ -1,0 +1,37 @@
+{
+  "_comment": "Four random uniques, no quantity, 'Unique' underlined like a link: all grey, never the best. The maintainer's screenshot of 2026-12-15 (played at 1920x1080; received at 1456x819), cropped to the part the app reads (left 45%, top 80%).",
+  "window": [
+    1456,
+    819
+  ],
+  "played_at": [
+    1920,
+    1080
+  ],
+  "rows": [
+    [
+      "Unique Helmet",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Unique Gloves",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Unique Boots",
+      1,
+      null,
+      "not_on_exchange"
+    ],
+    [
+      "Unique Body Armour",
+      1,
+      null,
+      "not_on_exchange"
+    ]
+  ]
+}

@@ -1,0 +1,24 @@
+Item Class: Rings
+Rarity: Rare
+Apocalypse Whorl
+Breach Ring
+--------
+Quality (Minion Modifiers): +60% (augmented)
+--------
+Requires: Level 46
+--------
+Item Level: 78
+--------
+{ Implicit Modifier }
++20% to Maximum Quality — Unscalable Value
+--------
+{ Prefix Modifier "Consistent" (Tier: 4) — Attack }
++143(124-167) to Accuracy Rating
+{ Prefix Modifier "Plotter's" — Damage, Minion — 60% Increased }
+Minions deal 16(16-18)% increased Damage
+{ Crafted Prefix Modifier "Breachlord's" }
++20% to Maximum Quality — Unscalable Value
+{ Suffix Modifier "of Devastation" — Damage, Minion, Critical — 60% Increased }
+Minions have 21(21-25)% increased Critical Damage Bonus
+{ Suffix Modifier "of Puncturing" — Minion, Critical — 60% Increased }
+Minions have 36(29-36)% increased Critical Hit Chance

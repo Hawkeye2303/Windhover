@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "windhover"
+dynamic = ["version"]   # APP_VERSION in src/windhover/__init__.py
+description = "Windhover: a personal Path of Exile 2 overlay (local-first)"
+license = {text = "MIT"}   # LICENSE; third-party parts: THIRD_PARTY_NOTICES.md
+requires-python = ">=3.12"
+dependencies = [
+    "PySide6",
+    "truststore",   # certificates checked by Windows (1.0.0.2, pricing/http.py tls_context)
+    # Windows' own text recognition for the Runeshape check (1.0.1.22, screen/ocr.py)
+    "winrt-runtime",
+    "winrt-Windows.Foundation",
+    "winrt-Windows.Foundation.Collections",
+    "winrt-Windows.Globalization",
+    "winrt-Windows.Graphics.Imaging",
+    "winrt-Windows.Media.Ocr",
+    "winrt-Windows.Storage.Streams",
+]
+
+[tool.setuptools.dynamic]
+version = {attr = "windhover.APP_VERSION"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"windhover.ui" = ["assets/*"]   # the logo files (v0.40.0)

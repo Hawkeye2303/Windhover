@@ -1,0 +1,22 @@
+Item Class: Charms
+Rarity: Magic
+Examiner's Antidote Charm of the Plentiful
+--------
+Lasts 3.80 (augmented) Seconds
+Consumes 20 of 58 (augmented) Charges on use
+Currently has 0 Charges
+Grants Immunity to Poison
+--------
+Requires: Level 33
+--------
+Item Level: 51
+--------
+{ Implicit Modifier }
+Used when you become Poisoned — Unscalable Value
+--------
+{ Prefix Modifier "Examiner's" (Tier: 3) — Charm }
+28(26-30)% increased Duration
+{ Suffix Modifier "of the Plentiful" (Tier: 4) }
+46(39-46)% increased Charges
+--------
+Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.

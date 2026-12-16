@@ -1,0 +1,9 @@
+{"result": [
+ {"id": "a1", "listing": {"method": "psapi", "indexed": "2026-12-04T21:10:00Z", "stash": {"name": "~price 2 exalted", "x": 1, "y": 2}, "whisper": "@ExampleSeller Hi, I would like to buy ...", "account": {"name": "ExampleSeller#0001", "online": {"league": "Forbidden Rites"}, "lastCharacterName": "ExampleChar"}, "price": {"type": "~price", "amount": 2, "currency": "exalted"}}, "item": {"realm": "poe2", "league": "Forbidden Rites", "name": "", "typeLine": "Corsair Cap", "baseType": "Corsair Cap", "ilvl": 79, "identified": true, "corrupted": false}},
+ {"id": "a2", "listing": {"indexed": "2026-12-04T22:00:00Z", "fee": 1, "account": {"name": "ExampleSeller#0002", "online": {"league": "Forbidden Rites", "status": "afk"}}, "price": {"type": "~b/o", "amount": 3, "currency": "exalted"}}, "item": {"name": "", "typeLine": "Corsair Cap", "ilvl": 81, "corrupted": true}},
+ {"id": "a3", "listing": {"indexed": "2026-12-03T08:00:00Z", "account": {"name": "ExampleSeller#0003"}, "price": {"type": "~b/o", "amount": 10, "currency": "exalted"}}, "item": {"name": "", "typeLine": "Corsair Cap", "ilvl": 82}},
+ {"id": "a4", "listing": {"indexed": "2026-12-01T08:00:00Z", "account": {"name": "ExampleSeller#0004", "online": {}}, "price": {"type": "~b/o", "amount": 1, "currency": "divine"}}, "item": {"name": "", "typeLine": "Corsair Cap", "ilvl": 80}},
+ {"id": "a5", "gone": true, "listing": {}, "item": {}},
+ null,
+ {"id": "a7", "listing": {"indexed": "2026-12-04T23:00:00Z", "account": {"name": "ExampleSeller#0007", "online": {}}}, "item": {"name": "", "typeLine": "Corsair Cap", "ilvl": 75}}
+]}

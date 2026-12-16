@@ -1,0 +1,47 @@
+Item Class: Body Armours
+Rarity: Unique
+Sacrosanctum
+Corvus Mantle
+--------
+Quality: +20% (augmented)
+Armour: 698 (augmented)
+Evasion Rating: 36 (augmented)
+Energy Shield: 198 (augmented)
+--------
+Requires: Level 68, 67 Str, 67 Int
+--------
+Sockets: S S S S 
+--------
+Item Level: 80
+--------
+{ Corruption Enhancement — Life }
++38(30-40) to maximum Life
+--------
++30 to Armour (rune)
++30 to Evasion Rating (rune)
++10 to maximum Energy Shield (rune)
+5% of Damage taken bypasses Energy Shield (rune)
+15% of Damage is taken from Mana before Life (rune)
+1% increased Maximum Life for each Corrupted Item Equipped (rune)
+Corrupting will always result in change (rune)
+--------
+{ Implicit Modifier }
++28(20-30) to Spirit
+--------
+{ Unique Modifier — Armour, Energy Shield }
+92(80-120)% increased Armour and Energy Shield
+{ Unique Modifier — Chaos, Resistance }
++17(17-23)% to Chaos Resistance
+{ Unique Modifier — Attribute }
++23(20-30) to Strength
+{ Unique Modifier — Attribute }
++27(20-30) to Intelligence
+{ Unique Modifier — Life }
+Damage taken Recouped as Life is also Recouped as Energy Shield — Unscalable Value
+{ Unique Modifier — Life }
+20(10-20)% of Damage taken Recouped as Life
+--------
+The Twilight Order rejected the gods, choosing
+instead to put their faith in each other.
+--------
+Twice Corrupted

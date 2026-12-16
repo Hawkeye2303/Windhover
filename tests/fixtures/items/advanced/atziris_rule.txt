@@ -1,0 +1,31 @@
+Item Class: Staves
+Rarity: Unique
+Atziri's Rule
+Reflecting Staff
+--------
+Quality: +20% (augmented)
+--------
+Requires: Level 70, 114 Int
+--------
+Sockets: S S S 
+--------
+Item Level: 82
+--------
++180 to maximum Energy Shield (rune)
+--------
+Grants Skill: Level 20 Mirror of Refraction
+--------
+{ Unique Modifier — Life }
+15(10-20)% increased maximum Life
+{ Vaal Unique Modifier — Life, Energy Shield }
+15(10-15)% of Maximum Life Converted to Energy Shield
+{ Unique Modifier — Caster, Speed }
+19(10-20)% increased Cast Speed
+{ Unique Modifier — Attribute }
++21(20-30) to Intelligence
+{ Unique Modifier — Damage, Physical, Caster }
+Spells which cost Life Gain 116(80-120)% of Damage as Extra Physical Damage
+--------
+Bow before her... or suffer the most gruelling death imaginable.
+--------
+Corrupted

@@ -1,0 +1,32 @@
+Item Class: Helmets
+Rarity: Rare
+Horror Shelter
+Ancestral Tiara
+--------
+Quality: +20% (augmented)
+Energy Shield: 313 (augmented)
+--------
+Requires: Level 80, 80 (augmented) Int
+--------
+Sockets: S S 
+--------
+Item Level: 82
+--------
++50 to maximum Mana (rune)
+5% increased maximum Mana (rune)
+--------
+{ Prefix Modifier "Unassailable" (Tier: 1) — Energy Shield }
+98(92-100)% increased Energy Shield
+{ Prefix Modifier "Pope's" (Tier: 1) — Life, Energy Shield }
+41(39-42)% increased Energy Shield
++43(42-49) to maximum Life
+{ Desecrated Prefix Modifier "Mazarine" (Tier: 1) — Mana }
++138(125-149) to maximum Mana
+{ Suffix Modifier "of the Genius" (Tier: 1) — Attribute }
++34(34-36) to Intelligence
+{ Suffix Modifier "of Magma" (Tier: 2) — Elemental, Fire, Resistance }
++36(36-40)% to Fire Resistance
+{ Suffix Modifier "of the Skilled" (Tier: 2) }
+30% reduced Attribute Requirements
+--------
+Corrupted

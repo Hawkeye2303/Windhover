@@ -1,0 +1,25 @@
+Item Class: Jewels
+Rarity: Rare
+You cannot use this item. Its stats will be ignored
+--------
+Plague Dream
+Diamond
+--------
+Quality (Defence Modifiers): +20% (augmented)
+--------
+Item Level: 79
+--------
+{ Prefix Modifier "Shimmering" (Tier: 1) — Energy Shield — 20% Increased }
+18(10-20)% increased maximum Energy Shield
+{ Crafted Prefix Modifier "" }
+56(40-60)% increased Effect of Suffixes — Unscalable Value
+{ Fractured Suffix Modifier "of Chronomancy" (Tier: 1) — 56% Increased }
+5(3-5)% increased Cooldown Recovery Rate
+{ Suffix Modifier "of Infusion" (Tier: 1) — Life — 56% Increased }
+3(2-3)% of Damage taken Recouped as Life
+{ Desecrated Suffix Modifier "of Potency" (Tier: 1) — Damage, Critical — 56% Increased }
+19(10-20)% increased Critical Damage Bonus
+--------
+Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.
+--------
+Fractured Item

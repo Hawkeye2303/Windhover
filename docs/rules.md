@@ -1,0 +1,127 @@
+# Rules the code keeps to
+
+Windhover is a third-party tool for Path of Exile 2. Grinding Gear Games' Terms of Use and
+their policy for third-party tools describe what such a tool may do. As with every
+third-party tool, GGG doesn't officially endorse it. The rules below are what this code
+follows, and many of them are
+enforced by tests (`tests/test_hotkeys.py`, `tests/test_pricing_rules.py`,
+`tests/test_browser_extension.py`, `tests/test_no_network.py` and others). A change that
+would bend one of them is not made.
+
+Sources, worth re-reading before any change that touches input, the clipboard, the screen or
+a network API (GGG rewords them from time to time):
+
+- Third-party policy: https://www.pathofexile.com/developer/docs (API Policies / Third-Party
+  Requirements)
+- Terms of Use, section 7 "Restrictions":
+  https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy
+
+## Input to the game
+
+- Every input sent to the game is triggered by a **manual key press or click by the
+  player**. Never by a timer, never by a change in the game's log or any other file, never by
+  anything read from the screen.
+- Each hotkey has **one fixed function** and performs **at most one game action**: one item
+  copy, or one chat command such as `/hideout`. No cycling between actions, no sequences.
+- Example of what is never done: "the log says the map is finished, so send `/hideout`".
+- Hotkeys are active **only while the Path of Exile 2 window is in front**, and an action runs
+  only if the game is still in front when the key is pressed.
+- A chat command is one `SendInput` call (Enter, the text, Enter), only a single-line
+  printable `/command`. An item copy is one Ctrl+Alt+C.
+- The optional keyboard hook (a helper process, installed only while the game is in front)
+  reacts to and swallows only this tool's own key combinations. Every other key passes
+  through at once and untouched; no key is stored, logged or sent anywhere. The tool's own
+  injected keys never trigger its hotkeys.
+
+## Reading data
+
+- **The game's log (`Client.txt`)** may be read and watched, but **only to update this tool's
+  own display and data**. A log event never causes input to be sent to the game. Chat lines,
+  other players' names and server addresses are dropped and never stored.
+- **Clipboard: read at most once per manual key press**, right after the copy that key press
+  made. No background clipboard monitoring, ever. The clipboard is written only on a click
+  (a regex's Copy button, the regex wheel); the tool never pastes or types.
+- **Screen: never captured, with one exception: the Runeshape check** (off by default). With
+  its setting on, a press of the price key whose item copy brought nothing (so the clipboard
+  was not read) takes **one** picture of the Path of Exile 2 window, only while the game is in
+  front. The text on its left side, where the Runeshape panel is, is read with Windows' own
+  OCR on this PC, and prices are shown beside the Runeshape Combinations rows. Never on a
+  timer, a log event or a window change; never a second picture for the same press; never
+  another window or the desktop. The picture stays in memory and is dropped after the read;
+  nothing read ever causes input to the game. GGG's overlay rule: "Reading from the screen or
+  clipboard may only be performed once per manual key press." No other screenshots, OCR or
+  pixel reading anywhere (`tests/test_screen_capture.py`).
+- The player can see what is read and why: the in-app page "What this tool reads"
+  (`src/windhover/ui/pages/reads.py`) lists everything the tool reads, sends and writes.
+
+## Never, under any circumstances
+
+- Read or write game memory, inject into or hook the game process, modify the client or its
+  files.
+- Read, sniff or proxy the game's network traffic, or connect to game servers.
+- Unpack, decompile or extract data from game files. Game data comes from official APIs or
+  established community sources.
+- Automate gameplay of any kind.
+- Hide or disguise the tool from anti-cheat. It runs openly under its real name.
+- Ask for, read, store or send a `POESESSID` or any other website session cookie.
+- Scrape pathofexile.com's HTML pages.
+
+## Network
+
+Each kind of request has its own list of allowed hosts in `src/windhover/pricing/http.py`,
+and each list is used only by the code that needs it (tests check this).
+
+- **GGG** (`www.pathofexile.com`, `web.poecdn.com`): the trade site's search and GGG's
+  Currency Exchange data, only on the player's key press or click. Like other price-check
+  tools, the app uses the trade site's own search, the one the site's pages use (it isn't
+  part of GGG's documented API).
+  - Every request carries an honest User-Agent: the tool's name, version and a contact. The
+    tool never pretends to be a browser.
+  - `X-Rate-Limit-*` and `Retry-After` are parsed and obeyed on every answer. When limited,
+    the player sees "rate limited, retry in Xs"; nothing is retried aggressively.
+  - **No background polling, no automatic re-checks, no live-search monitoring.** The one
+    follow-up request is the next page of the same search when the player scrolls to the end
+    of the listings (or right after a first page, only while the rate limit has room).
+    Results are cached briefly, so checking the same item again doesn't query again.
+  - An official OAuth client, if one is ever needed for account data, is a public client
+    with no secret embedded in the code or the program.
+- **Community item names** (`www.poe2wiki.net`, `repoe-fork.github.io`): only from the
+  "Update item names" button. One request every 2 s, no cookies, no retries. The wiki's
+  anti-bot challenge is never worked around: if its API answers with it, the wiki is skipped.
+- **Game data for a source build** (`repoe-fork.github.io`, `web.poecdn.com`,
+  `www.poe2wiki.net`): only from `tools/generate_game_data.py`, run by hand, after it lists
+  the hosts and asks; the same pace and honest User-Agent, with the builder's own contact.
+- **Item pictures** (`repoe-fork.github.io`): only from the Build page's "Load pictures"
+  button, one at a time with at least 0.3 s between two, stopped by a 429 or 503 answer.
+- **Updates** (GitHub): one request for the latest release, on About's "Check for updates" or
+  once a day at start while that box is ticked. The installer is downloaded only on the click
+  "Download and install", and run only after its Ed25519 signature and SHA-256 checksum
+  match.
+- poe.ninja is not used: its API asks desktop apps to go through their own backend, and this
+  tool has none.
+
+## The optional browser extension
+
+The extension in `extension/` works only on the Path of Exile 2 trade site's search pages.
+It reads only what the player's own trade page already loaded, by observing the page's own
+answers. It **never sends a request**, never clicks, searches, whispers or loads more, ignores
+live searches and never reads cookies or account data beyond what a listing shows (a seller's
+name is kept in the app's memory only). It talks to the app only through the browser's native
+messaging and a local pipe, never a network port; the app accepts only this extension and only
+its strict, size-limited listing format.
+
+## On the player's PC
+
+- Everything runs locally: no account, no login, no telemetry, no server of this project.
+- The tool must stay light next to the game: idle CPU under 1 %, no busy loops, background
+  timers no faster than 250 ms (a few short, event-started waits and the optional Christmas
+  theme's snowfall, which stops whenever the game is in front, are the documented exceptions
+  in the code).
+- Outside its own folders, it writes only what the player asks for: one `HKCU` Run value for
+  "Start with Windows", and the browser's native-messaging registration on "Install" for the
+  extension. The uninstaller removes every registry entry the tool writes.
+
+## If the tool is shared
+
+"This product isn't affiliated with or endorsed by Grinding Gear Games in any way." No GGG
+logos or branding are used.

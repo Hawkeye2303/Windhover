@@ -1,0 +1,64 @@
+name: Bug report
+description: Something in Windhover doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! For a security problem, please don't open an issue: see
+        SECURITY.md (Security tab → Report a vulnerability).
+  - type: input
+    id: version
+    attributes:
+      label: Windhover version
+      description: About shows it, for example 1.0.2.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: For example Windows 11 24H2 (Settings → System → About).
+    validations:
+      required: true
+  - type: dropdown
+    id: theme
+    attributes:
+      label: Theme
+      description: Settings → Appearance.
+      options:
+        - Gold
+        - Blue
+        - Violet
+        - Yule
+        - Don't know
+    validations:
+      required: false
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Press …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: errorlog
+    attributes:
+      label: error.log excerpt (optional)
+      description: |
+        The installed app keeps it in %LOCALAPPDATA%\Windhover\error.log (a source copy in
+        its userdata folder). Paste only the lines around the problem, and **remove personal
+        data first**: your Windows user name in paths, character and account names, and
+        anything from chat.
+      render: text
+    validations:
+      required: false

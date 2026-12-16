@@ -1,0 +1,508 @@
+{
+  "_comment": [
+    "How an item's copied lines map to the trade site's /data/stats and /data/filters",
+    "(downloaded with tools/trade_data.py into userdata/trade_data/). Used by",
+    "pricing/stat_match.py and pricing/query_builder.py. Game text changes with patches",
+    "(1.0: 2026-12-11): fix rules here, not in code. Checked 2026-12-05 against all item",
+    "fixtures: 174 of 194 lines match the stat text directly; the rules below cover most",
+    "of the rest; lines still unmatched are shown as 'not searchable'."
+  ],
+  "kind_groups": {
+    "_comment": "Mod kind (items/model.py) -> /data/stats group. Fractured, desecrated and crafted explicit mods are searched as explicit (the trade site counts them there too; verify with real results in step 4).",
+    "prefix": "explicit",
+    "suffix": "explicit",
+    "unique": "explicit",
+    "vaal_unique": "explicit",
+    "explicit": "explicit",
+    "implicit": "implicit",
+    "rune": "rune",
+    "enchant": "enchant",
+    "enhancement": "enchant",
+    "corruption_enhancement": "enchant"
+  },
+  "class_groups": {
+    "_comment": "Item class -> the /data/stats group its explicit mods (prefixes, suffixes) are listed in, tried before 'explicit'. Relic mods are only in the trade site's 'Sanctum' group (checked 2026-12-06 against /data/stats: '#% increased Honour restored' = sanctum.stat_1583320325, 'Restore # Honour on killing a Boss' = sanctum.stat_3865020351, neither in 'explicit').",
+    "Relics": "sanctum"
+  },
+  "negate": {
+    "_comment": "Word in the item line -> word in the stat text; the value is negated ('10% reduced X' = '#% increased X' at -10). 'slower' (2026-12-06): the tablet line 'Delirium Fog in Map dissipates (30-20)% slower' is written high-to-low like every negative stat, and the site lists only 'Delirium Fog in Map dissipates #% faster': the same stat, negated.",
+    "reduced": "increased",
+    "less": "more",
+    "slower": "faster"
+  },
+  "manual_fit": {
+    "_comment": "1.0.1.19: which trade stats the price window's manual match ('match…', right-click) offers for a line (pricing/manual_matches.fits). Only stats with the same count of numbers (a number the site writes into its text counts), a negation word on both sides or on neither, the same kind words (a damage type or attribute: 'No Physical Damage' is never offered 'Deal no Elemental Damage'), and most of the line's words, weighed by how rare each is among the trade stats: line_share of the line's weight in the stat's text and site_share of the stat's in the line. On a unique, a line no stat fits is shown as fixed on the unique, not searchable (Oro's Sacrifice's 'No Physical Damage', 2026-12-16).",
+    "stop": ["a", "an", "the", "to", "of", "with", "and", "or", "on", "in", "for", "by", "is", "are", "as", "from", "your", "you", "that", "this", "its", "it", "be", "has", "have", "at", "if"],
+    "negation": ["no", "not", "cannot", "cant", "never", "without", "non"],
+    "kinds": ["physical", "fire", "cold", "lightning", "chaos", "elemental", "strength", "dexterity", "intelligence"],
+    "line_share": 0.6,
+    "site_share": 0.5
+  },
+  "rules": {
+    "_comment": "General rules (pricing/stat_match.py), tried only for a line whose exact text (level 1: sign dropped, 'reduced' -> 'increased', aliases, '(Local)') matched nothing. Each is an exact comparison after one rewrite, never a similarity score. Level 2: a trailing site note the game doesn't show, a 'Map' wording for an 'Area' text, a number the site writes into its text (the item's number there must be the same and is then not the value), a plural noun after a number where the site has the singular. Level 3: count_for_one. A level that finds several stats is ambiguous (count group, 'ids'). Added 2026-12-06 after the maintainer's three tablets (samples/items/NotFoundLines/); they replaced the one-off aliases and the 'singular' list ('Charm Slots', 'uses remaining', 'metres to Dodge Roll distance': all a plural noun after a number).",
+    "note_classes": {
+      "_comment": "A note at the end of a site text that names item classes: the stat is only for those (the bare text without the note is never listed for it). 'Duration (Charm)' = explicit.stat_2541588185, the charm prefix '(26-30)% increased Duration' (it replaced the alias to '#% increased Charm Effect Duration', which was wrong: that is the belt/amulet stat explicit.stat_1389754388). Notes not listed here ('Gold Piles', 'Global') only tell two stats apart on the site and are dropped; '(Local)' has its own rule (local_classes). Checked against /data/stats 2026-12-06.",
+      "Charm": [
+        "Charms"
+      ],
+      "Flask": [
+        "Life Flasks",
+        "Mana Flasks"
+      ],
+      "Jewel": [
+        "Jewels"
+      ],
+      "Tablets": [
+        "Tablet"
+      ]
+    },
+    "wordings": {
+      "_comment": "(site wording, item wording): the site lists most map stats twice, 'Area …' and 'Map …', under one id (e.g. explicit.stat_689816330 'Area has #% increased chance to contain Shrines' and 'Map has …'); a stat listed only with the 'Area' wording is taken to read 'Map' on tablets too. Because of this, '#% increased Gold found in Map' fits two stats (explicit.stat_1276056105 '(Gold Piles)' and explicit.stat_1133965702 'in this Area'): ambiguous, searched as a count group (UNVERIFIED).",
+      "pairs": [
+        [
+          "in this Area",
+          "in Map"
+        ],
+        [
+          "Area contains",
+          "Map contains"
+        ],
+        [
+          "Area has",
+          "Map has"
+        ]
+      ]
+    },
+    "singular_span": 3,
+    "count_families": {
+      "_comment": "Stats the site lists separately although they mean the same apart from how the count is worded: 'Map contains an additional Strongbox' (explicit.stat_3040603554) and 'Map contains # additional Strongboxes' (explicit.stat_3240183538) are two ids, and the maintainer's Overseer Tablet search of 2026-12-07 showed the 'an' stat at 2 and more ('Map contains 2 additional Strongboxes': min 2 on the '#' stat found 0, min 1 found 3,626) while the '#' stat only ever has 1. Found in /data/stats (every group) by putting '<count> <word> <noun, singular>' for each count ('an', 'a', '1', '#'): texts that are then the same, in the same group, are one family. A line that fits one member is searched with every member as 'at least 1 of these', each with the row's min/max (CLAUDE.md 4d step 3, 'Count families'); an 'an additional X' line has the value 1. Only the count wording may differ: every other word, the scope ('in Map' / 'in your Maps', 'Areas with Powerful Map Bosses …', '(Local)') and the group stay as they are. Not a count: a unit after the word ('# additional seconds'; such texts that are exact duplicates are ordinary count groups since v0.21.0). A family larger than max_ids isn't grouped. Families on 2026-12-07: Strongbox (3240183538, 3040603554), Abyss (3490187949, 1070816711), Azmeri Spirit (358129101, 775597083); Essence (395808938, 2162684861) and Shrine (1468737867, 3042527515) are the same text twice. Evidence may confirm or add a member, never remove one (a listing with the value 1 proves the stat only for 1).",
+      "word": "additional",
+      "units": [
+        "second",
+        "seconds",
+        "metre",
+        "metres",
+        "minute",
+        "minutes"
+      ],
+      "max_ids": 4,
+      "not_grouped": {
+        "_comment": "Families the rule would find but that must not be grouped: stat id -> reason. None on 2026-12-07."
+      }
+    },
+    "count_literals": {
+      "_comment": "Stats whose site text writes the count as '1' although the mod rolls more: the item's number there is the stat's value (a fixed number otherwise has none). explicit.stat_2852112245 'Expeditions contain 1 Vaal Relic in Map': saved trade listings show its mod rolling 1-2 (2026-12-07), so the '1' is a count, not a fixed number. Not 'to have 1 Honour instead' (a fixed 1).",
+      "ids": [
+        "explicit.stat_2852112245"
+      ]
+    },
+    "count_for_one": {
+      "_comment": "The site words some count stats for one: 'Map contains an additional Rare Chest' (explicit.stat_231864447) for the tablet line 'Map contains 3 additional Rare Chests', 'Expeditions contain 1 buried Strongbox in Map' (explicit.stat_181823691) for '2 buried Strongboxes', 'An additional Room is revealed on the Trial Map' (sanctum.stat_386901949) for relics. The item's number is kept as the stat's value, so a search asks for at least that many. UNVERIFIED: that the site's value is the count (check: CLAUDE.md section 8). Set 'verified' to true once checked. Not evidence (corrected 2026-12-07): explicit.stat_3240183538 'Map contains # additional Strongboxes' is not the count stat of 'an additional Strongbox' (that is explicit.stat_3040603554, a separate stat: count_families).",
+      "words": [
+        "an",
+        "a",
+        "1"
+      ],
+      "verbs": {
+        "are": "is",
+        "have": "has"
+      },
+      "verified": false
+    }
+  },
+  "aliases": [
+    {
+      "_comment": "Expedition tablet suffix 'The first (1-2) unearthed Runic Monsters will be Rare Monsters in Map' (poe2.re's data): the site's only stat about the first unearthed Runic Monster is explicit.stat_3963944561 'The first unearthed Runic Monster will be a Rare Monster in Map', worded for one without the number. The value (how many) is kept. No rule covers this wording (the number is left out, two nouns change). Verified 2026-12-07: saved trade listings show both 'The first 2 unearthed Runic Monsters …' and the one-monster wording under this id (data/stat_evidence.json).",
+      "text": "The first # unearthed Runic Monsters will be Rare Monsters in Map",
+      "classes": [
+        "Tablet"
+      ],
+      "stat": "The first unearthed Runic Monster will be a Rare Monster in Map",
+      "value": 0
+    }
+  ],
+  "local_classes": {
+    "_comment": "Where a stat exists both as 'X' and 'X (Local)' (8 explicit stats, checked 2026-12-06), these classes use the (Local) one. Attack stats ('weapon_stats': Accuracy, Attack Speed, Culling Strike) are local only on weapons; defence stats (Armour, Evasion, Energy Shield, Block chance) only on armour. VERIFIED with the site's own stat ids on 11 real glove listings (saved fetches, 2026-12-05): a glove's '#% increased Attack Speed' is explicit.stat_681332047 and its '+# to Accuracy Rating' explicit.stat_803737631, the global stats; its '+# to maximum Energy Shield' is the local explicit.stat_4052037485. Until 2026-12-06 one list made gloves (and all armour) use the local attack stats: a wrong match.",
+    "weapons": [
+      "Claws",
+      "Daggers",
+      "One Hand Swords",
+      "One Hand Axes",
+      "One Hand Maces",
+      "Spears",
+      "Flails",
+      "Two Hand Swords",
+      "Two Hand Axes",
+      "Two Hand Maces",
+      "Quarterstaves",
+      "Talismans",
+      "Bows",
+      "Crossbows",
+      "Wands",
+      "Sceptres",
+      "Staves"
+    ],
+    "armour": [
+      "Helmets",
+      "Body Armours",
+      "Gloves",
+      "Boots",
+      "Shields",
+      "Foci",
+      "Bucklers"
+    ],
+    "weapon_stats": [
+      "# to Accuracy Rating",
+      "#% increased Attack Speed",
+      "Culling Strike"
+    ]
+  },
+  "categories": {
+    "_comment": "Item class (as copied) -> trade category id (/data/filters type_filters.category). Classes seen in real copies (2026-12-05): Amulets, Body Armours, Boots, Bows, Charms, Foci, Gloves, Helmets, Jewels, Life Flasks, Quivers, Rings, Sceptres, Staves, Support Gems, Tablet, Talismans, Two Hand Maces, Wands, Waystones; the others are assumed to follow the same naming.",
+    "Claws": "weapon.claw",
+    "Daggers": "weapon.dagger",
+    "One Hand Swords": "weapon.onesword",
+    "One Hand Axes": "weapon.oneaxe",
+    "One Hand Maces": "weapon.onemace",
+    "Spears": "weapon.spear",
+    "Flails": "weapon.flail",
+    "Two Hand Swords": "weapon.twosword",
+    "Two Hand Axes": "weapon.twoaxe",
+    "Two Hand Maces": "weapon.twomace",
+    "Quarterstaves": "weapon.warstaff",
+    "Talismans": "weapon.talisman",
+    "Bows": "weapon.bow",
+    "Crossbows": "weapon.crossbow",
+    "Wands": "weapon.wand",
+    "Sceptres": "weapon.sceptre",
+    "Staves": "weapon.staff",
+    "Fishing Rods": "weapon.rod",
+    "Helmets": "armour.helmet",
+    "Body Armours": "armour.chest",
+    "Gloves": "armour.gloves",
+    "Boots": "armour.boots",
+    "Quivers": "armour.quiver",
+    "Shields": "armour.shield",
+    "Foci": "armour.focus",
+    "Bucklers": "armour.buckler",
+    "Amulets": "accessory.amulet",
+    "Belts": "accessory.belt",
+    "Rings": "accessory.ring",
+    "Skill Gems": "gem.activegem",
+    "Support Gems": "gem.supportgem",
+    "Meta Gems": "gem.metagem",
+    "Jewels": "jewel",
+    "Life Flasks": "flask.life",
+    "Mana Flasks": "flask.mana",
+    "Charms": "flask.charm",
+    "Waystones": "map.waystone",
+    "Tablet": "map.tablet",
+    "Relics": "sanctum.relic"
+  },
+  "category_labels": {
+    "_comment": "Short label for the item class chip: the trade site's category name (/data/filters).",
+    "Claws": "Claw",
+    "Daggers": "Dagger",
+    "One Hand Swords": "One-Handed Sword",
+    "One Hand Axes": "One-Handed Axe",
+    "One Hand Maces": "One-Handed Mace",
+    "Spears": "Spear",
+    "Flails": "Flail",
+    "Two Hand Swords": "Two-Handed Sword",
+    "Two Hand Axes": "Two-Handed Axe",
+    "Two Hand Maces": "Two-Handed Mace",
+    "Quarterstaves": "Quarterstaff",
+    "Talismans": "Talisman",
+    "Bows": "Bow",
+    "Crossbows": "Crossbow",
+    "Wands": "Wand",
+    "Sceptres": "Sceptre",
+    "Staves": "Staff",
+    "Fishing Rods": "Fishing Rod",
+    "Helmets": "Helmet",
+    "Body Armours": "Body Armour",
+    "Gloves": "Gloves",
+    "Boots": "Boots",
+    "Quivers": "Quiver",
+    "Shields": "Shield",
+    "Foci": "Focus",
+    "Bucklers": "Buckler",
+    "Amulets": "Amulet",
+    "Belts": "Belt",
+    "Rings": "Ring",
+    "Skill Gems": "Skill Gem",
+    "Support Gems": "Support Gem",
+    "Meta Gems": "Meta Gem",
+    "Jewels": "Jewel",
+    "Life Flasks": "Life Flask",
+    "Mana Flasks": "Mana Flask",
+    "Charms": "Charm",
+    "Waystones": "Waystone",
+    "Tablet": "Tablet",
+    "Relics": "Relic"
+  },
+  "flags": {
+    "_comment": "Item flag -> misc_filters option. 'yes_no': three-way chip (has it / doesn't / any = no filter; THREE_WAY_FLAGS in ui/price_view.py); 'yes': on = must have it, off = any; 'no': on = must not have it.",
+    "corrupted": {
+      "filter": "corrupted",
+      "mode": "yes_no",
+      "label": "Corrupted",
+      "off_label": "Not corrupted"
+    },
+    "twice_corrupted": {
+      "filter": "twice_corrupted",
+      "mode": "yes",
+      "label": "Twice Corrupted"
+    },
+    "mirrored": {
+      "filter": "mirrored",
+      "mode": "yes_no",
+      "label": "Mirrored",
+      "off_label": "Not mirrored"
+    },
+    "fractured": {
+      "filter": "fractured_item",
+      "mode": "yes_no",
+      "label": "Fractured",
+      "off_label": "Not fractured"
+    },
+    "sanctified": {
+      "filter": "sanctified",
+      "mode": "yes_no",
+      "label": "Sanctified",
+      "off_label": "Not sanctified"
+    },
+    "unidentified": {
+      "filter": "identified",
+      "mode": "no",
+      "label": "Unidentified"
+    },
+    "unidentified_tier": {
+      "_comment": "1.0.1.5: an unidentified item's tier (Item.unidentified_tier) as misc_filters.unidentified_tier, exactly. Off until a real 1.0 copy confirms the line's wording (data/item_text.json 'unidentified_tier', docs/pending-tests.md); then set verified to true. No chip: it is searched with the Unidentified chip on.",
+      "filter": "unidentified_tier",
+      "verified": false
+    }
+  },
+  "waystone_filters": {
+    "_comment": "Waystone summary property -> map_filters key (see docs/research/trade-api.md section 7; Monster Effectiveness confirmed by the maintainer 2026-12-05).",
+    "revives": "map_revives",
+    "item_rarity": "map_iir",
+    "pack_size": "map_packsize",
+    "monster_rarity": "map_rare_monsters",
+    "monster_effectiveness": "map_magic_monsters",
+    "waystone_drop_chance": "map_bonus"
+  },
+  "max_quality": {
+    "_comment": "The trade site compares physical damage (so total DPS) at this quality; verified with five bow listings by the user 2026-12-05: Q value = shown value x (1 + max/100) / (1 + quality/100), a separate multiplier on the shown damage; elemental and chaos unaffected; items already above it keep their value. Defences (ar/ev/es, filter tip 'maximum quality') work the same way: verified by the user with four 0 % quality helmets (ES, armour/evasion, with local and hybrid '% increased' mods), 2026-12-05; the site scales the exact defence, so a value from the rounded item text can be 1 off. Only plain quality counts (not catalyst kinds such as 'Defence Modifiers').",
+    "value": 20
+  },
+  "defences": {
+    "_comment": "Equipment defence totals (decided by the maintainer 2026-12-05): item property (as copied) -> equipment_filters key. The row is ticked like mods; on an item with a defence row, mods whose trade text (without ' (Local)') is in local_mods start unticked, since the total covers them.",
+    "properties": {
+      "Armour": "ar",
+      "Evasion Rating": "ev",
+      "Energy Shield": "es"
+    },
+    "local_mods": [
+      "# to Armour",
+      "# to Evasion Rating",
+      "# to maximum Energy Shield",
+      "#% increased Armour",
+      "#% increased Evasion Rating",
+      "#% increased Energy Shield",
+      "#% increased Armour and Evasion",
+      "#% increased Armour and Energy Shield",
+      "#% increased Evasion and Energy Shield",
+      "#% increased Armour, Evasion and Energy Shield"
+    ]
+  },
+  "weapons": {
+    "_comment": "Weapon DPS rows (decided by the maintainer 2026-12-05): from the item's damage property lines (as copied, quality and local mods included); DPS = average hit x Attacks per Second. Searched as equipment_filters dps (total, ticked like mods), pdps and edps (shown unticked). Verified with real bow listings by the user (2026-12-05): elemental = fire + cold + lightning, total = physical + elemental + chaos; physical at max quality (max_quality). On an item with these rows, mods whose trade text (without ' (Local)') is in local_mods start unticked, since the DPS covers them.",
+    "attacks_per_second": "Attacks per Second",
+    "damage": {
+      "Physical Damage": "physical",
+      "Fire Damage": "elemental",
+      "Cold Damage": "elemental",
+      "Lightning Damage": "elemental",
+      "Elemental Damage": "elemental",
+      "Chaos Damage": "chaos"
+    },
+    "local_mods": [
+      "Adds # to # Physical Damage",
+      "Adds # to # Fire Damage",
+      "Adds # to # Cold Damage",
+      "Adds # to # Lightning Damage",
+      "Adds # to # Chaos Damage",
+      "#% increased Physical Damage",
+      "#% increased Attack Speed"
+    ]
+  },
+  "pseudo": {
+    "_comment": "Pseudo totals computed from the item's matched lines, implicits included (trade text -> factor). VERIFIED by the user on the trade site (grey pseudo lines on listings, 2026-12-05; test cases): a two-element resistance line counts once per element (Cold and Lightning x2 in total Elemental), an element-and-chaos line counts once in total Elemental and twice in total Resistance, pure chaos resistance doesn't count in total Elemental, 'all Elemental Resistances' counts three times in total Elemental (and once in 'total to all Elemental Resistances'), flat '+# to maximum Energy Shield' on jewellery = total maximum Energy Shield; VERIFIED 2026-12-06 (Widowhail listing): negative values count (a rune's '-20% to all Elemental Resistances' = -60% total Elemental Resistance, x3 like positives), rune lines count, and '-20% to Chaos Resistance' isn't in total Elemental. A negative total (decided by the maintainer 2026-12-06) starts unticked, even 'lead', with a maximum slightly above it, and its lines keep their own defaults. Very likely but not checked directly: the chaos total on its own, and an ES implicit counting towards total maximum Energy Shield (resistance implicits do count). Ids and labels from the downloaded /data/stats pseudo list; every resistance/attribute/life/mana/ES line in /data/stats is a term. Order = order in the window. Default: shown only when it adds something (two or more lines, or a line other than the pseudo's own = first term), unticked. 'show_always': shown whenever the item has one of its lines, unticked. 'lead' (decided by the maintainer 2026-12-05): shown whenever the item has one of its lines, ticked like mods, and the lines it sums start unticked. 'requires': shown only when each listed pseudo also has a line on the item (total Resistance needs elemental and chaos; otherwise it equals one of them). Total attributes stays a default (unticked) pseudo on purpose: the mod rows cover the specific attribute. Flat ES on armour matches the '(Local)' stat, which is not a term: the Defences row covers it.",
+    "stats": [
+      {
+        "id": "pseudo.pseudo_total_life",
+        "label": "+# total maximum Life",
+        "lead": true,
+        "terms": {
+          "# to maximum Life": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_energy_shield",
+        "label": "+# total maximum Energy Shield",
+        "lead": true,
+        "terms": {
+          "# to maximum Energy Shield": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_elemental_resistance",
+        "label": "+#% total Elemental Resistance",
+        "lead": true,
+        "terms": {
+          "#% to Fire Resistance": 1,
+          "#% to Cold Resistance": 1,
+          "#% to Lightning Resistance": 1,
+          "#% to all Elemental Resistances": 3,
+          "#% to Fire and Cold Resistances": 2,
+          "#% to Fire and Lightning Resistances": 2,
+          "#% to Cold and Lightning Resistances": 2,
+          "#% to Fire and Chaos Resistances": 1,
+          "#% to Cold and Chaos Resistances": 1,
+          "#% to Lightning and Chaos Resistances": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_resistance",
+        "label": "+#% total Resistance",
+        "lead": true,
+        "requires": [
+          "pseudo.pseudo_total_elemental_resistance",
+          "pseudo.pseudo_total_chaos_resistance"
+        ],
+        "terms": {
+          "#% to Fire Resistance": 1,
+          "#% to Cold Resistance": 1,
+          "#% to Lightning Resistance": 1,
+          "#% to Chaos Resistance": 1,
+          "#% to all Elemental Resistances": 3,
+          "#% to Fire and Cold Resistances": 2,
+          "#% to Fire and Lightning Resistances": 2,
+          "#% to Cold and Lightning Resistances": 2,
+          "#% to Fire and Chaos Resistances": 2,
+          "#% to Cold and Chaos Resistances": 2,
+          "#% to Lightning and Chaos Resistances": 2
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_fire_resistance",
+        "label": "+#% total to Fire Resistance",
+        "terms": {
+          "#% to Fire Resistance": 1,
+          "#% to all Elemental Resistances": 1,
+          "#% to Fire and Cold Resistances": 1,
+          "#% to Fire and Lightning Resistances": 1,
+          "#% to Fire and Chaos Resistances": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_cold_resistance",
+        "label": "+#% total to Cold Resistance",
+        "terms": {
+          "#% to Cold Resistance": 1,
+          "#% to all Elemental Resistances": 1,
+          "#% to Fire and Cold Resistances": 1,
+          "#% to Cold and Lightning Resistances": 1,
+          "#% to Cold and Chaos Resistances": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_lightning_resistance",
+        "label": "+#% total to Lightning Resistance",
+        "terms": {
+          "#% to Lightning Resistance": 1,
+          "#% to all Elemental Resistances": 1,
+          "#% to Fire and Lightning Resistances": 1,
+          "#% to Cold and Lightning Resistances": 1,
+          "#% to Lightning and Chaos Resistances": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_all_elemental_resistances",
+        "label": "+#% total to all Elemental Resistances",
+        "show_always": true,
+        "terms": {
+          "#% to all Elemental Resistances": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_chaos_resistance",
+        "label": "+#% total to Chaos Resistance",
+        "terms": {
+          "#% to Chaos Resistance": 1,
+          "#% to Fire and Chaos Resistances": 1,
+          "#% to Cold and Chaos Resistances": 1,
+          "#% to Lightning and Chaos Resistances": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_attributes",
+        "label": "+# total to Attributes",
+        "terms": {
+          "# to Strength": 1,
+          "# to Dexterity": 1,
+          "# to Intelligence": 1,
+          "# to all Attributes": 3,
+          "# to Strength and Dexterity": 2,
+          "# to Strength and Intelligence": 2,
+          "# to Dexterity and Intelligence": 2
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_strength",
+        "label": "+# total to Strength",
+        "terms": {
+          "# to Strength": 1,
+          "# to all Attributes": 1,
+          "# to Strength and Dexterity": 1,
+          "# to Strength and Intelligence": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_dexterity",
+        "label": "+# total to Dexterity",
+        "terms": {
+          "# to Dexterity": 1,
+          "# to all Attributes": 1,
+          "# to Strength and Dexterity": 1,
+          "# to Dexterity and Intelligence": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_intelligence",
+        "label": "+# total to Intelligence",
+        "terms": {
+          "# to Intelligence": 1,
+          "# to all Attributes": 1,
+          "# to Strength and Intelligence": 1,
+          "# to Dexterity and Intelligence": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_total_mana",
+        "label": "+# total maximum Mana",
+        "terms": {
+          "# to maximum Mana": 1
+        }
+      },
+      {
+        "id": "pseudo.pseudo_increased_movement_speed",
+        "label": "#% increased Movement Speed",
+        "terms": {
+          "#% increased Movement Speed": 1
+        }
+      }
+    ]
+  }
+}

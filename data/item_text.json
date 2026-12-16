@@ -1,0 +1,96 @@
+{
+  "_comment": [
+    "Game text the item parser (src/windhover/items/parser.py) relies on, English client.",
+    "Verified against advanced copies (Ctrl+Alt+C) in samples/items/, 2026-12-05. The plain",
+    "copy format (Ctrl+C) is best effort from trade-site exports, NOT verified against real",
+    "game output. Item text may change at the PoE2 1.0 launch (2026-12-11): fix it here."
+  ],
+  "separator": "--------",
+  "item_class": "Item Class: ",
+  "rarity": "Rarity: ",
+  "notices": {
+    "You cannot use this item. Its stats will be ignored": "unusable"
+  },
+  "flags": {
+    "Corrupted": "corrupted",
+    "Twice Corrupted": "twice_corrupted",
+    "Mirrored": "mirrored",
+    "Sanctified": "sanctified",
+    "Fractured Item": "fractured",
+    "Unidentified": "unidentified"
+  },
+  "unidentified_tier": {
+    "_comment": "UNVERIFIED (1.0.1.5): how an advanced copy writes an unidentified item's tier. The trade site's listings carry \"unidentifiedTier\" (seen on a magic Abyss Tablet, samples/trade_fetch, 2026-12-07) and /data/filters has misc_filters.unidentified_tier, but no copy with the line has been seen yet. These are guesses: a line that fits one whole sets Item.unidentified_tier and is not reported as unrecognised; any other wording shows under 'Not recognised' (Save item text keeps it). Fix them here once a real 1.0 copy shows the line (docs/pending-tests.md).",
+    "patterns": [
+      "^Unidentified Tier: (\\d+)$",
+      "^Unidentified \\(Tier (\\d+)\\)$",
+      "^Unidentified Item Tier: (\\d+)$"
+    ]
+  },
+  "labels": {
+    "item_level": "Item Level: ",
+    "requires": "Requires",
+    "sockets": "Sockets: ",
+    "stack_size": "Stack Size: ",
+    "grants_skill": "Grants Skill: ",
+    "quality": "Quality",
+    "gem_level": "Level: "
+  },
+  "attributes": {
+    "Str": "strength", "Strength": "strength",
+    "Dex": "dexterity", "Dexterity": "dexterity",
+    "Int": "intelligence", "Intelligence": "intelligence"
+  },
+  "mod_kinds": {
+    "Prefix Modifier": "prefix",
+    "Suffix Modifier": "suffix",
+    "Implicit Modifier": "implicit",
+    "Unique Modifier": "unique",
+    "Vaal Unique Modifier": "vaal_unique",
+    "Enhancement": "enhancement",
+    "Corruption Enhancement": "corruption_enhancement"
+  },
+  "mod_origins": {
+    "Fractured": "fractured",
+    "Desecrated": "desecrated",
+    "Crafted": "crafted"
+  },
+  "unscalable_suffix": " — Unscalable Value",
+  "header_separator": " — ",
+  "quality_boost": "^(\\d+)% Increased$",
+  "line_annotations": {
+    "_comment": "Text in brackets at the end of a line. rune: verified (advanced copy). The others are what trade exports show for a plain copy (unverified).",
+    "rune": "rune",
+    "implicit": "implicit",
+    "enchant": "enchant",
+    "crafted": "crafted",
+    "fractured": "fractured",
+    "desecrated": "desecrated"
+  },
+  "property_annotations": ["augmented", "fire", "cold", "lightning", "chaos", "physical"],
+  "uses_remaining": "(\\d+) uses? remaining",
+  "waystone_tier": "\\(Tier (\\d+)\\)$",
+  "level_in_name": "\\(Level (\\d+)\\)$",
+  "waystone_properties": {
+    "Revives Available": "revives",
+    "Item Rarity": "item_rarity",
+    "Pack Size": "pack_size",
+    "Monster Rarity": "monster_rarity",
+    "Monster Effectiveness": "monster_effectiveness",
+    "Waystone Drop Chance": "waystone_drop_chance"
+  },
+  "description_starts": {
+    "_comment": "Only for the plain format, where mods have no headers: sections starting like this are help text, not mods.",
+    "starts": ["Place into", "Place this item", "Right click", "Right Click", "Can be used in",
+               "Used automatically", "Shift click", "Can only be equipped", "Creates a",
+               "Supports "]
+  },
+  "known_properties": {
+    "_comment": "'Name: value' lines of an item's top sections the app knows (v0.25.4). On a Normal, Magic, Rare or Unique item any other name is kept and also shown as not recognised (new 1.0 text, e.g. 'Monster Level: 80'). Seen in real copies: all but Lightning Damage, Elemental Damage, Block chance, Reload Time and Radius (PoE2 item text not in our copies yet). Names starting with 'Quality' are always known.",
+    "names": ["Armour", "Evasion Rating", "Energy Shield", "Spirit", "Physical Damage",
+              "Fire Damage", "Cold Damage", "Lightning Damage", "Elemental Damage",
+              "Chaos Damage", "Critical Hit Chance", "Attacks per Second", "Block chance",
+              "Reload Time", "Limited to", "Radius", "Revives Available", "Item Rarity",
+              "Pack Size", "Monster Rarity", "Monster Effectiveness", "Waystone Drop Chance"]
+  }
+}

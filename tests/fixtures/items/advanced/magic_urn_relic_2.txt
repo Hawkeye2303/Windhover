@@ -1,0 +1,12 @@
+Item Class: Relics
+Rarity: Magic
+Honourable Urn Relic of Unyielding
+--------
+Item Level: 22
+--------
+{ Prefix Modifier "Honourable" (Tier: 5) }
+11(9-12)% increased maximum Honour
+{ Suffix Modifier "of Unyielding" (Tier: 3) }
+11(11-8)% reduced Slowing Potency of Debuffs on You
+--------
+Place this item on the Relic Altar at the start of the Trial of the Sekhemas

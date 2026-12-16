@@ -1,0 +1,143 @@
+"""Tests. Run from the project root with: python -m unittest"""
+import atexit
+import ipaddress
+import os
+import socket
+import sys
+import unittest
+from pathlib import Path
+
+# --- No test hooks the keyboard (v0.56.3) ----------------------------------------------
+# A keyboard helper started by a test (tests/test_keyboard_hook.py starts real ones) runs
+# its protocol but never installs the hook: windhover/hotkeys/keyboard_hook.py NO_HOOK_ENV.
+# The app itself never starts a helper offscreen (ui/app.py).
+os.environ["WINDHOVER_KEY_HOOK_OFF"] = "1"
+
+# --- The regex engine's cache never in the real userdata/ (v0.71.5) ---------------------
+# windhover/regex_engine/cache.py keeps computed pieces in userdata/cache/; the suite uses
+# a temporary folder of its own (one per test process, removed when it exits).
+if "WINDHOVER_ENGINE_CACHE" not in os.environ:
+    import shutil
+    import tempfile
+    _ENGINE_CACHE = tempfile.mkdtemp(prefix="windhover-engine-cache-")
+    os.environ["WINDHOVER_ENGINE_CACHE"] = _ENGINE_CACHE
+    atexit.register(shutil.rmtree, _ENGINE_CACHE, True)
+
+# --- No test may reach the network (v0.46.2, review R-1) ---------------------------------
+# Every outside socket is blocked for the whole suite: a connection, a datagram or a name
+# lookup for anything but this machine (loopback: test_pricing_base's local server) raises
+# OSError, so the app sees "offline", and the attempt is recorded. The test that made it
+# fails through a cleanup, even when the app's code swallowed the error; an attempt from
+# a thread after its test ended is printed when the process exits. Give the app a fake
+# transport instead (tests/pricing_fakes.py: FakeTransport, OfflineTransport).
+
+BLOCKED: list[str] = []
+"""Every blocked attempt, "host:port", in order."""
+
+
+def _is_local(host) -> bool:
+    if host is None:   # getaddrinfo(None, port): a local address to bind
+        return True
+    if isinstance(host, bytes):
+        host = host.decode("ascii", "replace")
+    host = str(host).strip("[]")
+    if host.lower() == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.split("%")[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def _blocked(host, port=None):
+    BLOCKED.append(f"{host}:{port}")
+    raise OSError(f"tests must not reach the network: {host}:{port} was blocked "
+                  "(tests/__init__.py; give the app a fake transport)")
+
+
+def _guard_address(original):
+    def call(self, address, *args):
+        if isinstance(address, tuple) and not _is_local(address[0]):
+            _blocked(*address[:2])
+        return original(self, address, *args)
+    return call
+
+
+def _guard_sendto(original):
+    def call(self, data, *args):
+        address = args[-1] if args else None
+        if isinstance(address, tuple) and not _is_local(address[0]):
+            _blocked(*address[:2])
+        return original(self, data, *args)
+    return call
+
+
+def _guard_lookup(original):
+    def call(host, *args, **kwargs):
+        if not _is_local(host):
+            _blocked(host, args[0] if args else None)
+        return original(host, *args, **kwargs)
+    return call
+
+
+if not getattr(socket, "_tests_blocked", False):
+    socket.socket.connect = _guard_address(socket.socket.connect)
+    socket.socket.connect_ex = _guard_address(socket.socket.connect_ex)
+    socket.socket.sendto = _guard_sendto(socket.socket.sendto)
+    socket.getaddrinfo = _guard_lookup(socket.getaddrinfo)
+    socket.gethostbyname = _guard_lookup(socket.gethostbyname)
+    socket.gethostbyname_ex = _guard_lookup(socket.gethostbyname_ex)
+    socket._tests_blocked = True
+
+    _run = unittest.TestCase.run
+
+    def _run_checked(self, result=None):
+        start = len(BLOCKED)
+
+        def check():
+            tried = BLOCKED[start:]
+            if tried:
+                raise AssertionError("this test tried to reach the network (blocked): "
+                                     + ", ".join(tried))
+        self.addCleanup(check)   # registered first, so it runs after the test's own
+        return _run(self, result)
+    unittest.TestCase.run = _run_checked
+
+    @atexit.register
+    def _report():
+        if BLOCKED:
+            print(f"tests/__init__.py: {len(BLOCKED)} network attempt(s) blocked: "
+                  + ", ".join(BLOCKED), file=sys.stderr)
+
+# Make src/ importable without installing the package.
+_SRC = Path(__file__).resolve().parent.parent / "src"
+if str(_SRC) not in sys.path:
+    sys.path.insert(0, str(_SRC))
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures"
+
+GAME_DATA_CHANGED = (
+    "This means the game's data changed (new trade-site lists after Update trade data, or "
+    "a newer RePoE-fork export), not that the app is broken: refresh the regex data as the "
+    "launch-day checklist in CLAUDE.md section 7 describes.")
+"""The failure message of the regex data tests that compare our data with the game's
+(v0.25.6, Part I of 2026-12-07)."""
+
+# --- Generated game data (1.0.1.46) -------------------------------------------------------
+# The public source copy leaves out data/regex_own/ and data/currency_names.json (bulk game
+# text); tools/generate_game_data.py makes them. Tests that need them skip with this reason
+# until then; the development repository has both, so nothing skips there.
+_DATA = Path(__file__).resolve().parent.parent / "data"
+REGEX_FILES = ("Basetypes.json", "Item.json", "Relic.json", "Tablet.json", "Waystone.json",
+               "lines.json", "source.json")
+"""As tools/generate_game_data.py REGEX_FILES (tests/test_generate_game_data.py compares)."""
+HAVE_REGEX_DATA = all((_DATA / "regex_own" / name).is_file() for name in REGEX_FILES)
+HAVE_ITEM_NAMES = (_DATA / "currency_names.json").is_file()
+_GENERATE = "run tools/generate_game_data.py (README: Generate game data)"
+NO_REGEX_DATA = f"data/regex_own/ is not generated: {_GENERATE}"
+NO_ITEM_NAMES = f"data/currency_names.json is not generated: {_GENERATE}"
+NO_GAME_DATA = f"data/regex_own/ or data/currency_names.json is not generated: {_GENERATE}"
+needs_regex_data = unittest.skipUnless(HAVE_REGEX_DATA, NO_REGEX_DATA)
+needs_item_names = unittest.skipUnless(HAVE_ITEM_NAMES, NO_ITEM_NAMES)
+needs_game_data = unittest.skipUnless(HAVE_REGEX_DATA and HAVE_ITEM_NAMES, NO_GAME_DATA)
+"""Decorators for a test class or method that needs the generated data."""

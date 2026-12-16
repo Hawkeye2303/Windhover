@@ -1,0 +1,22 @@
+Item Class: Quivers
+Rarity: Rare
+Cataclysm Shot
+Fire Quiver
+--------
+Requires: Level 35
+--------
+Item Level: 65
+--------
+{ Implicit Modifier — Damage, Elemental, Fire, Attack }
+Adds 3 to 5 Fire damage to Attacks
+--------
+{ Prefix Modifier "Darting" (Tier: 5) — Speed }
+17(10-17)% increased Projectile Speed
+{ Prefix Modifier "Frigid" (Tier: 6) — Damage, Elemental, Cold, Attack }
+Adds 7(7-8) to 12(12-14) Cold damage to Attacks
+{ Prefix Modifier "Focused" (Tier: 7) — Attack }
++64(61-84) to Accuracy Rating
+{ Suffix Modifier "of Vanquishing" (Tier: 2) — Life }
+Gain 40(29-40) Life per enemy killed
+--------
+Can only be equipped if you are wielding a Bow.

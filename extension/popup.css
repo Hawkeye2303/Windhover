@@ -1,0 +1,73 @@
+body {
+  width: 300px;
+  margin: 0;
+  padding: 12px 14px;
+  font: 13px "Segoe UI", system-ui, sans-serif;
+  color: #e8e2d6;
+  background: #1b1a17;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+h1 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0;
+  color: #d6b275;
+}
+.status {
+  margin: 10px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #2a2823;
+}
+.status[data-state="connected"] { color: #8fd694; }
+.status[data-state="appClosed"] { color: #f0b45a; }
+.status[data-state="notInstalled"],
+.status[data-state="hostError"] { color: #ff8a80; }
+.status[data-state="off"] { color: #a8a294; }
+.switch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.help {
+  color: #a8a294;
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 10px 0 0;
+}
+
+details {
+  margin: 0 0 10px;
+}
+summary {
+  cursor: pointer;
+  color: #d6b275;
+}
+pre {
+  margin: 6px 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: #2a2823;
+  font: 12px Consolas, monospace;
+  white-space: pre-wrap;
+  user-select: text;
+}
+#reset {
+  font: inherit;
+  color: #e8e2d6;
+  background: #2a2823;
+  border: 1px solid #4a463d;
+  border-radius: 4px;
+  padding: 3px 10px;
+  cursor: pointer;
+}
+
+.elsewhere {
+  margin: 4px 2px;
+  font-size: 13px;
+}

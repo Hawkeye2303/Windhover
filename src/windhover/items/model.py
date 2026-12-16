@@ -1,0 +1,108 @@
+"""What the item parser produces. Plain data, no game logic: the query builder decides
+what is searchable and how (step 3)."""
+from dataclasses import dataclass, field
+
+
+@dataclass(frozen=True)
+class StatLine:
+    """One line of a mod, e.g. '+113(100-119) to maximum Life'."""
+    raw: str
+    """The line as copied (annotations like ' (rune)' and ' — Unscalable Value' removed)."""
+    text: str
+    """With roll ranges removed: '+113 to maximum Life'."""
+    template: str
+    """Numbers replaced by '#', signs kept: '+# to maximum Life' (the trade site's form)."""
+    values: tuple[float, ...]
+    """The rolled numbers, in order; negative when written with a leading '-'."""
+    ranges: tuple[tuple[float, float] | None, ...]
+    """(low, high) for each value, as written in the copy (reversed for 'less'/'reduced' mods,
+    e.g. 29(30-25)); None when the copy shows no range."""
+    unscalable: bool = False
+
+
+@dataclass(frozen=True)
+class Mod:
+    kind: str
+    """prefix, suffix, implicit, unique, vaal_unique, enhancement, corruption_enhancement,
+    rune, enchant, explicit (plain copy: prefix/suffix unknown), or other (an unknown header)."""
+    stats: tuple[StatLine, ...]
+    origin: str | None = None
+    """fractured, desecrated or crafted (from the header, or a plain copy's annotation)."""
+    name: str | None = None
+    """Affix name, e.g. 'Countess'' (advanced copy only)."""
+    tier: int | None = None
+    tags: tuple[str, ...] = ()
+    quality_boost: int | None = None
+    """'— 41% Increased': the item's catalyst quality raises this mod by that much."""
+    header: str | None = None
+    """The raw '{ … }' header (advanced copy), kept for debugging and unknown kinds."""
+
+
+@dataclass(frozen=True)
+class Property:
+    """A 'Name: value' line from the item's top sections, e.g. 'Energy Shield: 359 (augmented)'."""
+    name: str
+    text: str
+    values: tuple[float, ...]
+    augmented: bool = False
+
+
+@dataclass(frozen=True)
+class Requirements:
+    level: int | None = None
+    strength: int | None = None
+    dexterity: int | None = None
+    intelligence: int | None = None
+
+
+@dataclass
+class Item:
+    rarity: str
+    """As in the copy: Normal, Magic, Rare, Unique, Currency, Gem."""
+    type_line: str
+    """The base line as copied (for magic items it includes the affix names)."""
+    base_type: str
+    name: str | None = None
+    """Rare/unique name; None for normal/magic/currency/gems and unidentified items."""
+    item_class: str | None = None
+    copy_format: str = "advanced"
+    """advanced (mod headers present, or nothing that differs between the formats) or plain
+    (best effort, unverified against real game output)."""
+    base_type_certain: bool = True
+    """False for a plain-copy magic item whose base couldn't be checked against a base list."""
+    item_level: int | None = None
+    quality: int | None = None
+    quality_kind: str | None = None
+    """'Defence Modifiers' in 'Quality (Defence Modifiers): +41%'; None for plain quality."""
+    stack_size: tuple[int, int] | None = None
+    sockets: int = 0
+    requirements: Requirements = field(default_factory=Requirements)
+    properties: list[Property] = field(default_factory=list)
+    property_lines: list[str] = field(default_factory=list)
+    """Top-section lines that aren't 'Name: value' (charm effects, gem tags, …)."""
+    mods: list[Mod] = field(default_factory=list)
+    flags: set[str] = field(default_factory=set)
+    """corrupted, twice_corrupted, mirrored, sanctified, fractured, unidentified, unusable."""
+    unrecognised: list[str] = field(default_factory=list)
+    """Text the parser kept but couldn't place (v0.25.4): an unknown property name, a line
+    that looks like data in a section it would otherwise skip, an unknown flag or modifier
+    header, an extra name line. Shown in the price window; never searched."""
+    granted_skills: list[str] = field(default_factory=list)
+    uses_remaining: int | None = None
+    waystone_tier: int | None = None
+    waystone: dict[str, float] = field(default_factory=dict)
+    """Waystone summary properties present on the item, by key (revives, item_rarity,
+    pack_size, monster_rarity, monster_effectiveness, waystone_drop_chance)."""
+    gem_level: int | None = None
+    """From 'Level: N' or a name ending in '(Level N)' (uncut gems)."""
+    unidentified_tier: int | None = None
+    """An unidentified item's tier (1.0.1.5; the trade site's misc_filters.unidentified_tier,
+    a listing's "unidentifiedTier"). The copy's wording is UNVERIFIED: read from the lines
+    data/item_text.json "unidentified_tier" lists; never searched until a real copy
+    confirms it (data/trade_matching.json flags "unidentified_tier" "verified")."""
+
+    def mods_of(self, *kinds: str) -> list[Mod]:
+        return [m for m in self.mods if m.kind in kinds]
+
+    def property(self, name: str) -> Property | None:
+        return next((p for p in self.properties if p.name == name), None)

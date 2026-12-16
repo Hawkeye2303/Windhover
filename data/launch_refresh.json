@@ -1,0 +1,51 @@
+{
+  "_comment": [
+    "Checks and estimates for tools/launch_refresh.py (docs/game-data.md 'The launch routine').",
+    "known: names each refreshed list must still contain (a list without them is broken or",
+    "the wrong file). shrink_tolerance: a count may fall by at most this share against the",
+    "data in place before (shrink_exempt: lists expected to shrink, e.g. the leagues after",
+    "Forbidden Rites ended). minimum: the regex data's lowest counts (as tests.test_regex_own).",
+    "sizes: download sizes in bytes shown before asking, for files not downloaded before",
+    "(otherwise the size of the file in place is shown); from docs/research/own-regex-data.md",
+    "and docs/pricing.md. Fix these after a patch instead of the code."
+  ],
+  "shrink_tolerance": 0.1,
+  "shrink_exempt": ["leagues"],
+  "known": {
+    "trade": {
+      "filters": ["Item Level"],
+      "stats": ["# to maximum Life", "#% to Fire Resistance", "#% increased Movement Speed"],
+      "items": ["Gold Ring", "Heavy Belt", "Divine Orb"],
+      "static": ["Divine Orb", "Exalted Orb", "Chaos Orb"],
+      "leagues": ["Standard"]
+    },
+    "names": ["Divine Orb", "Exalted Orb", "Chaos Orb"],
+    "regex_classes": ["Rings", "Body Armours", "Amulets", "Bows"],
+    "regex_bases": ["Gold Ring", "Heavy Belt"]
+  },
+  "minimum": {
+    "waystone": 30,
+    "tablet": 80,
+    "relic": 30,
+    "item_classes": 40
+  },
+  "max_partial": 5,
+  "regex_tests": [
+    "tests.test_regex_own",
+    "tests.test_regex_semantics",
+    "tests.test_regex_data",
+    "tests.test_regex_names",
+    "tests.test_regex_labels",
+    "tests.test_regex_engine"
+  ],
+  "sizes": {
+    "repoe_index": 20000,
+    "mods.min.json": 9200000,
+    "mods_by_base.min.json": 3700000,
+    "base_items.min.json": 3100000,
+    "exchange_hour": 1500000,
+    "wiki_batch": 20000,
+    "repoe_base_items": 8000000,
+    "repoe_uniques": 170000
+  }
+}

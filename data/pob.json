@@ -1,0 +1,133 @@
+{
+  "_comment": "Path of Building comparison (pob/). Game text and slot rules live here so they can be fixed after patches without code changes.",
+  "bonded": {
+    "_comment": "When Bonded rune and idol lines count (pob/bonded.py, v0.36.0): PoB 0.23.1's ModParser gives 'Bonded: ' lines the condition CanUseBondedModifiers, set by this stat; its tree (TreeData/0_5) has it on one node, the Shaman's Wisdom of the Maji. The nodes are read from the user's PoB tree data; these are used when it can't be read.",
+    "stat": "Gain the benefits of Bonded modifiers on Runes and Idols",
+    "nodes": {"0_5": [42253]}
+  },
+  "item_text": {
+    "_comment": "How a copied item is cleaned before PoB's item parser reads it (pob/item_text.py). PoB reads the advanced copy itself (headers, 45(40-50) rolls); only lines it would wrongly take as modifiers are removed. Checked against every real copy in tests/fixtures/items/advanced (2026-12-07, PoB 0.23.1).",
+    "drop_lines": [
+      "^You cannot use this item\\. Its stats will be ignored$"
+    ],
+    "help_text": [
+      "^Right click to ",
+      "^Used automatically when ",
+      "^Place into ",
+      "^Can only hold charges",
+      "^Refill at Wells",
+      "^Shift click to unstack",
+      "^Travel to this ",
+      "^Can be used in a personal Map Device",
+      "^Socket this into "
+    ],
+    "description_only_classes": ["Charms", "Life Flasks", "Mana Flasks", "Flasks"],
+    "_description_only_classes": "On these the section after the name describes what the item does ('Lasts 3.80 Seconds', 'Currently has 0 Charges', 'Grants Immunity to Poison'): PoB works that out from the base, so only its 'Name: value' lines (Quality) are kept.",
+    "not_mods": ["Unidentified"],
+    "_not_mods": "Lines PoB keeps as unsupported modifiers that aren't modifiers: never listed as 'not counted by PoB'."
+  },
+  "slots": {
+    "_comment": "Item class (the copy's 'Item Class:' line) to the PoB slots it can go in. PoB checks each against the build (IsItemValidForSlot) and compares only the active weapon set. 'Jewel*' = every allocated jewel socket on the tree. Two-handed axes, maces and swords list the off-hand too: PoB allows them there only with Giant's Blood (IsItemValidForSlot), and an off-hand that can't stay with a new main hand is emptied by the same rule (a quiver stays with a bow; with Instruments of Power a focus with a staff or quarterstaff, with Lord of the Wilds a non-unique sceptre with a talisman, with Giant's Blood an off-hand with a two-handed axe, mace or sword). A class not listed here and not in not_wearable is asked of PoB with every slot.",
+    "Rings": ["Ring 1", "Ring 2", "Ring 3"],
+    "Amulets": ["Amulet"],
+    "Belts": ["Belt"],
+    "Helmets": ["Helmet"],
+    "Body Armours": ["Body Armour"],
+    "Gloves": ["Gloves"],
+    "Boots": ["Boots"],
+    "Wands": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Sceptres": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "One Hand Maces": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "One Hand Swords": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "One Hand Axes": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Daggers": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Claws": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Spears": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Flails": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Bows": ["Weapon 1", "Weapon 1 Swap"],
+    "Crossbows": ["Weapon 1", "Weapon 1 Swap"],
+    "Staves": ["Weapon 1", "Weapon 1 Swap"],
+    "Quarterstaves": ["Weapon 1", "Weapon 1 Swap"],
+    "Two Hand Maces": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Two Hand Swords": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Two Hand Axes": ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"],
+    "Talismans": ["Weapon 1", "Weapon 1 Swap"],
+    "Shields": ["Weapon 2", "Weapon 2 Swap"],
+    "Bucklers": ["Weapon 2", "Weapon 2 Swap"],
+    "Foci": ["Weapon 2", "Weapon 2 Swap"],
+    "Quivers": ["Weapon 2", "Weapon 2 Swap"],
+    "Jewels": ["Jewel*"],
+    "Charms": ["Charm 1", "Charm 2", "Charm 3"],
+    "Life Flasks": ["Flask 1"],
+    "Mana Flasks": ["Flask 2"]
+  },
+  "stat_groups": {
+    "_comment": "How PoB's comparison lines (its own display stat list, Modules/BuildDisplayStats.lua) are grouped in the build comparison window (pob/view.py). First matching pattern (on PoB's stat key) wins; anything else is 'default'. Minion lines are always 'minion'. Requirement lines (ReqStr…) are never rows: an unmet one is a warning.",
+    "rules": [
+      ["^Req(Str|Dex|Int|Omni)$", "requirements"],
+      ["Resist", "resistances"],
+      ["^(Str|Dex|Int|Omni)$", "attributes"],
+      ["Movement|Presence|Devotion|Tribute", "other"],
+      ["MaximumHitTaken|EHP|TakenHit|^Life|^Mana(?!.*Cost)|^Spirit|^EnergyShield|Evasion|Evade|Deflect|^Armour|PhysicalDamageReduction|Block|Dodge|Suppression|^Ward|Degen|^Net|^Spec:|Darkness|^Rage", "defence"]
+    ],
+    "default": "offence",
+    "minor": "Regen|Recovery|Leech|^Spec:|Unreserved|Recoverable|^Net|Degen|^Rage|Darkness|Presence|Devotion|Tribute|Cost",
+    "minor_percent": 0.5,
+    "minor_absolute": {
+      "^Evasion$": 100,
+      "^Armour$": 100,
+      "^DeflectionRating$": 100,
+      "^(Melee|Projectile|Spell|SpellProjectile)?EvadeChance$": 2,
+      "^DeflectChance$": 2,
+      "^Effective(Spell)?BlockChance$": 2,
+      "^PhysicalDamageReduction$": 2,
+      "^(Life|EnergyShield|Mana|Spirit)$": 10
+    },
+    "_minor": "Rows under 'More': stats matching 'minor' (regeneration, recovery, leech, costs…), stats whose PoB percentage is below minor_percent, and stats whose change is smaller than their minor_absolute limit (in the stat's own unit: Evasion 56 → 87 is +55 % but only +31 rating). Resistances are never minor.",
+    "defence_order": [
+      "^TotalEHP$",
+      "^EnergyShield$",
+      "^Life$",
+      "^PhysicalMaximumHitTaken$",
+      "^(Fire|Cold|Lightning)MaximumHitTaken$",
+      "^ChaosMaximumHitTaken$",
+      "^Spirit$",
+      "^Mana$",
+      "^Armour$",
+      "^PhysicalDamageReduction$",
+      "^Evasion$",
+      "^(Melee|Projectile|Spell|SpellProjectile)?EvadeChance$",
+      "Block"
+    ],
+    "_defence_order": "The Defence rows in this order (first matching pattern on PoB's stat key); everything else after them. Inside a pattern, and in every other group, rows keep PoB's own order (its display stat list), never the size of the change."
+  },
+  "ranking": {
+    "_comment": "Which slot is 'best' (pob/view.py score). balanced = % DPS + balanced_ehp_weight × % EHP; dps and ehp use the other only to break ties (× tie_weight). Each attribute requirement the slot leaves unmet costs requirement_penalty; each resistance pushed below its cap (or further below) costs resist_penalty + resist_penalty_per_point × the points below. Slots PoB can't compare reliably are never ranked.",
+    "balanced_ehp_weight": 0.5,
+    "tie_weight": 0.01,
+    "requirement_penalty": 100,
+    "resist_penalty": 25,
+    "resist_penalty_per_point": 2,
+    "radius_margin_percent": 1.0,
+    "_radius_margin_percent": "A jewel socket whose jewel has a radius (Time-Lost and other radius jewels) may be the best slot, but when a socket without one is within this many percentage points of it (EHP %, or DPS % when ranking by DPS), with no warnings of its own, that one is suggested instead: a radius jewel's value depends on the passives around its socket."
+  },
+  "two_handed": ["Bows", "Crossbows", "Staves", "Quarterstaves", "Two Hand Maces", "Two Hand Swords", "Two Hand Axes", "Talismans"],
+  "not_wearable": [
+    "Stackable Currency", "Waystones", "Tablet", "Relics", "Skill Gems", "Support Gems", "Meta Gems", "Fishing Rods", "Uncut Skill Gems", "Uncut Spirit Gems", "Uncut Support Gems",
+    "Socketable", "Socketables", "Augment", "Runes", "Soul Cores", "Idols", "Map Fragments", "Misc Map Items", "Pinnacle Keys", "Expedition Logbooks",
+    "Omen", "Omens", "Inscribed Ultimatum", "Trial Coins", "Delirium Instill", "Precursor Tablet", "Vault Keys", "Embers of the Allflame", "Breachstones", "Splinters"
+  ],
+  "worker": {
+    "start_timeout_s": 60,
+    "load_timeout_s": 60,
+    "compare_timeout_s": 30,
+    "idle_minutes_default": 5
+  },
+  "game_versions": {
+    "_comment": "The game's patch by date (UTC) and PoB's newest passive tree version (its GameVersions.lua latestTreeVersion, e.g. 0_5): when the game is on a newer patch than PoB's newest tree, PoB is outdated (new items, mods and skills may be missing or wrong). The first entry has no start: the patch before the first dated one. 1.0's start is from GGG's 1.0 FAQ.",
+    "patches": [
+      {"version": "0.5", "start": null},
+      {"version": "1.0", "start": "2026-12-11T19:00:00Z"}
+    ]
+  }
+}

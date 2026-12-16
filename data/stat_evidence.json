@@ -1,0 +1,3602 @@
+{
+ "_comment": "The trade site's own stat id for item lines, from saved fetches (Settings -> Format check, samples/trade_fetch/; the trade probe). Written by tools/trade_stat_coverage.py --write-evidence, which merges new fetches in and keeps the rest. Per pair: the /data/stats group, the item class, the line's template, one listed line, the stat id, the values listed with it (a listing proves its stat for those values only: a count stat seen with 1 says nothing about 2) and the fetch files that showed it. Item text only: no seller, account, note or price data. Used by pricing/stat_match.py to confirm or pick a line's stat; never to remove a member of a count family.",
+ "pairs": [
+  {
+   "group": "enchant",
+   "class": "Belts",
+   "template": "+# to Maximum Endurance Charges",
+   "line": "+1 to Maximum Endurance Charges",
+   "id": "enchant.stat_1515657623",
+   "values": [
+    [
+     1
+    ]
+   ],
+   "files": [
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Belts",
+   "template": "+# to Strength",
+   "line": "+12 to Strength",
+   "id": "enchant.stat_4080418644",
+   "values": [
+    [
+     12
+    ]
+   ],
+   "files": [
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Belts",
+   "template": "+# to maximum Life",
+   "line": "+33 to maximum Life",
+   "id": "enchant.stat_3299347043",
+   "values": [
+    [
+     33
+    ]
+   ],
+   "files": [
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "All Mage's Legacies have #% increased effect per duplicate Mage's Legacy you have",
+   "line": "All Mage's Legacies have 46% increased effect per duplicate Mage's Legacy you have",
+   "id": "explicit.stat_3874491706",
+   "values": [
+    [
+     28
+    ],
+    [
+     35
+    ],
+    [
+     37
+    ],
+    [
+     38
+    ],
+    [
+     43
+    ],
+    [
+     45
+    ],
+    [
+     46
+    ],
+    [
+     47
+    ],
+    [
+     48
+    ],
+    [
+     49
+    ],
+    [
+     50
+    ]
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Amethyst",
+   "line": "Legacy of Amethyst",
+   "id": "explicit.stat_264262054|1",
+   "values": [
+    []
+   ],
+   "files": [
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Basalt",
+   "line": "Legacy of Basalt",
+   "id": "explicit.stat_264262054|2",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Bismuth",
+   "line": "Legacy of Bismuth",
+   "id": "explicit.stat_264262054|3",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Diamond",
+   "line": "Legacy of Diamond",
+   "id": "explicit.stat_264262054|4",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Gold",
+   "line": "Legacy of Gold",
+   "id": "explicit.stat_264262054|5",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Granite",
+   "line": "Legacy of Granite",
+   "id": "explicit.stat_264262054|6",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Jade",
+   "line": "Legacy of Jade",
+   "id": "explicit.stat_264262054|7",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Quicksilver",
+   "line": "Legacy of Quicksilver",
+   "id": "explicit.stat_264262054|8",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Ruby",
+   "line": "Legacy of Ruby",
+   "id": "explicit.stat_264262054|9",
+   "values": [
+    []
+   ],
+   "files": [
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Sapphire",
+   "line": "Legacy of Sapphire",
+   "id": "explicit.stat_264262054|10",
+   "values": [
+    []
+   ],
+   "files": [
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Silver",
+   "line": "Legacy of Silver",
+   "id": "explicit.stat_264262054|11",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Stibnite",
+   "line": "Legacy of Stibnite",
+   "id": "explicit.stat_264262054|12",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Sulphur",
+   "line": "Legacy of Sulphur",
+   "id": "explicit.stat_264262054|13",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Belts",
+   "template": "Legacy of Topaz",
+   "line": "Legacy of Topaz",
+   "id": "explicit.stat_264262054|14",
+   "values": [
+    []
+   ],
+   "files": [
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Belts",
+   "template": "#% of Flask Recovery applied Instantly",
+   "line": "20% of Flask Recovery applied Instantly",
+   "id": "implicit.stat_462041840",
+   "values": [
+    [
+     20
+    ]
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Belts",
+   "template": "Has # Charm Slots",
+   "line": "Has 3 Charm Slots",
+   "id": "implicit.stat_1416292992",
+   "values": [
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "files": [
+    "20261207-213316_0.json",
+    "2_fetch.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Body Armours",
+   "template": "#% increased Armour and Energy Shield",
+   "line": "16% increased Armour and Energy Shield",
+   "id": "enchant.stat_3321629045",
+   "values": [
+    [
+     16
+    ],
+    [
+     20
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Body Armours",
+   "template": "#% increased Thorns damage",
+   "line": "41% increased Thorns damage",
+   "id": "enchant.stat_1315743832",
+   "values": [
+    [
+     41
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Body Armours",
+   "template": "#% of Damage taken Recouped as Mana",
+   "line": "11% of Damage taken Recouped as Mana",
+   "id": "enchant.stat_472520716",
+   "values": [
+    [
+     10
+    ],
+    [
+     11
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Body Armours",
+   "template": "#% reduced Attribute Requirements",
+   "line": "15% reduced Attribute Requirements",
+   "id": "enchant.stat_3639275092",
+   "values": [
+    [
+     15
+    ],
+    [
+     16
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Body Armours",
+   "template": "+# to maximum Life",
+   "line": "+35 to maximum Life",
+   "id": "enchant.stat_3299347043",
+   "values": [
+    [
+     35
+    ],
+    [
+     36
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Body Armours",
+   "template": "+#% to Chaos Resistance",
+   "line": "+15% to Chaos Resistance",
+   "id": "enchant.stat_2923486259",
+   "values": [
+    [
+     15
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Body Armours",
+   "template": "#% increased Armour and Energy Shield",
+   "line": "93% increased Armour and Energy Shield",
+   "id": "explicit.stat_3321629045",
+   "values": [
+    [
+     83
+    ],
+    [
+     85
+    ],
+    [
+     89
+    ],
+    [
+     90
+    ],
+    [
+     92
+    ],
+    [
+     93
+    ],
+    [
+     95
+    ],
+    [
+     103
+    ],
+    [
+     106
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Body Armours",
+   "template": "#% of Damage taken Recouped as Life",
+   "line": "19% of Damage taken Recouped as Life",
+   "id": "explicit.stat_1444556985",
+   "values": [
+    [
+     18
+    ],
+    [
+     19
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Body Armours",
+   "template": "+# to Intelligence",
+   "line": "+21 to Intelligence",
+   "id": "explicit.stat_328541901",
+   "values": [
+    [
+     20
+    ],
+    [
+     21
+    ],
+    [
+     24
+    ],
+    [
+     26
+    ],
+    [
+     27
+    ],
+    [
+     29
+    ],
+    [
+     30
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Body Armours",
+   "template": "+# to Strength",
+   "line": "+21 to Strength",
+   "id": "explicit.stat_4080418644",
+   "values": [
+    [
+     20
+    ],
+    [
+     21
+    ],
+    [
+     22
+    ],
+    [
+     24
+    ],
+    [
+     26
+    ],
+    [
+     28
+    ],
+    [
+     29
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Body Armours",
+   "template": "+#% to Chaos Resistance",
+   "line": "+17% to Chaos Resistance",
+   "id": "explicit.stat_2923486259",
+   "values": [
+    [
+     17
+    ],
+    [
+     18
+    ],
+    [
+     19
+    ],
+    [
+     20
+    ],
+    [
+     22
+    ],
+    [
+     23
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Body Armours",
+   "template": "Damage taken Recouped as Life is also Recouped as Energy Shield",
+   "line": "Damage taken Recouped as Life is also Recouped as Energy Shield",
+   "id": "explicit.stat_2432200638",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Body Armours",
+   "template": "+# to Spirit",
+   "line": "+29 to Spirit",
+   "id": "implicit.stat_3981240776",
+   "values": [
+    [
+     21
+    ],
+    [
+     22
+    ],
+    [
+     23
+    ],
+    [
+     24
+    ],
+    [
+     28
+    ],
+    [
+     29
+    ],
+    [
+     30
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Body Armours",
+   "template": "#% of Damage is taken from Mana before Life",
+   "line": "15% of Damage is taken from Mana before Life",
+   "id": "rune.stat_458438597",
+   "values": [
+    [
+     15
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Body Armours",
+   "template": "#% of Damage taken bypasses Energy Shield",
+   "line": "5% of Damage taken bypasses Energy Shield",
+   "id": "rune.stat_2448633171",
+   "values": [
+    [
+     5
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Body Armours",
+   "template": "Bonded: #% of Maximum Life Converted to Energy Shield",
+   "line": "Bonded: 8% of Maximum Life Converted to Energy Shield",
+   "id": "rune.stat_2100249038",
+   "values": [
+    [
+     8
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Body Armours",
+   "template": "Bonded: +#% to Lightning Resistance",
+   "line": "Bonded: +12% to Lightning Resistance",
+   "id": "rune.stat_3294435116",
+   "values": [
+    [
+     12
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Body Armours",
+   "template": "Bonded: +#% to Quality of all Skills",
+   "line": "Bonded: +5% to Quality of all Skills",
+   "id": "rune.stat_1134865274",
+   "values": [
+    [
+     5
+    ]
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Body Armours",
+   "template": "Idols socketed in this item gain the benefits of their Bonded modifiers",
+   "line": "Idols socketed in this item gain the benefits of their Bonded modifiers",
+   "id": "rune.stat_726496846",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-213311_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Bows",
+   "template": "#% increased bonuses gained from Equipped Quiver",
+   "line": "269% increased bonuses gained from Equipped Quiver",
+   "id": "explicit.stat_1200678966",
+   "values": [
+    [
+     269
+    ],
+    [
+     270
+    ],
+    [
+     271
+    ],
+    [
+     274
+    ],
+    [
+     275
+    ],
+    [
+     276
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "#% increased Elemental Damage with Attacks",
+   "line": "40% increased Elemental Damage with Attacks",
+   "id": "rune.stat_387439868",
+   "values": [
+    [
+     40
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Adds # to # Cold Damage",
+   "line": "Adds 9 to 15 Cold Damage",
+   "id": "rune.stat_1037193709",
+   "values": [
+    [
+     9,
+     15
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Adds # to # Fire Damage",
+   "line": "Adds 13 to 16 Fire Damage",
+   "id": "rune.stat_709508406",
+   "values": [
+    [
+     13,
+     16
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Adds # to # Lightning Damage",
+   "line": "Adds 1 to 30 Lightning Damage",
+   "id": "rune.stat_3336890334",
+   "values": [
+    [
+     1,
+     30
+    ],
+    [
+     2,
+     60
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Bonded: #% chance to gain an additional random Charge when you gain a Charge",
+   "line": "Bonded: 8% chance to gain an additional random Charge when you gain a Charge",
+   "id": "rune.stat_1712188793",
+   "values": [
+    [
+     8
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Bonded: #% increased Damage against Immobilised Enemies",
+   "line": "Bonded: 40% increased Damage against Immobilised Enemies",
+   "id": "rune.stat_3823333703",
+   "values": [
+    [
+     40
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Bonded: #% increased Freeze Buildup",
+   "line": "Bonded: 30% increased Freeze Buildup",
+   "id": "rune.stat_1817052494",
+   "values": [
+    [
+     30
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Bonded: #% increased Ignite Magnitude",
+   "line": "Bonded: 30% increased Ignite Magnitude",
+   "id": "rune.stat_1857162058",
+   "values": [
+    [
+     30
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Bonded: #% increased Magnitude of Shock you inflict",
+   "line": "Bonded: 30% increased Magnitude of Shock you inflict",
+   "id": "rune.stat_2430860292",
+   "values": [
+    [
+     30
+    ],
+    [
+     60
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Causes #% increased Stun Buildup",
+   "line": "Causes 40% increased Stun Buildup",
+   "id": "rune.stat_791928121",
+   "values": [
+    [
+     40
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "Gain #% of Damage as Extra Damage of all Elements",
+   "line": "Gain 5% of Damage as Extra Damage of all Elements",
+   "id": "rune.stat_731403740",
+   "values": [
+    [
+     5
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Bows",
+   "template": "On Hitting an enemy, gains maximum added Cold damage equal to the enemy's Power for # seconds, up to a total of #",
+   "line": "On Hitting an enemy, gains maximum added Cold damage equal to the enemy's Power for 20 seconds, up to a total of 32",
+   "id": "rune.stat_2616640048",
+   "values": [
+    [
+     20,
+     32
+    ]
+   ],
+   "files": [
+    "20261207-213227_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Charms",
+   "template": "#% increased Charges",
+   "line": "25% increased Charges",
+   "id": "explicit.stat_1366840608",
+   "values": [
+    [
+     24
+    ],
+    [
+     25
+    ],
+    [
+     27
+    ],
+    [
+     29
+    ],
+    [
+     30
+    ],
+    [
+     43
+    ],
+    [
+     46
+    ],
+    [
+     48
+    ],
+    [
+     50
+    ]
+   ],
+   "files": [
+    "20261207-200158_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Charms",
+   "template": "#% increased Duration",
+   "line": "23% increased Duration",
+   "id": "explicit.stat_2541588185",
+   "values": [
+    [
+     23
+    ],
+    [
+     24
+    ],
+    [
+     27
+    ],
+    [
+     32
+    ],
+    [
+     36
+    ]
+   ],
+   "files": [
+    "20261207-200158_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Charms",
+   "template": "Used when you take Cold damage from a Hit",
+   "line": "Used when you take Cold damage from a Hit",
+   "id": "implicit.stat_2994271459",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200158_0.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Gloves",
+   "template": "#% reduced Attribute Requirements",
+   "line": "11% reduced Attribute Requirements",
+   "id": "enchant.stat_3639275092",
+   "values": [
+    [
+     11
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json"
+   ]
+  },
+  {
+   "group": "enchant",
+   "class": "Gloves",
+   "template": "Damage Penetrates #% Fire Resistance",
+   "line": "Damage Penetrates 10% Fire Resistance",
+   "id": "enchant.stat_2653955271",
+   "values": [
+    [
+     10
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "#% increased Attack Speed",
+   "line": "10% increased Attack Speed",
+   "id": "explicit.stat_681332047",
+   "values": [
+    [
+     10
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "#% increased Critical Damage Bonus",
+   "line": "28% increased Critical Damage Bonus",
+   "id": "explicit.stat_3556824919",
+   "values": [
+    [
+     25
+    ],
+    [
+     28
+    ],
+    [
+     29
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json",
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "#% increased Energy Shield",
+   "line": "99% increased Energy Shield",
+   "id": "explicit.stat_4015621042",
+   "values": [
+    [
+     72
+    ],
+    [
+     82
+    ],
+    [
+     91
+    ],
+    [
+     94
+    ],
+    [
+     95
+    ],
+    [
+     98
+    ],
+    [
+     99
+    ],
+    [
+     116
+    ],
+    [
+     128
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json",
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "#% increased Energy Shield Recharge Rate",
+   "line": "18% increased Energy Shield Recharge Rate",
+   "id": "explicit.stat_2339757871",
+   "values": [
+    [
+     18
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "#% increased Projectile Speed",
+   "line": "39% increased Projectile Speed",
+   "id": "explicit.stat_3759663284",
+   "values": [
+    [
+     39
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "#% increased Rarity of Items found",
+   "line": "17% increased Rarity of Items found",
+   "id": "explicit.stat_3917489142",
+   "values": [
+    [
+     7
+    ],
+    [
+     15
+    ],
+    [
+     16
+    ],
+    [
+     17
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json",
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "#% reduced Attribute Requirements",
+   "line": "35% reduced Attribute Requirements",
+   "id": "explicit.stat_3639275092",
+   "values": [
+    [
+     35
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+# to Accuracy Rating",
+   "line": "+283 to Accuracy Rating",
+   "id": "explicit.stat_803737631",
+   "values": [
+    [
+     283
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+# to Dexterity",
+   "line": "+34 to Dexterity",
+   "id": "explicit.stat_3261801346",
+   "values": [
+    [
+     22
+    ],
+    [
+     34
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+# to Intelligence",
+   "line": "+32 to Intelligence",
+   "id": "explicit.stat_328541901",
+   "values": [
+    [
+     32
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+# to Level of all Projectile Skills",
+   "line": "+2 to Level of all Projectile Skills",
+   "id": "explicit.stat_1202301673",
+   "values": [
+    [
+     2
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+# to maximum Energy Shield",
+   "line": "+59 to maximum Energy Shield",
+   "id": "explicit.stat_4052037485",
+   "values": [
+    [
+     42
+    ],
+    [
+     44
+    ],
+    [
+     46
+    ],
+    [
+     47
+    ],
+    [
+     54
+    ],
+    [
+     55
+    ],
+    [
+     57
+    ],
+    [
+     59
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json",
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+# to maximum Life",
+   "line": "+59 to maximum Life",
+   "id": "explicit.stat_3299347043",
+   "values": [
+    [
+     33
+    ],
+    [
+     34
+    ],
+    [
+     36
+    ],
+    [
+     48
+    ],
+    [
+     59
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+#% to Cold Resistance",
+   "line": "+22% to Cold Resistance",
+   "id": "explicit.stat_4220027924",
+   "values": [
+    [
+     8
+    ],
+    [
+     22
+    ],
+    [
+     32
+    ],
+    [
+     39
+    ],
+    [
+     44
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+#% to Fire Resistance",
+   "line": "+18% to Fire Resistance",
+   "id": "explicit.stat_3372524247",
+   "values": [
+    [
+     18
+    ],
+    [
+     26
+    ],
+    [
+     30
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "+#% to Lightning Resistance",
+   "line": "+28% to Lightning Resistance",
+   "id": "explicit.stat_1671376347",
+   "values": [
+    [
+     28
+    ],
+    [
+     39
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "Adds # to # Fire damage to Attacks",
+   "line": "Adds 19 to 31 Fire damage to Attacks",
+   "id": "explicit.stat_1573130764",
+   "values": [
+    [
+     17,
+     28
+    ],
+    [
+     19,
+     31
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "Adds # to # Physical Damage to Attacks",
+   "line": "Adds 6 to 13 Physical Damage to Attacks",
+   "id": "explicit.stat_3032590688",
+   "values": [
+    [
+     6,
+     13
+    ],
+    [
+     7,
+     16
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "Gain # Life per Enemy Hit with Attacks",
+   "line": "Gain 5 Life per Enemy Hit with Attacks",
+   "id": "explicit.stat_2797971005",
+   "values": [
+    [
+     5
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "Gain # Mana per enemy killed",
+   "line": "Gain 29 Mana per enemy killed",
+   "id": "explicit.stat_1368271171",
+   "values": [
+    [
+     10
+    ],
+    [
+     22
+    ],
+    [
+     29
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "Leech #% of Physical Attack Damage as Life",
+   "line": "Leech 9.24% of Physical Attack Damage as Life",
+   "id": "explicit.stat_2557965901",
+   "values": [
+    [
+     6.02
+    ],
+    [
+     8.12
+    ],
+    [
+     9.24
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Gloves",
+   "template": "Leech #% of Physical Attack Damage as Mana",
+   "line": "Leech 8.11% of Physical Attack Damage as Mana",
+   "id": "explicit.stat_707457662",
+   "values": [
+    [
+     8
+    ],
+    [
+     8.11
+    ]
+   ],
+   "files": [
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Gloves",
+   "template": "#% increased Armour, Evasion and Energy Shield",
+   "line": "20% increased Armour, Evasion and Energy Shield",
+   "id": "rune.stat_3523867985",
+   "values": [
+    [
+     18
+    ],
+    [
+     20
+    ],
+    [
+     36
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json",
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Gloves",
+   "template": "Bonded: #% increased Projectile Damage",
+   "line": "Bonded: 20% increased Projectile Damage",
+   "id": "rune.stat_2418344131",
+   "values": [
+    [
+     20
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Gloves",
+   "template": "Bonded: +# to maximum Life",
+   "line": "Bonded: +20 to maximum Life",
+   "id": "rune.stat_2280525771",
+   "values": [
+    [
+     20
+    ],
+    [
+     40
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json",
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Gloves",
+   "template": "Bonded: +# to maximum Mana",
+   "line": "Bonded: +20 to maximum Mana",
+   "id": "rune.stat_2926029365",
+   "values": [
+    [
+     20
+    ],
+    [
+     40
+    ]
+   ],
+   "files": [
+    "20261205-223325_0.json",
+    "20261205-223336_0.json"
+   ]
+  },
+  {
+   "group": "rune",
+   "class": "Gloves",
+   "template": "Can roll Marksman modifiers",
+   "line": "Can roll Marksman modifiers",
+   "id": "rune.stat_201332984",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261205-223325_0.json"
+   ]
+  },
+  {
+   "group": "sanctum",
+   "class": "Relics",
+   "template": "#% increased Honour restored",
+   "line": "19% increased Honour restored",
+   "id": "sanctum.stat_1583320325",
+   "values": [
+    [
+     19
+    ]
+   ],
+   "files": [
+    "20261207-200115_0.json"
+   ]
+  },
+  {
+   "group": "sanctum",
+   "class": "Relics",
+   "template": "An additional Room is revealed on the Trial Map",
+   "line": "An additional Room is revealed on the Trial Map",
+   "id": "sanctum.stat_386901949",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200115_0.json"
+   ]
+  },
+  {
+   "group": "sanctum",
+   "class": "Relics",
+   "template": "Rare Monsters deal #% reduced Damage",
+   "line": "Rare Monsters deal 5% reduced Damage",
+   "id": "sanctum.stat_199414195",
+   "values": [
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ]
+   ],
+   "files": [
+    "20261207-200115_0.json"
+   ]
+  },
+  {
+   "group": "sanctum",
+   "class": "Relics",
+   "template": "Rare Monsters take #% increased Damage",
+   "line": "Rare Monsters take 14% increased Damage",
+   "id": "sanctum.stat_408585189",
+   "values": [
+    [
+     14
+    ],
+    [
+     15
+    ],
+    [
+     19
+    ]
+   ],
+   "files": [
+    "20261207-200115_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "# Life Regeneration per second",
+   "line": "13.8 Life Regeneration per second",
+   "id": "explicit.stat_3325883026",
+   "values": [
+    [
+     12.7
+    ],
+    [
+     13.8
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Chaos Damage",
+   "line": "16% increased Chaos Damage",
+   "id": "explicit.stat_736967255",
+   "values": [
+    [
+     16
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Critical Hit Chance for Spells",
+   "line": "18% increased Critical Hit Chance for Spells",
+   "id": "explicit.stat_737908626",
+   "values": [
+    [
+     18
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Critical Spell Damage Bonus",
+   "line": "25% increased Critical Spell Damage Bonus",
+   "id": "explicit.stat_274716455",
+   "values": [
+    [
+     25
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Curse Magnitudes",
+   "line": "9% increased Curse Magnitudes",
+   "id": "explicit.stat_2353576063",
+   "values": [
+    [
+     9
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Lightning Damage",
+   "line": "30% increased Lightning Damage",
+   "id": "explicit.stat_2231156303",
+   "values": [
+    [
+     20
+    ],
+    [
+     30
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Mana Cost Efficiency of Spells",
+   "line": "22% increased Mana Cost Efficiency of Spells",
+   "id": "explicit.stat_2653231923",
+   "values": [
+    [
+     22
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Mana Regeneration Rate",
+   "line": "69% increased Mana Regeneration Rate",
+   "id": "explicit.stat_789117908",
+   "values": [
+    [
+     69
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Rarity of Items found",
+   "line": "18% increased Rarity of Items found",
+   "id": "explicit.stat_3917489142",
+   "values": [
+    [
+     14
+    ],
+    [
+     15
+    ],
+    [
+     16
+    ],
+    [
+     17
+    ],
+    [
+     18
+    ],
+    [
+     19
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased Spell Damage",
+   "line": "25% increased Spell Damage",
+   "id": "explicit.stat_2974417149",
+   "values": [
+    [
+     25
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "#% increased effect of Arcane Surge on you",
+   "line": "38% increased effect of Arcane Surge on you",
+   "id": "explicit.stat_2103650854",
+   "values": [
+    [
+     37
+    ],
+    [
+     38
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+# to Dexterity",
+   "line": "+30 to Dexterity",
+   "id": "explicit.stat_3261801346",
+   "values": [
+    [
+     30
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+# to Evasion Rating",
+   "line": "+196 to Evasion Rating",
+   "id": "explicit.stat_2144192055",
+   "values": [
+    [
+     97
+    ],
+    [
+     196
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+# to Intelligence",
+   "line": "+22 to Intelligence",
+   "id": "explicit.stat_328541901",
+   "values": [
+    [
+     22
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+# to Strength",
+   "line": "+17 to Strength",
+   "id": "explicit.stat_4080418644",
+   "values": [
+    [
+     17
+    ],
+    [
+     22
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+# to maximum Life",
+   "line": "+65 to maximum Life",
+   "id": "explicit.stat_3299347043",
+   "values": [
+    [
+     65
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+#% to Chaos Resistance",
+   "line": "+11% to Chaos Resistance",
+   "id": "explicit.stat_2923486259",
+   "values": [
+    [
+     11
+    ],
+    [
+     14
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+#% to Cold Resistance",
+   "line": "+24% to Cold Resistance",
+   "id": "explicit.stat_4220027924",
+   "values": [
+    [
+     24
+    ],
+    [
+     39
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+#% to Fire Resistance",
+   "line": "+39% to Fire Resistance",
+   "id": "explicit.stat_3372524247",
+   "values": [
+    [
+     39
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "+#% to Lightning Resistance",
+   "line": "+20% to Lightning Resistance",
+   "id": "explicit.stat_1671376347",
+   "values": [
+    [
+     20
+    ],
+    [
+     37
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "Adds # to # Lightning damage to Attacks",
+   "line": "Adds 1 to 39 Lightning damage to Attacks",
+   "id": "explicit.stat_1754445556",
+   "values": [
+    [
+     1,
+     39
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "Adds # to # Physical Damage to Attacks",
+   "line": "Adds 10 to 16 Physical Damage to Attacks",
+   "id": "explicit.stat_3032590688",
+   "values": [
+    [
+     7,
+     12
+    ],
+    [
+     10,
+     16
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "Gain # Life per enemy killed",
+   "line": "Gain 39 Life per enemy killed",
+   "id": "explicit.stat_3695891184",
+   "values": [
+    [
+     39
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "Leech #% of Physical Attack Damage as Life",
+   "line": "Leech 7.83% of Physical Attack Damage as Life",
+   "id": "explicit.stat_2557965901",
+   "values": [
+    [
+     7.83
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "Minions have #% increased Critical Hit Chance",
+   "line": "Minions have 26% increased Critical Hit Chance",
+   "id": "explicit.stat_491450213",
+   "values": [
+    [
+     26
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "Minions have #% increased maximum Life",
+   "line": "Minions have 18% increased maximum Life",
+   "id": "explicit.stat_770672621",
+   "values": [
+    [
+     18
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "Remnants can be collected from #% further away",
+   "line": "Remnants can be collected from 13% further away",
+   "id": "explicit.stat_3482326075",
+   "values": [
+    [
+     13
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Rings",
+   "template": "Spell Skills have #% increased Area of Effect",
+   "line": "Spell Skills have 10% increased Area of Effect",
+   "id": "explicit.stat_1967040409",
+   "values": [
+    [
+     10
+    ],
+    [
+     14
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Rings",
+   "template": "+#% to Maximum Quality",
+   "line": "+20% to Maximum Quality",
+   "id": "implicit.stat_2039822488",
+   "values": [
+    [
+     20
+    ]
+   ],
+   "files": [
+    "20261207-213516_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% chance for an extra packs of Monsters around Vaal Beacons in Map",
+   "line": "54% chance for an extra packs of Monsters around Vaal Beacons in Map",
+   "id": "explicit.stat_1359775981",
+   "values": [
+    [
+     51
+    ],
+    [
+     53
+    ],
+    [
+     54
+    ]
+   ],
+   "files": [
+    "20261207-200035_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% chance to add a Vaal Beacon Unique Monster to the Map",
+   "line": "22% chance to add a Vaal Beacon Unique Monster to the Map",
+   "id": "explicit.stat_3937291366",
+   "values": [
+    [
+     22
+    ]
+   ],
+   "files": [
+    "20261207-200035_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Effectiveness of Rare Breach Monsters in Map",
+   "line": "8% increased Effectiveness of Rare Breach Monsters in Map",
+   "id": "explicit.stat_2895378479",
+   "values": [
+    [
+     8
+    ]
+   ],
+   "files": [
+    "20261207-200023_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Expedition Explosive Area of Effect in Map",
+   "line": "5% increased Expedition Explosive Area of Effect in Map",
+   "id": "explicit.stat_3039133122",
+   "values": [
+    [
+     5
+    ],
+    [
+     7
+    ],
+    [
+     8
+    ],
+    [
+     10
+    ]
+   ],
+   "files": [
+    "20261207-195949_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Expedition Monster Rarity in Map",
+   "line": "21% increased Expedition Monster Rarity in Map",
+   "id": "explicit.stat_2905096233",
+   "values": [
+    [
+     17
+    ],
+    [
+     21
+    ]
+   ],
+   "files": [
+    "20261207-195949_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Experience gain in Map",
+   "line": "12% increased Experience gain in Map",
+   "id": "explicit.stat_57434274",
+   "values": [
+    [
+     12
+    ],
+    [
+     13
+    ],
+    [
+     14
+    ],
+    [
+     15
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-200001_0.json",
+    "20261207-200012_0.json",
+    "20261207-200018_0.json",
+    "20261207-200042_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Gold found in Map",
+   "line": "34% increased Gold found in Map",
+   "id": "explicit.stat_1276056105",
+   "values": [
+    [
+     25
+    ],
+    [
+     26
+    ],
+    [
+     27
+    ],
+    [
+     28
+    ],
+    [
+     29
+    ],
+    [
+     30
+    ],
+    [
+     31
+    ],
+    [
+     32
+    ],
+    [
+     33
+    ],
+    [
+     34
+    ],
+    [
+     35
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200023_0.json",
+    "20261207-200035_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Pack Size for Monsters around Vaal Beacons in Map",
+   "line": "19% increased Pack Size for Monsters around Vaal Beacons in Map",
+   "id": "explicit.stat_890040946",
+   "values": [
+    [
+     19
+    ],
+    [
+     28
+    ]
+   ],
+   "files": [
+    "20261207-200035_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Pack Size in Map",
+   "line": "5% increased Pack Size in Map",
+   "id": "explicit.stat_2017682521",
+   "values": [
+    [
+     5
+    ],
+    [
+     6
+    ],
+    [
+     7
+    ]
+   ],
+   "files": [
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200042_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map",
+   "line": "19% increased Quantity of Expedition Logbooks dropped by Runic Monsters in Map",
+   "id": "explicit.stat_1083387327",
+   "values": [
+    [
+     16
+    ],
+    [
+     19
+    ],
+    [
+     21
+    ]
+   ],
+   "files": [
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Quantity of Items dropped by Map Bosses",
+   "line": "16% increased Quantity of Items dropped by Map Bosses",
+   "id": "explicit.stat_3119172063",
+   "values": [
+    [
+     15
+    ],
+    [
+     16
+    ],
+    [
+     18
+    ]
+   ],
+   "files": [
+    "20261207-200042_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Quantity of Waystones dropped by Map Bosses",
+   "line": "27% increased Quantity of Waystones dropped by Map Bosses",
+   "id": "explicit.stat_1457896329",
+   "values": [
+    [
+     27
+    ]
+   ],
+   "files": [
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Quantity of Waystones found in Map",
+   "line": "36% increased Quantity of Waystones found in Map",
+   "id": "explicit.stat_2777224821",
+   "values": [
+    [
+     30
+    ],
+    [
+     31
+    ],
+    [
+     33
+    ],
+    [
+     34
+    ],
+    [
+     36
+    ],
+    [
+     37
+    ],
+    [
+     39
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200018_0.json",
+    "20261207-200035_0.json",
+    "20261207-200042_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased Rarity of Items found in Map",
+   "line": "10% increased Rarity of Items found in Map",
+   "id": "explicit.stat_2306002879",
+   "values": [
+    [
+     8
+    ],
+    [
+     9
+    ],
+    [
+     10
+    ],
+    [
+     11
+    ],
+    [
+     12
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200018_0.json",
+    "20261207-200023_0.json",
+    "20261207-213351_0.json",
+    "20261207-213357_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "#% increased chance Vaal Beacons summon additional Monsters in Map",
+   "line": "35% increased chance Vaal Beacons summon additional Monsters in Map",
+   "id": "explicit.stat_632698321",
+   "values": [
+    [
+     35
+    ]
+   ],
+   "files": [
+    "20261207-200035_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Breach Hives in Map have # additional waves of Hiveborn Monsters",
+   "line": "Breach Hives in Map have 2 additional waves of Hiveborn Monsters",
+   "id": "explicit.stat_2734787892",
+   "values": [
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     5
+    ]
+   ],
+   "files": [
+    "20261207-200053_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Breaches in Map have #% increased Pack Size",
+   "line": "Breaches in Map have 3% increased Pack Size",
+   "id": "explicit.stat_1210760818",
+   "values": [
+    [
+     1
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ],
+    [
+     8
+    ]
+   ],
+   "files": [
+    "20261207-200053_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Breaches in Map have #% reduced Pack Size",
+   "line": "Breaches in Map have 11% reduced Pack Size",
+   "id": "explicit.stat_1210760818",
+   "values": [
+    [
+     3
+    ],
+    [
+     11
+    ],
+    [
+     13
+    ],
+    [
+     16
+    ],
+    [
+     17
+    ]
+   ],
+   "files": [
+    "20261207-200053_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Delirium Encounters in Map are #% more likely to spawn Unique Bosses",
+   "line": "Delirium Encounters in Map are 27% more likely to spawn Unique Bosses",
+   "id": "explicit.stat_3962960008",
+   "values": [
+    [
+     25
+    ],
+    [
+     27
+    ]
+   ],
+   "files": [
+    "20261207-200018_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Delirium Fog in Map lasts # additional seconds before dissipating",
+   "line": "Delirium Fog in Map lasts 11 additional seconds before dissipating",
+   "id": "explicit.stat_3226351972",
+   "values": [
+    [
+     11
+    ]
+   ],
+   "files": [
+    "20261207-200018_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Delirium Monsters in Map have #% increased Pack Size",
+   "line": "Delirium Monsters in Map have 28% increased Pack Size",
+   "id": "explicit.stat_3465791711",
+   "values": [
+    [
+     28
+    ]
+   ],
+   "files": [
+    "20261207-200018_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Expeditions contain # Additional Bosses encased in ice in Map",
+   "line": "Expeditions contain 2 Additional Bosses encased in ice in Map",
+   "id": "explicit.stat_1183698646",
+   "values": [
+    [
+     2
+    ]
+   ],
+   "files": [
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Expeditions contain # Additional Verisium Sentries in Map",
+   "line": "Expeditions contain 2 Additional Verisium Sentries in Map",
+   "id": "explicit.stat_1109460697",
+   "values": [
+    [
+     2
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195949_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Expeditions contain # Vaal Relic in Map",
+   "line": "Expeditions contain 1 Vaal Relic in Map",
+   "id": "explicit.stat_2852112245",
+   "values": [
+    [
+     1
+    ]
+   ],
+   "files": [
+    "20261207-195949_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Expeditions contain # buried Strongbox in Map",
+   "line": "Expeditions contain 1 buried Strongbox in Map",
+   "id": "explicit.stat_181823691",
+   "values": [
+    [
+     1
+    ]
+   ],
+   "files": [
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Expeditions contain # buried Strongboxes in Map",
+   "line": "Expeditions contain 2 buried Strongboxes in Map",
+   "id": "explicit.stat_181823691",
+   "values": [
+    [
+     2
+    ]
+   ],
+   "files": [
+    "20261207-195924_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Favours Deferred at Ritual Altars in Map reappear #% sooner",
+   "line": "Favours Deferred at Ritual Altars in Map reappear 33% sooner",
+   "id": "explicit.stat_28208665",
+   "values": [
+    [
+     33
+    ]
+   ],
+   "files": [
+    "20261207-200007_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Favours Rerolled at Ritual Altars in Map have #% chance to cost no Tribute",
+   "line": "Favours Rerolled at Ritual Altars in Map have 5.53% chance to cost no Tribute",
+   "id": "explicit.stat_937291386",
+   "values": [
+    [
+     5.53
+    ]
+   ],
+   "files": [
+    "20261207-200007_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map Bosses grant #% increased Experience",
+   "line": "Map Bosses grant 75% increased Experience",
+   "id": "explicit.stat_3860150265",
+   "values": [
+    [
+     67
+    ],
+    [
+     74
+    ],
+    [
+     75
+    ]
+   ],
+   "files": [
+    "20261207-213351_0.json",
+    "20261207-213357_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map also counts as a Grass Map",
+   "line": "Map also counts as a Grass Map",
+   "id": "explicit.stat_3160511599",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200055_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains # additional Azmeri Spirit",
+   "line": "Map contains 1 additional Azmeri Spirit",
+   "id": "explicit.stat_358129101",
+   "values": [
+    [
+     1
+    ]
+   ],
+   "files": [
+    "20261207-200001_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains # additional Rare Chests",
+   "line": "Map contains 3 additional Rare Chests",
+   "id": "explicit.stat_231864447",
+   "values": [
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200035_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains # additional Strongboxes",
+   "line": "Map contains 2 additional Strongboxes",
+   "id": "explicit.stat_3040603554",
+   "values": [
+    [
+     2
+    ]
+   ],
+   "files": [
+    "20261207-213351_0.json",
+    "20261207-213357_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains #% increased number of Runic Monster Markers",
+   "line": "Map contains 17% increased number of Runic Monster Markers",
+   "id": "explicit.stat_1640965354",
+   "values": [
+    [
+     16
+    ],
+    [
+     17
+    ],
+    [
+     18
+    ],
+    [
+     20
+    ],
+    [
+     21
+    ],
+    [
+     22
+    ],
+    [
+     23
+    ],
+    [
+     25
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains an additional Essence",
+   "line": "Map contains an additional Essence",
+   "id": "explicit.stat_2162684861",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200042_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains an additional Essence",
+   "line": "Map contains an additional Essence",
+   "id": "explicit.stat_395808938",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-195924_0.json",
+    "20261207-200001_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains an additional Shrine",
+   "line": "Map contains an additional Shrine",
+   "id": "explicit.stat_1468737867",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200007_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains an additional Strongbox",
+   "line": "Map contains an additional Strongbox",
+   "id": "explicit.stat_3240183538",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-195924_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map contains an additional Summoning Circle",
+   "line": "Map contains an additional Summoning Circle",
+   "id": "explicit.stat_2839545956",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200018_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased Magic Monsters",
+   "line": "Map has 33% increased Magic Monsters",
+   "id": "explicit.stat_3873704640",
+   "values": [
+    [
+     30
+    ],
+    [
+     31
+    ],
+    [
+     32
+    ],
+    [
+     33
+    ],
+    [
+     34
+    ],
+    [
+     36
+    ],
+    [
+     37
+    ],
+    [
+     39
+    ],
+    [
+     40
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200018_0.json",
+    "20261207-200023_0.json",
+    "20261207-200035_0.json",
+    "20261207-200042_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased Monster Rarity",
+   "line": "Map has 15% increased Monster Rarity",
+   "id": "explicit.stat_4142653832",
+   "values": [
+    [
+     15
+    ],
+    [
+     16
+    ],
+    [
+     17
+    ],
+    [
+     18
+    ],
+    [
+     19
+    ],
+    [
+     20
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195949_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200018_0.json",
+    "20261207-200035_0.json",
+    "20261207-200042_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased chance to contain Azmeri Spirits",
+   "line": "Map has 97% increased chance to contain Azmeri Spirits",
+   "id": "explicit.stat_3815617979",
+   "values": [
+    [
+     74
+    ],
+    [
+     77
+    ],
+    [
+     78
+    ],
+    [
+     85
+    ],
+    [
+     92
+    ],
+    [
+     94
+    ],
+    [
+     96
+    ],
+    [
+     97
+    ]
+   ],
+   "files": [
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200018_0.json",
+    "20261207-200042_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased chance to contain Essences",
+   "line": "Map has 91% increased chance to contain Essences",
+   "id": "explicit.stat_1825943485",
+   "values": [
+    [
+     76
+    ],
+    [
+     81
+    ],
+    [
+     87
+    ],
+    [
+     88
+    ],
+    [
+     91
+    ],
+    [
+     93
+    ]
+   ],
+   "files": [
+    "20261207-195949_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200035_0.json",
+    "20261207-200042_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased chance to contain Rogue Exiles",
+   "line": "Map has 79% increased chance to contain Rogue Exiles",
+   "id": "explicit.stat_1352729973",
+   "values": [
+    [
+     76
+    ],
+    [
+     79
+    ]
+   ],
+   "files": [
+    "20261207-200007_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased chance to contain Shrines",
+   "line": "Map has 92% increased chance to contain Shrines",
+   "id": "explicit.stat_689816330",
+   "values": [
+    [
+     73
+    ],
+    [
+     75
+    ],
+    [
+     77
+    ],
+    [
+     79
+    ],
+    [
+     82
+    ],
+    [
+     83
+    ],
+    [
+     84
+    ],
+    [
+     88
+    ],
+    [
+     91
+    ],
+    [
+     92
+    ],
+    [
+     99
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200001_0.json",
+    "20261207-200035_0.json",
+    "20261207-200042_0.json",
+    "20261207-213351_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased chance to contain Strongboxes",
+   "line": "Map has 82% increased chance to contain Strongboxes",
+   "id": "explicit.stat_4279535856",
+   "values": [
+    [
+     71
+    ],
+    [
+     82
+    ],
+    [
+     84
+    ],
+    [
+     85
+    ],
+    [
+     93
+    ],
+    [
+     98
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased chance to contain a Summoning Circle",
+   "line": "Map has 72% increased chance to contain a Summoning Circle",
+   "id": "explicit.stat_267210597",
+   "values": [
+    [
+     72
+    ],
+    [
+     75
+    ],
+    [
+     81
+    ],
+    [
+     90
+    ],
+    [
+     91
+    ],
+    [
+     94
+    ]
+   ],
+   "files": [
+    "20261207-195924_0.json",
+    "20261207-200001_0.json",
+    "20261207-200012_0.json",
+    "20261207-200018_0.json",
+    "20261207-200042_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Map has #% increased number of Rare Monsters",
+   "line": "Map has 25% increased number of Rare Monsters",
+   "id": "explicit.stat_3793155082",
+   "values": [
+    [
+     25
+    ],
+    [
+     27
+    ],
+    [
+     31
+    ],
+    [
+     33
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-200007_0.json",
+    "20261207-200018_0.json",
+    "20261207-200035_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Monsters Sacrificed at Ritual Altars in Map grant #% increased Tribute",
+   "line": "Monsters Sacrificed at Ritual Altars in Map grant 23% increased Tribute",
+   "id": "explicit.stat_159726667",
+   "values": [
+    [
+     23
+    ]
+   ],
+   "files": [
+    "20261207-200007_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Monsters from Verisium Remnants drop #% increased Verisium",
+   "line": "Monsters from Verisium Remnants drop 23% increased Verisium",
+   "id": "explicit.stat_3520418269",
+   "values": [
+    [
+     15
+    ],
+    [
+     16
+    ],
+    [
+     17
+    ],
+    [
+     18
+    ],
+    [
+     20
+    ],
+    [
+     22
+    ],
+    [
+     23
+    ],
+    [
+     25
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Monsters have #% increased Effectiveness",
+   "line": "Monsters have 10% increased Effectiveness",
+   "id": "explicit.stat_2065500219",
+   "values": [
+    [
+     10
+    ],
+    [
+     11
+    ],
+    [
+     12
+    ],
+    [
+     13
+    ],
+    [
+     14
+    ],
+    [
+     15
+    ]
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200001_0.json",
+    "20261207-200007_0.json",
+    "20261207-200012_0.json",
+    "20261207-200018_0.json",
+    "20261207-200035_0.json",
+    "20261207-213351_0.json",
+    "20261207-213357_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Rerolling Favours at Ritual Altars in Map costs #% reduced Tribute",
+   "line": "Rerolling Favours at Ritual Altars in Map costs 20% reduced Tribute",
+   "id": "explicit.stat_2282052746",
+   "values": [
+    [
+     20
+    ],
+    [
+     23
+    ],
+    [
+     25
+    ],
+    [
+     27
+    ]
+   ],
+   "files": [
+    "20261207-200007_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Revived Monsters from Ritual Altars in Map have #% increased chance to be Magic",
+   "line": "Revived Monsters from Ritual Altars in Map have 38% increased chance to be Magic",
+   "id": "explicit.stat_1031644647",
+   "values": [
+    [
+     38
+    ]
+   ],
+   "files": [
+    "20261207-200007_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Revived Monsters from Ritual Altars in Map have #% increased chance to be Rare",
+   "line": "Revived Monsters from Ritual Altars in Map have 29% increased chance to be Rare",
+   "id": "explicit.stat_3979184174",
+   "values": [
+    [
+     29
+    ],
+    [
+     31
+    ]
+   ],
+   "files": [
+    "20261207-200007_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "The first # unearthed Runic Monsters will be Rare Monsters in Map",
+   "line": "The first 2 unearthed Runic Monsters will be Rare Monsters in Map",
+   "id": "explicit.stat_3963944561",
+   "values": [
+    [
+     2
+    ]
+   ],
+   "files": [
+    "20261207-195949_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "The first unearthed Runic Monster will be a Rare Monster in Map",
+   "line": "The first unearthed Runic Monster will be a Rare Monster in Map",
+   "id": "explicit.stat_3963944561",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-195924_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Unstable Breaches in Map spawn # additional Rare Monsters when Stabilised",
+   "line": "Unstable Breaches in Map spawn 2 additional Rare Monsters when Stabilised",
+   "id": "explicit.stat_3762913035",
+   "values": [
+    [
+     2
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ]
+   ],
+   "files": [
+    "20261207-200053_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Unstable Breaches in Map take # additional seconds to collapse after timer is filled",
+   "line": "Unstable Breaches in Map take 120 additional seconds to collapse after timer is filled",
+   "id": "explicit.stat_4104094246",
+   "values": [
+    [
+     120
+    ]
+   ],
+   "files": [
+    "20261207-200053_0.json"
+   ]
+  },
+  {
+   "group": "explicit",
+   "class": "Tablet",
+   "template": "Wombgifts have #% chance to drop one Level higher in Map",
+   "line": "Wombgifts have 27% chance to drop one Level higher in Map",
+   "id": "explicit.stat_2889272422",
+   "values": [
+    [
+     27
+    ]
+   ],
+   "files": [
+    "20261207-200023_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Tablet",
+   "template": "Adds Abysses to a Map ",
+   "line": "Adds Abysses to a Map ",
+   "id": "implicit.stat_2369421690",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200027_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Tablet",
+   "template": "Adds Irradiated to a Map ",
+   "line": "Adds Irradiated to a Map ",
+   "id": "implicit.stat_4041853756",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200001_0.json",
+    "20261207-200055_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Tablet",
+   "template": "Adds Ritual Altars to a Map ",
+   "line": "Adds Ritual Altars to a Map ",
+   "id": "implicit.stat_3166002380",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200007_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Tablet",
+   "template": "Adds Vaal Beacons to a Map ",
+   "line": "Adds Vaal Beacons to a Map ",
+   "id": "implicit.stat_3035440454",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200035_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Tablet",
+   "template": "Adds a Kalguuran Expedition to a Map ",
+   "line": "Adds a Kalguuran Expedition to a Map ",
+   "id": "implicit.stat_1714888636",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-195915_0.json",
+    "20261207-195924_0.json",
+    "20261207-195949_0.json",
+    "20261207-200012_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Tablet",
+   "template": "Adds a Mirror of Delirium to a Map ",
+   "line": "Adds a Mirror of Delirium to a Map ",
+   "id": "implicit.stat_3879011313",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200018_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Tablet",
+   "template": "Adds an Otherworldy Breach to a Map ",
+   "line": "Adds an Otherworldy Breach to a Map ",
+   "id": "implicit.stat_2219129443",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200023_0.json",
+    "20261207-200053_0.json"
+   ]
+  },
+  {
+   "group": "implicit",
+   "class": "Tablet",
+   "template": "Empowers the Map Boss of a Map ",
+   "line": "Empowers the Map Boss of a Map ",
+   "id": "implicit.stat_3376302538",
+   "values": [
+    []
+   ],
+   "files": [
+    "20261207-200042_0.json",
+    "20261207-213351_0.json",
+    "20261207-213357_0.json"
+   ]
+  }
+ ]
+}

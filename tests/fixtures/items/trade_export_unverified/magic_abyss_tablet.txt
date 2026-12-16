@@ -1,0 +1,10 @@
+Item Class: Tablet
+Rarity: Magic
+Bountiful Abyss Tablet of Champions
+--------
+Item Level: 80
+--------
+Adds Abysses to a Map 10 uses remaining (implicit)
+--------
+3 additional Rare Monsters are spawned from Abysses in Map
+25% increased Gold found in Map

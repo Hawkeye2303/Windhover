@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build className="Mercenary" targetVersion="0_1" level="88" ascendClassName="Witchhunter" mainSocketGroup="2">
+		<PlayerStat stat="Life" value="2000"/>
+	</Build>
+	<Tree activeSpec="2">
+		<Spec title="Levelling" treeVersion="0_4" nodes="1,2"/>
+		<Spec title="Endgame" treeVersion="0_5" nodes="1,2,3"/>
+	</Tree>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Mapping">
+			<Skill mainActiveSkill="1" label="" enabled="true">
+				<Gem skillId="SpearThrowPlayer" gemId="Metadata/Items/Gem/SkillGemPlayerDefaultSpearThrow" nameSpec="Spear Throw"/>
+			</Skill>
+			<Skill mainActiveSkill="1" label="" enabled="true">
+				<Gem skillId="SupportRagePlayer" gemId="Metadata/Items/Gems/SupportGemRage"/>
+				<Gem skillId="TwisterPlayer" gemId="Metadata/Items/Gem/SkillGemTwister"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Items activeItemSet="1">
+		<Item id="1">
+			Rarity: RARE
+Test Loop
+Amethyst Ring
++30 to maximum Life
+		</Item>
+		<Item id="2">
+			Rarity: RARE
+Test Grip
+Ruby Ring
++20% to Fire Resistance
+		</Item>
+		<Item id="3">
+			Rarity: RARE
+Test Point
+Hunting Spear
+Adds 10 to 20 Physical Damage
+		</Item>
+		<Item id="4">
+			Rarity: RARE
+Test Ward
+Crude Buckler
++10 to Evasion Rating
+		</Item>
+		<ItemSet useSecondWeaponSet="false" title="Main" id="1">
+			<Slot name="Ring 1" itemId="1"/>
+			<Slot name="Ring 2" itemId="2"/>
+			<Slot name="Weapon 1" itemId="3"/>
+			<Slot name="Weapon 2" itemId="4"/>
+		</ItemSet>
+	</Items>
+</PathOfBuilding2>

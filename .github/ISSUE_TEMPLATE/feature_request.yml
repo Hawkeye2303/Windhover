@@ -1,0 +1,23 @@
+name: Feature request
+description: An idea for Windhover.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. Every feature must keep to docs/rules.md (one game action per key
+        press, no automation, no reading game memory and so on), so some ideas can't be built
+        however useful they'd be.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Windhover to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help you?
+      description: The situation in the game where you'd use it.
+    validations:
+      required: false

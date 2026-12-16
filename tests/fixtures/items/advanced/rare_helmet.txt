@@ -1,0 +1,38 @@
+Item Class: Helmets
+Rarity: Rare
+Viper Salvation
+Ancestral Tiara
+--------
+Quality: +25% (augmented)
+Energy Shield: 540 (augmented)
+--------
+Requires: Level 80, 115 Int
+--------
+Sockets: S S 
+--------
+Item Level: 80
+--------
+{ Enhancement }
+Allocates Dominion — Unscalable Value
+--------
+8% increased Skill Effect Duration (rune)
+8% increased Cooldown Recovery Rate (rune)
+Raven-Touched (rune)
+--------
+{ Fractured Prefix Modifier "Unassailable" (Tier: 1) — Energy Shield }
+98(92-100)% increased Energy Shield
+{ Prefix Modifier "Pope's" (Tier: 1) — Life, Energy Shield }
+42(39-42)% increased Energy Shield
++42(42-49) to maximum Life
+{ Prefix Modifier "Dazzling" (Tier: 1) — Energy Shield }
++71(61-73) to maximum Energy Shield
+{ Suffix Modifier "of Archaeology" (Tier: 1) }
+18(15-18)% increased Rarity of Items found
+{ Suffix Modifier "of the Savant" (Tier: 3) — Attribute }
++30(28-30) to Intelligence
+{ Desecrated Suffix Modifier "of Kurgal" (Tier: 1) }
+20(10-20)% of Elemental Damage taken Recouped as Energy Shield
+--------
+Corrupted
+--------
+Fractured Item

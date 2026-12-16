@@ -1,0 +1,33 @@
+Item Class: Gloves
+Rarity: Rare
+Bramble Mitts
+Sirenscale Gloves
+--------
+Quality: +25% (augmented)
+Energy Shield: 308 (augmented)
+--------
+Requires: Level 80, 101 Int
+--------
+Sockets: S S 
+--------
+Item Level: 84
+--------
+32% increased Armour, Evasion and Energy Shield (rune)
+Can roll Marksman modifiers (rune)
+--------
+{ Desecrated Prefix Modifier "Kolr's" (Tier: 1) — Damage }
+35(31-40)% increased Projectile Damage
+{ Prefix Modifier "Blazing" (Tier: 1) — Energy Shield }
++57(48-60) to maximum Energy Shield
+{ Prefix Modifier "Indomitable" (Tier: 2) — Energy Shield }
+90(80-91)% increased Energy Shield
+{ Fractured Suffix Modifier "of the Hunt" (Tier: 1) }
++2 to Level of all Projectile Skills
+{ Crafted Suffix Modifier "of Archaeology" (Tier: 1) }
+18(15-18)% increased Rarity of Items found
+{ Crafted Suffix Modifier "of the Essence" }
+60% increased effect of Socketed Augment Items — Unscalable Value
+--------
+Corrupted
+--------
+Fractured Item

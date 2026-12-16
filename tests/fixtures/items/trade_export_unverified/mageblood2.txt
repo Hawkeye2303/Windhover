@@ -1,0 +1,17 @@
+Item Class: Belt
+Rarity: Unique
+Mageblood
+Utility Belt
+--------
+Requires: Level 55
+--------
+Item Level: 80
+--------
+Has 3 Charm Slots (implicit)
+20% of Flask Recovery applied Instantly (implicit)
+--------
+Legacy of Basalt
+Legacy of Quicksilver
+Legacy of Silver
+Legacy of Diamond
+All Mage's Legacies have 34% increased effect per duplicate Mage's Legacy you have

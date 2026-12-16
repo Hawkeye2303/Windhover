@@ -1,0 +1,17 @@
+Item Class: Two Hand Maces
+Rarity: Magic
+Blasting Heavy Greathammer of the Vampire
+--------
+Physical Damage: 94-127
+Fire Damage: 75-121 (fire)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.10
+--------
+Requires: Level 59, 104 Str
+--------
+Item Level: 65
+--------
+{ Prefix Modifier "Blasting" (Tier: 3) — Damage, Elemental, Fire, Attack }
+Adds 75(73-97) to 121(112-149) Fire Damage
+{ Suffix Modifier "of the Vampire" (Tier: 1) — Life, Physical, Attack }
+Leeches 9.09(9-9.9)% of Physical Damage as Life

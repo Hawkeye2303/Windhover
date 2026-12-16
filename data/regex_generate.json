@@ -1,0 +1,52 @@
+{
+  "_comment": [
+    "Rules for our own regex data (CLAUDE.md section 4e 'Own regex data', docs/regex.md).",
+    "tools/build_regex_data.py reads RePoE-fork's PoE2 export (downloaded into the git-ignored",
+    "data_raw/repoe-poe2/, never committed: its data belongs to Grinding Gear Games) and writes",
+    "data/regex_own/. Everything here depends on the game and may need a change after a patch;",
+    "the code doesn't."
+  ],
+  "repoe": {
+    "base_url": "https://repoe-fork.github.io/poe2/",
+    "files": ["mods.min.json", "mods_by_base.min.json", "base_items.min.json"],
+    "pause_seconds": 2
+  },
+  "waystone": {
+    "class": "Waystones",
+    "categories": ["prefix", "suffix"],
+    "hidden_lines": {
+      "_why": "A waystone mod's extra lines feed the waystone's properties (Item Rarity, Pack Size, Monster Rarity, Monster Effectiveness, Waystone Drop Chance); the item shows only its own line(s). Verified on the real copies in tests/fixtures/items/advanced/*waystone*.txt.",
+      "patterns": [
+        "^# more Waystones found in Area$",
+        "^# more Rarity of Items found in this Area$",
+        "^# more Pack size$",
+        "^Monsters have # more Effectiveness$",
+        "^# more Magic and Rare Monsters$",
+        "^Rare Monsters have # more chance of Monster Modifiers$"
+      ]
+    }
+  },
+  "tablet": {
+    "class": "Tablet",
+    "categories": ["prefix", "suffix"],
+    "type_prefix": "tower_augment_",
+    "_tags": "A mod on every tablet type gets the tag 'default'; else the types' own tags (data/regex_tablet.json 'tag').",
+    "type_tags": {"breach": "breach", "expedition": "expedition", "delirium": "delirium",
+                  "ritual": "ritual", "map_boss": "map_boss", "abyss": "abyss",
+                  "incursion": "incursion", "generic": "generic"}
+  },
+  "relic": {
+    "class": "Relics",
+    "categories": ["prefix", "suffix"]
+  },
+  "item": {
+    "categories": ["prefix", "suffix", "corrupted", "unique", "expedition_logbook"],
+    "class_merge": {"_why": "v0.79.6: RePoE-fork 1.0.0.2.8 splits Shields into Tower Shields, Targes and Crest Shields; an item copy and the trade site (one Shield category, 2026-12-13) still say Shields, and Find upgrades and the Build page look the pool up by that name. Bucklers stay their own class, as before.", "Shields": ["Tower Shields", "Targes", "Crest Shields"]}, "not_item_classes": ["Waystones", "Expedition Logbooks", "Sanctified Relics"],
+    "_classes": "Every class of mods_by_base with at least one mod in these categories, apart from not_item_classes (they have their own tabs or none); data/regex_item.json still decides what the builder offers."
+  },
+  "search": {
+    "_why": "How long a mod's regex may get before the generator stops looking for a unique one (then it keeps the one with the fewest other lines and lists them, as data/regex_fixes.json does).",
+    "longest": 40,
+    "hit_cap": 500
+  }
+}

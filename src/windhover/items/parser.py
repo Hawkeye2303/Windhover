@@ -1,0 +1,406 @@
+"""Item copy text -> Item.
+
+Reference format: the **advanced copy** (Ctrl+Alt+C), verified against real copies in
+samples/items/ (2026-12-05): sections separated by '--------', mods under '{ … }' headers
+with roll ranges. The **plain copy** (Ctrl+C: no headers, '(implicit)' etc. after lines)
+is best effort, built from trade-site exports only and **not verified against real game
+output** (on the maintainer's machine Ctrl+C gives the advanced text too).
+
+Game text lives in data/item_text.json. No Qt, no network, no game files.
+"""
+import json
+import re
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+
+from ..config.paths import DATA_DIR
+from .model import Item, Mod, Property, Requirements, StatLine
+
+ITEM_TEXT_FILE = DATA_DIR / "item_text.json"
+
+# A number with an optional roll range: 15(10-20), 9.09(9-9.9), 29(30-25), -1.
+# Not part of a word ('Tier1') or of a longer number.
+_NUMBER = re.compile(r"(?<![\w.])([+-]?)(\d+(?:\.\d+)?)"
+                     r"(?:\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\))?")
+_PLAIN_NUMBER = re.compile(r"\d+(?:\.\d+)?")
+_ANNOTATION = re.compile(r" \(([a-z]+)\)$")
+_KEY_VALUE = re.compile(r"^([^:]+): (.+)$")
+_FLAG_LIKE = re.compile(r"[A-Z][a-z]+(?: [A-Z][a-z]+){0,2}")
+"""A line like 'Corrupted' or 'Fractured Item': up to three capitalised words, nothing else."""
+_DIGIT = re.compile(r"\d")
+EQUIPMENT_RARITIES = frozenset({"Normal", "Magic", "Rare", "Unique"})
+"""Items the price window searches by their lines: text they hold that the parser can't
+place is reported (Item.unrecognised). Currency and gem descriptions are free prose."""
+
+
+class ItemParseError(ValueError):
+    """The text isn't an item copy (e.g. the copy failed and the clipboard held something else)."""
+
+
+@dataclass(frozen=True)
+class ItemText:
+    """The rules from data/item_text.json, compiled."""
+    separator: str
+    item_class: str
+    rarity: str
+    notices: Mapping[str, str]
+    flags: Mapping[str, str]
+    labels: Mapping[str, str]
+    attributes: Mapping[str, str]
+    mod_kinds: tuple[tuple[str, str], ...]
+    """Longest label first, so 'Vaal Unique Modifier' wins over 'Unique Modifier'."""
+    mod_origins: Mapping[str, str]
+    unscalable_suffix: str
+    header_separator: str
+    quality_boost: re.Pattern
+    line_annotations: Mapping[str, str]
+    property_annotations: frozenset[str]
+    uses_remaining: re.Pattern
+    waystone_tier: re.Pattern
+    level_in_name: re.Pattern
+    waystone_properties: Mapping[str, str]
+    description_starts: tuple[str, ...]
+    known_properties: frozenset[str] = frozenset()
+    unidentified_tier: tuple[re.Pattern, ...] = ()
+    """Lines that give an unidentified item's tier (UNVERIFIED wording, 1.0.1.5)."""
+
+    @classmethod
+    def from_file(cls, path: Path = ITEM_TEXT_FILE) -> "ItemText":
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return cls(
+            separator=raw["separator"], item_class=raw["item_class"], rarity=raw["rarity"],
+            notices=raw["notices"], flags=raw["flags"], labels=raw["labels"],
+            attributes=raw["attributes"],
+            mod_kinds=tuple(sorted(raw["mod_kinds"].items(), key=lambda kv: -len(kv[0]))),
+            mod_origins=raw["mod_origins"], unscalable_suffix=raw["unscalable_suffix"],
+            header_separator=raw["header_separator"],
+            quality_boost=re.compile(raw["quality_boost"]),
+            line_annotations={k: v for k, v in raw["line_annotations"].items()
+                              if not k.startswith("_")},
+            property_annotations=frozenset(raw["property_annotations"]),
+            uses_remaining=re.compile(raw["uses_remaining"]),
+            waystone_tier=re.compile(raw["waystone_tier"]),
+            level_in_name=re.compile(raw["level_in_name"]),
+            waystone_properties=raw["waystone_properties"],
+            description_starts=tuple(raw["description_starts"]["starts"]),
+            known_properties=frozenset(raw.get("known_properties", {}).get("names", ())),
+            unidentified_tier=tuple(re.compile(p) for p in
+                                    raw.get("unidentified_tier", {}).get("patterns", ())),
+        )
+
+
+@lru_cache(maxsize=1)
+def default_rules() -> ItemText:
+    return ItemText.from_file()
+
+
+# ---- lines ----
+
+def _number(text: str) -> float:
+    value = float(text)
+    return int(value) if value.is_integer() else value
+
+
+def parse_stat_line(line: str, rules: ItemText | None = None) -> StatLine:
+    """'+113(100-119) to maximum Life — Unscalable Value' -> StatLine."""
+    rules = rules or default_rules()
+    unscalable = line.endswith(rules.unscalable_suffix)
+    if unscalable:
+        line = line[:-len(rules.unscalable_suffix)]
+    values, ranges = [], []
+
+    def text_part(m: re.Match) -> str:
+        return m.group(1) + m.group(2)
+
+    def template_part(m: re.Match) -> str:
+        sign, number, low, high = m.groups()
+        values.append(-_number(number) if sign == "-" else _number(number))
+        ranges.append((_number(low), _number(high)) if low is not None else None)
+        return sign + "#"
+
+    template = _NUMBER.sub(template_part, line)
+    return StatLine(raw=line, text=_NUMBER.sub(text_part, line), template=template,
+                    values=tuple(values), ranges=tuple(ranges), unscalable=unscalable)
+
+
+def _annotation(line: str, known: Collection[str]) -> tuple[str, str | None]:
+    """'+30 to Armour (rune)' -> ('+30 to Armour', 'rune') when the word is known."""
+    m = _ANNOTATION.search(line)
+    if m and m.group(1) in known:
+        return line[:m.start()], m.group(1)
+    return line, None
+
+
+def _looks_like_data(line: str, rules: ItemText) -> bool:
+    """A line in a section the parser would skip (flavour or help text) that looks like
+    item data instead: 'Name: value', a number, or a flag-like word. Flavour and help text
+    are prose (checked against every real copy: none of their lines match)."""
+    if line.startswith(rules.description_starts):
+        return False
+    return bool(_KEY_VALUE.match(line) or _DIGIT.search(line) or _FLAG_LIKE.fullmatch(line))
+
+
+def _known_property(name: str, rules: ItemText) -> bool:
+    return (name in rules.known_properties or name.startswith(rules.labels["quality"])
+            or name in rules.waystone_properties)
+
+
+def _is_header(line: str) -> bool:
+    return line.startswith("{ ") and line.endswith(" }")
+
+
+def _parse_header(line: str, rules: ItemText) -> dict:
+    """'{ Fractured Prefix Modifier "Countess'" (Tier: 1) — Life — 41% Increased }' -> fields."""
+    parts = line[2:-2].split(rules.header_separator)
+    first, rest = parts[0].strip(), [p.strip() for p in parts[1:]]
+    fields: dict = {"header": line, "kind": "other"}
+    if rest and (boost := rules.quality_boost.fullmatch(rest[-1])):
+        fields["quality_boost"] = int(boost.group(1))
+        rest.pop()
+    if rest:
+        fields["tags"] = tuple(t.strip() for t in rest[0].split(","))
+    for word, origin in rules.mod_origins.items():
+        if first.startswith(word + " "):
+            fields["origin"] = origin
+            first = first[len(word) + 1:]
+            break
+    for label, kind in rules.mod_kinds:
+        if first.startswith(label):
+            fields["kind"] = kind
+            tail = first[len(label):]
+            if name := re.search(r'"([^"]*)"', tail):
+                fields["name"] = name.group(1)
+            if tier := re.search(r"\(Tier: (\d+)\)", tail):
+                fields["tier"] = int(tier.group(1))
+            break
+    return fields
+
+
+def _parse_requirements(line: str, rules: ItemText) -> Requirements:
+    """'Requires: Level 59, 83 (augmented) Dex' / 'Requires: 87 Intelligence'."""
+    found: dict[str, int] = {}
+    body = line.split(":", 1)[1] if ":" in line else line[len(rules.labels["requires"]):]
+    for part in body.split(","):
+        part = part.replace("(augmented)", "").split()
+        if len(part) == 2 and part[0] == "Level" and part[1].isdigit():
+            found["level"] = int(part[1])
+        elif len(part) == 2 and part[0].isdigit() and part[1] in rules.attributes:
+            found[rules.attributes[part[1]]] = int(part[0])
+    return Requirements(**found)
+
+
+def _parse_property(line: str, rules: ItemText) -> Property | None:
+    m = _KEY_VALUE.match(line)
+    if not m:
+        return None
+    name, value = m.groups()
+    augmented = False
+    while True:
+        value, word = _annotation(value, rules.property_annotations)
+        if word is None:
+            break
+        augmented |= word == "augmented"
+    numbers = tuple(_number(n) for n in _PLAIN_NUMBER.findall(value))
+    return Property(name, value, numbers, augmented)
+
+
+# ---- sections ----
+
+def _sections(text: str, rules: ItemText) -> list[list[str]]:
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").strip().split("\n")
+    sections: list[list[str]] = [[]]
+    for line in lines:
+        line = line.strip()
+        if line == rules.separator:
+            sections.append([])
+        elif line:
+            sections[-1].append(line)
+    return sections
+
+
+def _advanced_mods(section: list[str], rules: ItemText) -> list[Mod]:
+    mods: list[Mod] = []
+    header: dict | None = None
+    stats: list[StatLine] = []
+
+    def close():
+        if header is not None:
+            mods.append(Mod(stats=tuple(stats), **header))
+        elif stats:   # lines before any header: keep them as explicit lines
+            mods.extend(Mod(kind="explicit", stats=(s,)) for s in stats)
+
+    for line in section:
+        if _is_header(line):
+            close()
+            header, stats = _parse_header(line, rules), []
+        else:
+            stats.append(parse_stat_line(line, rules))
+    close()
+    return mods
+
+
+def _annotated_mod(line: str, word: str, rules: ItemText) -> Mod:
+    kind = rules.line_annotations[word]
+    stat = parse_stat_line(_annotation(line, rules.line_annotations)[0], rules)
+    if kind in rules.mod_origins.values():   # plain copy: '(crafted)' etc.
+        return Mod(kind="explicit", origin=kind, stats=(stat,))
+    return Mod(kind=kind, stats=(stat,))
+
+
+def _longest_base(type_line: str, base_types: Collection[str]) -> str | None:
+    best = None
+    for base in base_types:
+        if (best is None or len(base) > len(best)) and re.search(
+                rf"(?:^| ){re.escape(base)}(?: |$)", type_line):
+            best = base
+    return best
+
+
+def _take_unidentified_tier(section: list[str], item: Item, rules: ItemText) -> list[str]:
+    """The section without its unidentified-tier line (UNVERIFIED wording, 1.0.1.5): a
+    line that fits one of data/item_text.json's patterns whole sets the item's tier and
+    marks it unidentified; every other line is kept as it was."""
+    kept = []
+    for line in section:
+        found = next((m for p in rules.unidentified_tier if (m := p.fullmatch(line))), None)
+        if found is None:
+            kept.append(line)
+        else:
+            item.unidentified_tier = int(found.group(1))
+            item.flags.add("unidentified")
+    return kept
+
+
+def parse_item(text: str, base_types: Collection[str] | None = None,
+               rules: ItemText | None = None) -> Item:
+    """Parse one item copy. `base_types` (from the trade site's /data/items) lets a plain-copy
+    magic item's base be found; advanced copies don't need it."""
+    rules = rules or default_rules()
+    sections = _sections(text, rules)
+    head, rest = sections[0], sections[1:]
+    item_class = rarity = None
+    names: list[str] = []
+    flags: set[str] = set()
+    for line in head:
+        if line.startswith(rules.item_class):
+            item_class = line[len(rules.item_class):]
+        elif line.startswith(rules.rarity):
+            rarity = line[len(rules.rarity):]
+        elif line in rules.notices:
+            flags.add(rules.notices[line])
+        else:
+            names.append(line)
+    if not rarity:
+        raise ItemParseError("not an item copy (no rarity line)")
+    if not names and flags and rest:   # a notice took the header section; names follow
+        names, rest = rest[0], rest[1:]
+    if not names:
+        raise ItemParseError("item copy without a name or base type")
+    name = names[0] if rarity in ("Rare", "Unique") and len(names) >= 2 else None
+    type_line = names[1] if name else names[0]
+
+    advanced = any(_is_header(line) for sec in rest for line in sec)
+    item = Item(rarity=rarity, type_line=type_line, base_type=type_line, name=name,
+                item_class=item_class, flags=flags)
+    rest = [_take_unidentified_tier(sec, item, rules) for sec in rest]
+    equipment = rarity in EQUIPMENT_RARITIES
+    if equipment:
+        item.unrecognised.extend(names[2 if name else 1:])   # an extra name line
+    in_top = True          # before the Requires / Item Level sections
+    explicit_taken = False
+    for sec in rest:
+        if not sec:
+            continue
+        first = sec[0]
+        if all(line in rules.flags for line in sec):
+            item.flags.update(rules.flags[line] for line in sec)
+        elif (not in_top and any(line in rules.flags for line in sec)
+              and all(line in rules.flags or _looks_like_data(line, rules) for line in sec)):
+            # known flags next to one we don't know: keep the known ones, report the rest
+            # (1.0.1.5: also a data-like line, e.g. a tier line in a wording we don't know
+            # yet beside "Unidentified": the item stays unidentified)
+            item.flags.update(rules.flags[line] for line in sec if line in rules.flags)
+            item.unrecognised.extend(line for line in sec if line not in rules.flags)
+        elif first.startswith(rules.labels["item_level"]):
+            item.item_level = int(_PLAIN_NUMBER.search(first).group())
+            in_top = False
+        elif first.startswith(rules.labels["requires"]):
+            item.requirements = _parse_requirements(first, rules)
+            in_top = False
+        elif first.startswith(rules.labels["sockets"]):
+            item.sockets = len(first[len(rules.labels["sockets"]):].split())
+        elif first.startswith(rules.labels["stack_size"]):
+            count, _, size = first[len(rules.labels["stack_size"]):].partition("/")
+            item.stack_size = (int(count.replace(",", "")), int(size.replace(",", "") or 0))
+            item.property_lines.extend(sec[1:])
+        elif all(line.startswith(rules.labels["grants_skill"]) for line in sec):
+            item.granted_skills.extend(line[len(rules.labels["grants_skill"]):] for line in sec)
+        elif any(_is_header(line) for line in sec):
+            mods = _advanced_mods(sec, rules)
+            item.mods.extend(mods)
+            item.unrecognised.extend(m.header for m in mods if m.kind == "other" and m.header)
+        elif all(_annotation(line, rules.line_annotations)[1] for line in sec):
+            item.mods.extend(_annotated_mod(line, _annotation(line, rules.line_annotations)[1],
+                                            rules) for line in sec)
+        elif in_top:
+            for line in sec:
+                prop = _parse_property(line, rules)
+                if prop:
+                    item.properties.append(prop)
+                    if equipment and not _known_property(prop.name, rules):
+                        item.unrecognised.append(line)
+                else:
+                    item.property_lines.append(line)
+        elif (not advanced and not explicit_taken and rarity in ("Magic", "Rare", "Unique")
+              and not first.startswith(rules.description_starts)):
+            # plain copy: the first unmarked section after Item Level holds the explicit mods
+            item.mods.extend(Mod(kind="explicit", stats=(parse_stat_line(line, rules),))
+                             for line in sec)
+            explicit_taken = True
+        elif equipment:
+            # flavour or help text: not needed, unless a line looks like item data
+            item.unrecognised.extend(line for line in sec if _looks_like_data(line, rules))
+        # anything else: currency and gem descriptions -> not needed
+
+    item.copy_format = "plain" if not advanced and any(
+        m.kind in ("explicit", "implicit", "enchant") or m.origin for m in item.mods) else "advanced"
+    _derive(item, base_types, rules)
+    return item
+
+
+def _derive(item: Item, base_types: Collection[str] | None, rules: ItemText) -> None:
+    """Fields computed from what was parsed: base type, quality, tier, uses, gem level."""
+    if "twice_corrupted" in item.flags:   # the copy shows only 'Twice Corrupted'
+        item.flags.add("corrupted")
+    if item.rarity == "Magic":
+        base = item.type_line
+        for mod in item.mods:
+            if mod.kind == "prefix" and mod.name and base.startswith(mod.name + " "):
+                base = base[len(mod.name) + 1:]
+            elif mod.kind == "suffix" and mod.name and base.endswith(" " + mod.name):
+                base = base[:-(len(mod.name) + 1)]
+        if base_types is not None and base not in base_types:
+            found = _longest_base(item.type_line, base_types)
+            base, item.base_type_certain = (found, True) if found else (base, False)
+        elif base_types is None and base == item.type_line and item.mods_of("prefix", "suffix") == []:
+            item.base_type_certain = False   # plain copy: affix names unknown
+        item.base_type = base
+    for prop in item.properties:
+        if prop.name.startswith(rules.labels["quality"]) and prop.values:
+            item.quality = int(prop.values[0])
+            kind = re.search(r"\((.+)\)", prop.name)
+            item.quality_kind = kind.group(1) if kind else None
+        elif prop.name in rules.waystone_properties and prop.values:
+            item.waystone[rules.waystone_properties[prop.name]] = prop.values[0]
+        elif prop.name + ": " == rules.labels["gem_level"] and prop.values:
+            item.gem_level = int(prop.values[0])
+    if tier := rules.waystone_tier.search(item.base_type):
+        item.waystone_tier = int(tier.group(1))
+    if item.gem_level is None and (level := rules.level_in_name.search(item.base_type)):
+        item.gem_level = int(level.group(1))
+    for mod in item.mods_of("implicit"):
+        for stat in mod.stats:
+            if uses := rules.uses_remaining.search(stat.raw):
+                item.uses_remaining = int(uses.group(1))

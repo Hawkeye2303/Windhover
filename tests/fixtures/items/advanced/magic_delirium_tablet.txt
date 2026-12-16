@@ -1,0 +1,16 @@
+Item Class: Tablet
+Rarity: Magic
+Treasurer's Delirium Tablet of Freeze Time
+--------
+Item Level: 79
+--------
+{ Implicit Modifier }
+Adds a Mirror of Delirium to a Map
+10 uses remaining
+--------
+{ Prefix Modifier "Treasurer's" (Tier: 1) }
+Map contains 3(2-3) additional Rare Chests
+{ Suffix Modifier "of Freeze Time" (Tier: 1) }
+Slaying Rare Monsters in Map pauses the Delirium Mirror Timer for 4(3-5) seconds
+--------
+Can be used in a personal Map Device to add modifiers to a Map.

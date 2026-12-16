@@ -1,0 +1,17 @@
+Item Class: Waystones
+Rarity: Magic
+Infernal Waystone (Tier 15) of Fatigue
+--------
+Revives Available: 4 (augmented)
+Item Rarity: +12% (augmented)
+Monster Effectiveness: +16% (augmented)
+Waystone Drop Chance: +30% (augmented)
+--------
+Item Level: 81
+--------
+{ Prefix Modifier "Infernal" (Tier: 1) }
+Monsters deal 16(15-19)% of Damage as Extra Fire
+{ Suffix Modifier "of Fatigue" (Tier: 1) }
+Players have 29(30-25)% less Cooldown Recovery Rate
+--------
+Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.

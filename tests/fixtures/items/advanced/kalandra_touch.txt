@@ -1,0 +1,13 @@
+Item Class: Rings
+Rarity: Unique
+Kalandra's Touch
+Ring
+--------
+Item Level: 79
+--------
+{ Unique Modifier }
+Reflects opposite Ring — Unscalable Value
+--------
+Power is a matter of perspective.
+--------
+Mirrored

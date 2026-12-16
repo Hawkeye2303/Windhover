@@ -1,0 +1,15 @@
+Item Class: Augment
+Rarity: Currency
+Greater Body Rune
+--------
+Stack Size: 5/10
+Rune
+--------
+Requires: Level 30
+--------
+Martial Weapon: Leeches 5% of Physical Damage as Life
+Wand or Staff: +50 to maximum Energy Shield
+Armour: +60 to maximum Life
+--------
+Place into an empty Augment Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other Augment items.
+Shift click to unstack.

@@ -1,0 +1,34 @@
+Item Class: Amulets
+Rarity: Rare
+Corruption Clasp
+Absent Amulet
+--------
+Quality (Defence Modifiers): +41% (augmented)
+--------
+Requires: Level 63
+--------
+Item Level: 80
+--------
+{ Enhancement }
+Allocates Pliable Flesh — Unscalable Value
+--------
+{ Implicit Modifier }
+-1 Prefix Modifier allowed
+-1 Suffix Modifier allowed
+--------
+Grants Skill: Level 20 Cast on Critical
+--------
+{ Fractured Prefix Modifier "Countess'" (Tier: 1) }
++50(47-50) to Spirit
+{ Prefix Modifier "Unassailable" (Tier: 1) — Energy Shield — 41% Increased }
+55(45-50)% increased maximum Energy Shield
+{ Suffix Modifier "of Fleshbinding" (Tier: 1) — Life }
+24(22-24)% of Damage taken Recouped as Life
+{ Desecrated Suffix Modifier "of Ulaman" (Tier: 1) — Gem }
++1 to Level of all Skills
+--------
+We grasp the eternal unborn...
+--------
+Sanctified
+--------
+Fractured Item

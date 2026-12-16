@@ -1,0 +1,193 @@
+{
+ "core": {
+  "items": [
+   {
+    "id": "divine",
+    "name": "Divine Orb",
+    "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/2986e220b3/CurrencyModValues.png",
+    "category": "Currency",
+    "detailsId": "divine-orb"
+   },
+   {
+    "id": "exalted",
+    "name": "Exalted Orb",
+    "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lBZGRNb2RUb1JhcmUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/ad7c366789/CurrencyAddModToRare.png",
+    "category": "Currency",
+    "detailsId": "exalted-orb"
+   },
+   {
+    "id": "chaos",
+    "name": "Chaos Orb",
+    "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/c0ca392a78/CurrencyRerollRare.png",
+    "category": "Currency",
+    "detailsId": "chaos-orb"
+   }
+  ],
+  "rates": {
+   "exalted": 387.3,
+   "chaos": 11.3
+  },
+  "primary": "divine",
+  "secondary": "chaos"
+ },
+ "lines": [
+  {
+   "id": "alch",
+   "primaryValue": 0.0069,
+   "volumePrimaryValue": 25.5,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 144.9,
+   "sparkline": {
+    "totalChange": -32.24,
+    "data": [
+     -6.81,
+     2.19,
+     -18.71,
+     -15.2,
+     -21.47,
+     -25.9,
+     -32.24
+    ]
+   }
+  },
+  {
+   "id": "exalted",
+   "primaryValue": 0.002582,
+   "volumePrimaryValue": 182.3,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 387.3,
+   "sparkline": {
+    "totalChange": -3.7,
+    "data": [
+     -9.44,
+     -7.13,
+     -8.68,
+     -7.67,
+     -9.07,
+     -10.09,
+     -3.7
+    ]
+   }
+  },
+  {
+   "id": "chaos",
+   "primaryValue": 0.08847,
+   "volumePrimaryValue": 4913,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 11.3,
+   "sparkline": {
+    "totalChange": 9.45,
+    "data": [
+     -4.89,
+     -9.85,
+     -4.97,
+     -2.45,
+     -6.44,
+     -3.8,
+     9.45
+    ]
+   }
+  },
+  {
+   "id": "divine",
+   "primaryValue": 1,
+   "volumePrimaryValue": 4913,
+   "maxVolumeCurrency": "chaos",
+   "maxVolumeRate": 0.08847,
+   "sparkline": {
+    "totalChange": -8.67,
+    "data": [
+     5.31,
+     10.93,
+     5.25,
+     2.49,
+     6.9,
+     3.92,
+     -8.67
+    ]
+   }
+  },
+  {
+   "id": "aug",
+   "primaryValue": 0.0003807,
+   "volumePrimaryValue": 0.2522,
+   "maxVolumeCurrency": "exalted",
+   "maxVolumeRate": 6.78,
+   "sparkline": {
+    "totalChange": 62.4,
+    "data": [
+     48.64,
+     100.8,
+     79.28,
+     159.4,
+     204.2,
+     150.7,
+     62.4
+    ]
+   }
+  },
+  {
+   "id": "mirror",
+   "primaryValue": 7798,
+   "volumePrimaryValue": 29894,
+   "maxVolumeCurrency": "divine",
+   "maxVolumeRate": 0.0001282,
+   "sparkline": {
+    "totalChange": 16.31,
+    "data": [
+     -3.69,
+     -4.64,
+     -3.32,
+     0.2,
+     10.36,
+     15.31,
+     16.31
+    ]
+   }
+  }
+ ],
+ "items": [
+  {
+   "id": "alch",
+   "name": "Orb of Alchemy",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lVcGdyYWRlVG9SYXJlIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/9b80b44821/CurrencyUpgradeToRare.png",
+   "category": "Currency",
+   "detailsId": "orb-of-alchemy"
+  },
+  {
+   "id": "exalted",
+   "name": "Exalted Orb",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lBZGRNb2RUb1JhcmUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/ad7c366789/CurrencyAddModToRare.png",
+   "category": "Currency",
+   "detailsId": "exalted-orb"
+  },
+  {
+   "id": "chaos",
+   "name": "Chaos Orb",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/c0ca392a78/CurrencyRerollRare.png",
+   "category": "Currency",
+   "detailsId": "chaos-orb"
+  },
+  {
+   "id": "divine",
+   "name": "Divine Orb",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lNb2RWYWx1ZXMiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/2986e220b3/CurrencyModValues.png",
+   "category": "Currency",
+   "detailsId": "divine-orb"
+  },
+  {
+   "id": "aug",
+   "name": "Orb of Augmentation",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lBZGRNb2RUb01hZ2ljIiwic2NhbGUiOjEsInJlYWxtIjoicG9lMiJ9XQ/c8ad0ddc84/CurrencyAddModToMagic.png",
+   "category": "Currency",
+   "detailsId": "orb-of-augmentation"
+  },
+  {
+   "id": "mirror",
+   "name": "Mirror of Kalandra",
+   "image": "/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lEdXBsaWNhdGUiLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/26bc31680e/CurrencyDuplicate.png",
+   "category": "Currency",
+   "detailsId": "mirror-of-kalandra"
+  }
+ ]
+}

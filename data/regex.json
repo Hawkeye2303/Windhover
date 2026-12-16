@@ -1,0 +1,9 @@
+{
+  "_comment": [
+    "Path of Exile 2's search boxes (stash, vendors) and the saved regexes (CLAUDE.md",
+    "section 5 'Regex'). Change the limit here after a patch; nothing else depends on it."
+  ],
+  "search_box_chars": 250,
+  "verified": "Verified in game by the user (stash search, 2026-12-06): exactly 250 characters.",
+  "over_limit": "Pasting a text longer than the limit pastes nothing at all: the game rejects the whole paste, without truncation or an error message."
+}

@@ -1,0 +1,31 @@
+Item Class: Wands
+Rarity: Rare
+Grim Charm
+Withered Wand
+--------
+Quality: +20% (augmented)
+--------
+Requires: Level 64
+--------
+Sockets: S S S 
+--------
+Item Level: 80
+--------
++270 to maximum Mana (rune)
+--------
+Grants Skill: Level 18 Chaos Bolt
+--------
+{ Prefix Modifier "Frostbound" (Tier: 1) — Damage, Elemental, Cold }
+Gain 29(28-30)% of Damage as Extra Cold Damage
+{ Desecrated Prefix Modifier "Stormbound" (Tier: 1) — Damage, Elemental, Lightning }
+Gain 29(28-30)% of Damage as Extra Lightning Damage
+{ Prefix Modifier "Opalescent" (Tier: 5) — Mana }
++87(80-89) to maximum Mana
+{ Suffix Modifier "of the Savant" (Tier: 2) — Attribute }
++30(28-30) to Intelligence
+{ Suffix Modifier "of Glory" (Tier: 2) — Life }
+Gain 60(54-68) Life per enemy killed
+{ Crafted Suffix Modifier "of the Essence" — Caster, Gem }
++3 to Level of all Spell Skills
+--------
+Corrupted

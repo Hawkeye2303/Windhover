@@ -1,0 +1,26 @@
+{
+  "_comment": "Area rules for Client.txt area IDs (from 'Generating level N area \"<id>\"'). Each pattern is matched against the full ID; first match wins; no match = an id starting with 'Map' is a map (code fallback, v0.71.1), anything else unknown: entered from a map it joins it (run type 'unknown_area'), elsewhere it is like a town; listed in Settings -> Diagnostics -> Unknown areas. Categories: map, boss, league (these three need a run_type), hideout, town, campaign. run_type groups runs for later comparison; only run_type 'map' counts in the map statistics. keeps_setup_link: a run of this rule between a setup run and its +1 level run doesn't break their link (v0.38.0: the Reliquary Vault, its own run, never a map; v0.39.0: 'special_area', Moment of Zen, Hilda's Campsite and the claimable hideouts, treated the same way; Site of the Chosen stays a map). v0.79.0 (the maintainer's finding of 2026-12-14): The Well of Souls (Abyss_Hub) is a town, before the abyss rules (it was an 'abyss' run); every Conquerors_ id is a 'league_map' run ('League map': Ogham Prison, Threatened Village, Corrupted Hamlet, Crimson Cemetery, Forest Outpost), never a map in the statistics. 1.0.1.17 (the maintainer's finding of 2026-12-16): Abyss_Pinnacle (shown as The Well of Souls) is entered from the atlas for three things: revealing desecrations, desecrating items at the Well, and the fight with Kulemak; the area id and level don't tell them apart. It is a town (no run) unless a 'fight' line arrives while the player is in it: a line spoken by the rule's speaker, other than the lines starting with one of 'not_fight_lines' (his greeting to a visitor), turns that visit into a run of the fight's category and run_type from its entry (the log of 2026-09-11 to 12-16: every one of 34 fights has such a line, none of 31 other visits does). Only these speakers' lines are read; chat never is. re-check with tools/check_parser.py after patches.",
+  "rules": [
+    { "category": "boss",     "run_type": "pinnacle_boss",        "pattern": "MapUberBoss_.*" },
+    { "category": "hideout",                                      "pattern": "Hideout.*|PlayerAtlasHideout" },
+    { "category": "town",                                         "pattern": "G\\d+_town|P\\d+_Town|G_Endgame_Town" },
+    { "category": "campaign",                                     "pattern": "[GP]\\d+_.*" },
+    { "category": "league",   "run_type": "expedition_logbook",   "pattern": "ExpeditionLogBook_.*" },
+    { "category": "league",   "run_type": "expedition_boss",      "pattern": "ExpeditionSubArea_.*Boss" },
+    { "category": "league",   "run_type": "expedition_encounter", "pattern": "ExpeditionSubArea_.*" },
+    { "category": "town",                                         "pattern": "Abyss_Hub" },
+    { "category": "town",                                         "pattern": "Abyss_Pinnacle",
+      "fight": { "category": "league", "run_type": "abyss_pinnacle", "speaker": "Kulemak",
+                 "not_fight_lines": ["You enter... my Well of Souls"] } },
+    { "category": "league",   "run_type": "abyss",                "pattern": "Abyss_.*" },
+    { "category": "league",   "run_type": "breach_domain",        "pattern": "ChayulaLeague.*|BreachDomain_.*" },
+    { "category": "league",   "run_type": "sanctum",              "pattern": "Sanctum_.*" },
+    { "category": "league",   "run_type": "incursion",            "pattern": "Incursion.*" },
+    { "category": "league",   "run_type": "ritual_boss",          "pattern": "RitualLeagueBoss" },
+    { "category": "league",   "run_type": "delirium",             "pattern": "Delirium_.*" },
+    { "category": "league",   "run_type": "league_map",           "pattern": "Conquerors_.*" },
+    { "category": "league",   "run_type": "reliquary_vault",      "pattern": "MapVoidReliquary", "keeps_setup_link": true },
+    { "category": "league",   "run_type": "special_area",         "pattern": "MapUniqueMerchant03_Raft|Map_HildaCampsite|MapHideout.*_Claimable", "keeps_setup_link": true },
+    { "category": "map",      "run_type": "map",                  "pattern": "Map.*" }
+  ]
+}

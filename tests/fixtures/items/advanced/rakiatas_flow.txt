@@ -1,0 +1,20 @@
+Item Class: Support Gems
+Rarity: Gem
+Rakiata's Flow
+--------
+Support, Lineage
+Category: Rakiata's Flow
+Cost Multiplier: 120%
+--------
+Requires: Level 65
+Support Requirements: +5 Dex
+--------
+Supports Skills that can cause Damaging Hits, causing those Hits to treat Enemy Elemental Resistances as inverted.
+--------
+Hits with Supported Skills treat Enemy Monster Elemental Resistance values as inverted
+--------
+The Tasalio Tribe developed their own Way, seeing
+the world not as it is, but as it should be, given its
+roiling and endless grace of constant motion.
+--------
+Place into a Skill's Support Gem socket in the Skills Panel to apply its effects to that Skill. You cannot have multiple Support Gems of the same Category socketed within one Skill.

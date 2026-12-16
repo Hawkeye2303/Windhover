@@ -1,0 +1,223 @@
+{
+  "_comment": [
+    "The Build page's upgrade search (v0.47.0, pob/upgrade.py). The mods a slot can roll",
+    "come from the bundled poe2.re data (data/poe2re, item classes), their trade stat ids",
+    "from the downloaded trade stat list, their worth for the build from Path of Building.",
+    "Nothing here is sent anywhere."
+  ],
+  "pob_types": {
+    "_comment": "PoB's base type (Data/Bases) -> the game's item class (poe2.re's class name and trade_matching.json categories).",
+    "Gloves": "Gloves",
+    "Boots": "Boots",
+    "Helmet": "Helmets",
+    "Body Armour": "Body Armours",
+    "Shield": "Shields",
+    "Focus": "Foci",
+    "Quiver": "Quivers",
+    "Buckler": "Bucklers",
+    "Ring": "Rings",
+    "Amulet": "Amulets",
+    "Belt": "Belts",
+    "Bow": "Bows",
+    "Crossbow": "Crossbows",
+    "Wand": "Wands",
+    "Sceptre": "Sceptres",
+    "Staff": "Staves",
+    "Staff/Warstaff": "Quarterstaves",
+    "Talisman": "Talismans",
+    "Spear": "Spears",
+    "Flail": "Flails",
+    "Claw": "Claws",
+    "Dagger": "Daggers",
+    "One Hand Mace": "One Hand Maces",
+    "Two Hand Mace": "Two Hand Maces",
+    "One Hand Sword": "One Hand Swords",
+    "Two Hand Sword": "Two Hand Swords",
+    "One Hand Axe": "One Hand Axes",
+    "Two Hand Axe": "Two Hand Axes",
+    "Jewel": "Jewels"
+  },
+  "slots": {
+    "_comment": "The Build page's slots that offer Find upgrades. jewels (v0.68.0): tree sockets holding a normal jewel (Ruby, Emerald, Sapphire, Diamond), each with its type's own stats: the bundled list is one for every jewel type, so the type's rule comes from Path of Building's Data/ModJewel.lua (pob/jewel_mods.py); a stat PoB doesn't list is left out and listed. Time-Lost and Timeless jewels, empty sockets, flasks and charms are left out as the maintainer wished.",
+    "gear": [
+      "Weapon 1",
+      "Weapon 2",
+      "Weapon 1 Swap",
+      "Weapon 2 Swap",
+      "Weapon 1 Set 3",
+      "Weapon 2 Set 3",
+      "Helmet",
+      "Body Armour",
+      "Gloves",
+      "Boots",
+      "Amulet",
+      "Ring 1",
+      "Ring 2",
+      "Ring 3",
+      "Belt"
+    ],
+    "jewels": true
+  },
+  "empty_slot_types": {
+    "_comment": "A plain base for a slot that is empty (a low-level build): of PoB's own bases (Data/Bases) of this type, the one with the highest level requirement the character meets (else the lowest); armour pieces of the build's larger defence (PoB's sub type 'Energy Shield', 'Evasion' or 'Armour'). Weapon slots stay out: the weapon type is the build's choice.",
+    "Helmet": "Helmet",
+    "Body Armour": "Body Armour",
+    "Gloves": "Gloves",
+    "Boots": "Boots",
+    "Amulet": "Amulet",
+    "Ring 1": "Ring",
+    "Ring 2": "Ring",
+    "Ring 3": "Ring",
+    "Belt": "Belt"
+  },
+  "local_defences": {
+    "_comment": "Prefixes that only roll on a base with these defences (armour pieces); offered only when the base has every defence named. Compared with the mod's text with numbers as #.",
+    "+# to Armour": [
+      "Armour"
+    ],
+    "#% increased Armour": [
+      "Armour"
+    ],
+    "+# to Evasion Rating": [
+      "Evasion"
+    ],
+    "#% increased Evasion Rating": [
+      "Evasion"
+    ],
+    "+# to maximum Energy Shield": [
+      "EnergyShield"
+    ],
+    "#% increased Energy Shield": [
+      "EnergyShield"
+    ],
+    "#% increased Armour and Evasion": [
+      "Armour",
+      "Evasion"
+    ],
+    "#% increased Armour and Energy Shield": [
+      "Armour",
+      "EnergyShield"
+    ],
+    "#% increased Evasion and Energy Shield": [
+      "Evasion",
+      "EnergyShield"
+    ],
+    "#% increased Armour, Evasion and Energy Shield": [
+      "Armour",
+      "Evasion",
+      "EnergyShield"
+    ],
+    "+# to Armour|+# to Evasion Rating": [
+      "Armour",
+      "Evasion"
+    ],
+    "+# to Armour|+# to maximum Energy Shield": [
+      "Armour",
+      "EnergyShield"
+    ],
+    "+# to Evasion Rating|+# to maximum Energy Shield": [
+      "Evasion",
+      "EnergyShield"
+    ]
+  },
+  "roll": {
+    "_comment": "The typical roll a mod is measured with: the middle of its tier at this share of its tiers (0 lowest, 1 highest: 0.75 = the upper quarter, a good but common roll). The search's minimum: the lowest value of the tier this many tiers below it, well below a perfect roll.",
+    "typical_tier_share": 0.75,
+    "minimum_tiers_below": 2
+  },
+  "ranking": {
+    "_comment": "Which stats are ticked at first: up to `tick` with a gain of at least `tick_min_gain` (% points of the goal). A resistance the plain item leaves below its cap counts `resist_per_point` per point it covers, an attribute requirement it covers `attribute_requirement` in full (the Build page's best-slot penalties). 'At least N of the ticked stats': half of them, rounded up, at most `count_max`.",
+    "tick": 6,
+    "tick_min_gain": 0.1,
+    "resist_per_point": 2.0,
+    "attribute_requirement": 100.0,
+    "count_max": 3
+  },
+  "value": {
+    "_comment": "Value = the goal's gain per divine orb. A gain under min_gain_percent gets no value (too small to count), and a price below floor_share of the median price of the upgrades shown counts as that floor, so a tiny gain on a very cheap item doesn't win by itself.",
+    "min_gain_percent": 1.0,
+    "floor_share": 0.1
+  },
+  "mix": {
+    "_comment": "Best mix (v0.51.0): one weighted stat group. At most max_filters filters in one search, all filters counted (Path of Building's MAX_FILTERS for the PoE2 site, TradeQueryGenerator.lua): the smallest weights give way first. max_rows: searches kept per slot in the Mixes table, the oldest goes first. short_names: a stat's short name in a mix's name, the first entry whose words the stat has.",
+    "max_filters": 35,
+    "max_rows": 10,
+    "short_names": [
+      ["Critical Damage Bonus", "Crit dmg"],
+      ["Critical Hit Chance", "Crit"],
+      ["Attack Speed", "Att speed"],
+      ["Cast Speed", "Cast speed"],
+      ["Movement Speed", "Move speed"],
+      ["Energy Shield Recharge", "ES recharge"],
+      ["Energy Shield", "ES"],
+      ["Evasion", "Evasion"],
+      ["Armour", "Armour"],
+      ["maximum Life", "Life"],
+      ["maximum Mana", "Mana"],
+      ["Spirit", "Spirit"],
+      ["Life Leech", "Leech"],
+      ["Mana Leech", "Mana leech"],
+      ["Life Regeneration", "Life regen"],
+      ["Mana Regeneration", "Mana regen"],
+      ["Rarity of Items", "Rarity"],
+      ["Fire Resistance", "Fire res"],
+      ["Cold Resistance", "Cold res"],
+      ["Lightning Resistance", "Light res"],
+      ["Chaos Resistance", "Chaos res"],
+      ["all Elemental Resistances", "All res"],
+      ["all Attributes", "All attr"],
+      ["Strength", "Str"],
+      ["Dexterity", "Dex"],
+      ["Intelligence", "Int"],
+      ["Accuracy", "Accuracy"],
+      ["Fire Damage", "Fire dmg"],
+      ["Cold Damage", "Cold dmg"],
+      ["Lightning Damage", "Light dmg"],
+      ["Chaos Damage", "Chaos dmg"],
+      ["Physical Damage", "Phys dmg"],
+      ["Spell Damage", "Spell dmg"],
+      ["Projectile", "Proj"],
+      ["Level of all", "Skill levels"],
+      ["Stun Threshold", "Stun thr"]
+    ]
+  },
+  "results": {
+    "_comment": "Listings that aren't upgrades are hidden at first (Settings' upgrade_show_worse shows them). While a search has found no upgrade, Load 10 more (one fetch per click) is offered at most more_without_upgrade more times; once one is found it goes on to the end of the search as before.",
+    "more_without_upgrade": 3
+  },
+  "minimums": {
+    "_comment": "v0.65.0: the item classes that offer minimums for their total Armour, Evasion and Energy Shield (the trade site's ar / ev / es) and total life (pseudo), pre-filled with the current item's numbers, off until ticked. Foci since v0.72.0.",
+    "classes": ["Helmets", "Gloves", "Boots", "Body Armours", "Shields", "Bucklers", "Foci"],
+    "_comment_totals": "v0.69.0 (the maintainer's decision of 2026-12-10): in these classes a line that adds to one of the item's totals is searched through the total, never as a line of its own unless the user ticks it: the local defence lines (local_defences: flat, % increased and hybrid; a line counts for each of its defences the base has) through Armour / Evasion / Energy Shield, and life_lines through the total life pseudo. A total is ticked at first when the current item's lines it covers lose at least keep.must_loss % points together.",
+    "life_lines": ["+# to maximum Life"],
+    "_comment_plain_bound": "v1.0.0.18 (the maintainer's prompt of 2026-12-14): in these classes the item's own Armour, Evasion and Energy Shield multiply every defensive line put on top of it (on Morior Invictus, 458 % increased defences, '+41% of Armour also applies to Elemental Damage' read +5.78 against +0.92 on a typical rare and +0.18 on a plain copy of the base). A suggested line not left to a total therefore counts, for the goal's numbers of these groups (data/pob_stats.json 'groups'), the smaller of its gain on the item as worn and on the plain copy: never more than any replacement of the base gets. Its DPS part and the other groups stay as measured on the worn item.",
+    "plain_bound_groups": ["armour", "max_hits", "pools"]
+  },
+  "weapon_totals": {
+    "_comment": "v0.72.0 (the maintainer's test of 2026-12-10, point 5): attack weapons are judged by their totals like armour: the trade site's equipment filters pdps / edps / crit / aps (Physical DPS, Elemental DPS, Critical Chance, Attacks per Second), pre-filled from the weapon worn now (Path of Building's own numbers, quality and runes included), off until ticked; a total is ticked at first when the current weapon's lines it covers lose at least keep.must_loss % points together, and (v0.74.7, the maintainer's point 4) those lines are ticked at first too, never Must: the site's totals are only minimums, so Best mix needs the lines in its weighted sum to rank by them; unticked, a line is left to its total. v1.0.0.10 (the maintainer's decision of 2026-12-11, docs/plan-find-upgrades.md 2.1): one total DPS minimum (the site's dps filter, physical + elemental DPS) is the weapon's floor: pre-filled with dps_share of the worn weapon's physical + elemental DPS and the only total ticked at first; Physical DPS, Elemental DPS, Critical Chance and Attacks per Second stay offered at the weapon's own numbers, never ticked at first. classes: the item classes Path of Building gives weapon data (caster staves, wands, sceptres and foci have none). lines: a local line's text with numbers as # -> the totals it adds to. v0.79.6: 1.0 writes a weapon's crit as '#% increased Critical Hit Chance' (RePoE-fork 1.0.0.2.8); the 0.5 line stays for older data.",
+    "classes": ["Bows", "Claws", "Crossbows", "Daggers", "Flails", "One Hand Axes", "One Hand Maces", "One Hand Swords", "Quarterstaves", "Spears", "Talismans", "Two Hand Axes", "Two Hand Maces", "Two Hand Swords"],
+    "dps_share": 0.8,
+    "lines": {
+      "#% increased Physical Damage": ["DPS", "PhysicalDPS"],
+      "Adds # to # Physical Damage": ["DPS", "PhysicalDPS"],
+      "Adds # to # Fire Damage": ["DPS", "ElementalDPS"],
+      "Adds # to # Cold Damage": ["DPS", "ElementalDPS"],
+      "Adds # to # Lightning Damage": ["DPS", "ElementalDPS"],
+      "+#% to Critical Hit Chance": ["CritChance"],
+      "#% increased Critical Hit Chance": ["CritChance"],
+      "#% increased Attack Speed": ["DPS", "PhysicalDPS", "ElementalDPS"]
+    }
+  },
+  "sockets": {
+    "_comment": "v0.66.0: the item classes that can have sockets (Path of Building's rule: weapons and armour, Item.lua) offer a minimum number of sockets (the trade site's equipment filter rune_sockets, \"Augmentable Sockets\"), pre-filled with the current item's count, off until ticked.",
+    "classes": ["Helmets", "Gloves", "Boots", "Body Armours", "Shields", "Bucklers", "Foci", "Bows", "Claws", "Crossbows", "Daggers", "Flails", "One Hand Axes", "One Hand Maces", "One Hand Swords", "Quarterstaves", "Sceptres", "Spears", "Staves", "Talismans", "Two Hand Axes", "Two Hand Maces", "Two Hand Swords", "Wands"]
+  },
+  "keep": {
+    "_comment": "Keep (v0.63.0): the current item's lines, each measured by what the build loses without it. Lines losing at least must_loss % points for the goal (resistances and requirements counted) are ticked and made Must at first, at most must_max, the largest first. A kept line's search minimum is minimum_share of its value now, rounded down.",
+    "must_loss": 2.0,
+    "must_max": 3,
+    "minimum_share": 0.8
+  },
+  "batch": 12,
+  "_batch": "Lines measured per request to the PoB worker: between two the ranking can be cancelled and shows its progress."
+}

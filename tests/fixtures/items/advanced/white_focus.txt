@@ -1,0 +1,9 @@
+Item Class: Foci
+Rarity: Normal
+Sacred Focus
+--------
+Energy Shield: 81
+--------
+Requires: Level 75, 107 Int
+--------
+Item Level: 81

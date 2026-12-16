@@ -1,0 +1,19 @@
+Item Class: Rings
+Rarity: Rare
+Rapture Knuckle
+Gold Ring
+--------
+Quality (Fire Modifiers): +1% (augmented)
+--------
+Requires: Level 52
+--------
+Item Level: 80
+--------
+12% increased Rarity of Items found (implicit)
+--------
+Adds 24 to 36 Fire damage to Attacks
++113 to maximum Life
+17% increased Rarity of Items found
+9% increased Cast Speed
++8 to Intelligence
+3.6 Life Regeneration per second

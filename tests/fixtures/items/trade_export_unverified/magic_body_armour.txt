@@ -1,0 +1,14 @@
+Item Class: Body Armour
+Rarity: Magic
+Hawker's Jacket of the Troll
+--------
+Evasion Rating: 237
+Energy Shield: 73
+--------
+Requires: Level 62, 54 Dex, 54 Int
+--------
+Sockets: S S
+--------
+Item Level: 66
+--------
+12 Life Regeneration per second

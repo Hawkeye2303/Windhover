@@ -1,0 +1,9 @@
+{
+ "_comment": "Made-up mods in RePoE-fork's PoE2 file format, for tests/test_regex_own.py (the generator's determinism and uniqueness checks). Not game data: every text here is invented.",
+ "other_lines": [
+  "Monsters glow brighter in the dark",
+  "Map contains a hidden Glade",
+  "+(1-4) to maximum Glimmer Charges",
+  "Glimmer Shards"
+ ]
+}

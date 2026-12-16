@@ -1,0 +1,13 @@
+Item Class: Sceptres
+Rarity: Rare
+Wrath Sceptre
+--------
+Spirit: 100
+--------
+Requires: 87 Intelligence
+--------
+Item Level: 54
+--------
+Grants Skill: Level 13 Fulmination
+--------
+Unidentified

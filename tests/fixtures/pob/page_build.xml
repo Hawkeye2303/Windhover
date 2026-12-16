@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PathOfBuilding2>
+	<Build className="Witch" targetVersion="0_1" level="92" ascendClassName="Infernalist" mainSocketGroup="1">
+		<PlayerStat stat="CombinedDPS" value="1915074.4"/>
+		<PlayerStat stat="TotalDPS" value="1500000"/>
+		<PlayerStat stat="Life" value="2079"/>
+		<PlayerStat stat="EnergyShield" value="3120"/>
+		<PlayerStat stat="Mana" value="845"/>
+		<PlayerStat stat="TotalEHP" value="189219.1"/>
+		<PlayerStat stat="FireResist" value="75"/>
+		<PlayerStat stat="ColdResist" value="75"/>
+		<PlayerStat stat="LightningResist" value="74"/>
+		<PlayerStat stat="ChaosResist" value="12"/>
+	</Build>
+	<Tree activeSpec="1">
+		<Spec title="Endgame" treeVersion="0_5" nodes="1,2,3,61834">
+			<Sockets>
+				<Socket nodeId="61834" itemId="5"/>
+				<Socket nodeId="26725" itemId="0"/>
+			</Sockets>
+		</Spec>
+		<Spec title="Bossing" treeVersion="0_5" nodes="1,2"/>
+	</Tree>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1" title="Mapping">
+			<Skill mainActiveSkill="1" label="" enabled="true">
+				<Gem skillId="FireballPlayer" gemId="Metadata/Items/Gem/SkillGemFireball" nameSpec="Fireball"/>
+			</Skill>
+		</SkillSet>
+		<SkillSet id="2" title="Bossing">
+			<Skill mainActiveSkill="1" label="" enabled="true">
+				<Gem skillId="FireballPlayer" gemId="Metadata/Items/Gem/SkillGemFireball" nameSpec="Fireball"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Items activeItemSet="1">
+		<Item id="1">
+			Rarity: RARE
+Doom Loop
+Amethyst Ring
+Unique ID: 0123
+LevelReq: 40
+Implicits: 0
+{crafted}+30 to maximum Life
+		</Item>
+		<Item id="2">
+			Rarity: UNIQUE
+Headhunter
+Heavy Belt
++40 to maximum Life
+		</Item>
+		<Item id="3">
+			Rarity: MAGIC
+Hale Wand of the Ember
+		</Item>
+		<Item id="4">
+			Rarity: NORMAL
+Crude Buckler
+		</Item>
+		<Item id="5">
+			Rarity: RARE
+Rapture Shine
+Time-Lost Emerald
++10 to Dexterity
+		</Item>
+		<Item id="6">
+			Rarity: RARE
+Other Loop
+Ruby Ring
++20% to Fire Resistance
+		</Item>
+		<ItemSet useSecondWeaponSet="false" title="Main" id="1">
+			<Slot name="Ring 1" itemId="1"/>
+			<Slot name="Belt" itemId="2"/>
+			<Slot name="Weapon 1" itemId="3"/>
+			<Slot name="Weapon 2" itemId="4"/>
+		</ItemSet>
+		<ItemSet useSecondWeaponSet="false" title="Swap" id="2">
+			<Slot name="Ring 1" itemId="6"/>
+		</ItemSet>
+	</Items>
+</PathOfBuilding2>

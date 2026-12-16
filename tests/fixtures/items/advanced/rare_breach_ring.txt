@@ -1,0 +1,28 @@
+Item Class: Rings
+Rarity: Rare
+Dread Whorl
+Breach Ring
+--------
+Quality (Cold Modifiers): +60% (augmented)
+--------
+Requires: Level 60
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
++20% to Maximum Quality — Unscalable Value
+--------
+{ Prefix Modifier "Crystalline" (Tier: 1) — Damage, Elemental, Cold — 60% Increased }
+30(27-30)% increased Cold Damage
+{ Prefix Modifier "Virile" (Tier: 1) — Life }
++113(100-119) to maximum Life
+{ Desecrated Prefix Modifier "Tempest Rider's" — Damage, Elemental, Cold — 60% Increased }
+Gain 12(8-12)% of Damage as Extra Cold Damage with Spells
+{ Fractured Suffix Modifier "of the Rainbow" (Tier: 1) — Elemental, Fire, Cold, Lightning, Resistance — 60% Increased }
++16(15-16)% to all Elemental Resistances
+{ Suffix Modifier "of the Titan" (Tier: 1) — Attribute }
++32(31-33) to Strength
+{ Suffix Modifier "of Archaeology" (Tier: 1) }
+16(15-18)% increased Rarity of Items found
+--------
+Fractured Item

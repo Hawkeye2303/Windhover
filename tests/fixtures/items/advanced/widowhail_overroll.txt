@@ -1,0 +1,28 @@
+Item Class: Bows
+Rarity: Unique
+Widowhail
+Crude Bow
+--------
+Quality: +20% (augmented)
+Physical Damage: 7-11 (augmented)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.20
+--------
+Requires: Level 50
+--------
+Sockets: S S 
+--------
+Item Level: 80
+--------
+-20% to all Elemental Resistances (rune)
+Gain 20% of Damage as Extra Damage of a random Element (rune)
+Gain 5% of Damage as Extra Damage of all Elements (rune)
+--------
+{ Unique Modifier }
+299(150-250)% increased bonuses gained from Equipped Quiver
+--------
+"I loosed a volley of arrows into the heart of the man
+who slew my beloved. There was no satisfaction, no
+healing, no revenge. There was only... emptiness."
+--------
+Corrupted

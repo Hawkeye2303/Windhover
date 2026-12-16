@@ -1,0 +1,15 @@
+Rarity: UNIQUE
+Drillneck
+Penetrating Quiver
+Item Level: 82
+LevelReq: 55
+Implicits: 2
+{enchant}28% chance to Pierce an Enemy
+100% chance to Pierce an Enemy
++81 to maximum Life
+Gain Deflection Rating equal to 28% of Evasion Rating
+Attack Projectiles Return if they Pierced at least 4 times
+Projectiles deal 60% increased Damage with Hits for each time they have Pierced
+Projectiles have 60% increased Critical Hit chance for each time they have Pierced
+24% increased Projectile Speed
+Twice Corrupted

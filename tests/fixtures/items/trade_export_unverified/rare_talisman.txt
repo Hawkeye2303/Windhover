@@ -1,0 +1,19 @@
+Item Class: Talisman
+Rarity: Rare
+Primal Solace
+Alpha Talisman
+--------
+Physical Damage: 80-116
+Critical Hit Chance: 9.00%
+Attacks per Second: 1.30
+--------
+Requires: Level 75, 98 Str, 72 Int
+--------
+Item Level: 76
+--------
++17% to Block chance (implicit)
+--------
+Adds 17 to 22 Physical Damage
++4 to Level of all Melee Skills
+Leeches 8.81% of Physical Damage as Mana
+Causes 21% increased Stun Buildup

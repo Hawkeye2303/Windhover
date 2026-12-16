@@ -1,0 +1,26 @@
+Item Class: Amulets
+Rarity: Rare
+Rapture Beads
+Lapis Amulet
+--------
+Quality (Mana Modifiers): +20% (augmented)
+--------
+Requires: Level 65
+--------
+Item Level: 82
+--------
+{ Implicit Modifier — Attribute }
++13(10-15) to Intelligence
+--------
+{ Prefix Modifier "Ultramarine" (Tier: 1) — Mana — 20% Increased }
++183(180-189) to maximum Mana
+{ Prefix Modifier "Radiating" (Tier: 6) — Energy Shield }
++39(34-41) to maximum Energy Shield
+{ Prefix Modifier "Athlete's" (Tier: 1) — Life }
++138(120-149) to maximum Life
+{ Suffix Modifier "of the Galaxy" (Tier: 4) — Attribute }
++18(17-18) to all Attributes
+{ Suffix Modifier "of the Rainbow" (Tier: 2) — Elemental, Fire, Cold, Lightning, Resistance }
++15(15-16)% to all Elemental Resistances
+{ Suffix Modifier "of the Sage" (Tier: 3) — Attribute }
++27(25-27) to Intelligence

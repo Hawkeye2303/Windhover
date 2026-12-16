@@ -1,0 +1,67 @@
+{
+  "_comment": "Hand-written from the maintainer's screenshots of 2026-12-08 in the verified fetch format; see README.md.",
+  "result": [
+    {"id": "0000000000000000000000000000000000000000000000000000000000000001",
+     "listing": {"indexed": "2026-12-07T12:00:00Z",
+                 "price": {"type": "~b/o", "amount": 299, "currency": "divine"}},
+     "item": {
+      "name": "Bramble Mitts", "typeLine": "Sirenscale Gloves", "baseType": "Sirenscale Gloves",
+      "rarity": "Rare", "frameType": 2, "ilvl": 84, "identified": true, "w": 2, "h": 2,
+      "icon": "https://web.poecdn.com/gen/image/test/gloves/GlovesInt06.png",
+      "corrupted": true, "fractured": true, "desecrated": true,
+      "properties": [
+        {"name": "Gloves", "values": [], "displayMode": 0, "type": 109},
+        {"name": "[Quality]", "values": [["+25%", 1]], "displayMode": 0, "type": 6},
+        {"name": "[EnergyShield|Energy Shield]", "values": [["308", 1]], "displayMode": 0, "type": 18}],
+      "requirements": [
+        {"name": "Level", "values": [["80", 0]], "displayMode": 0, "type": 62},
+        {"name": "[Intelligence|Int]", "values": [["101", 0]], "displayMode": 1, "type": 65}],
+      "sockets": [{"group": 0, "type": "rune"}, {"group": 1, "type": "rune"}],
+      "socketedItems": [
+        {"socket": 0, "name": "", "typeLine": "Kolr's Hunt", "baseType": "Kolr's Hunt", "frameType": 5,
+         "icon": "https://web.poecdn.com/gen/image/test/rune/KolrsHunt.png"},
+        {"socket": 1, "name": "", "typeLine": "Perfect Iron Rune", "baseType": "Perfect Iron Rune", "frameType": 5,
+         "icon": "https://web.poecdn.com/gen/image/test/rune/IronRune.png"}],
+      "runeMods": [
+        {"description": "32% increased [Armour], [Evasion] and [EnergyShield|Energy Shield]", "domain": "rune"},
+        {"description": "Can roll Marksman modifiers", "domain": "rune"},
+        {"description": "Bonded: +32 to maximum [Life|Life]", "domain": "rune"},
+        {"description": "Bonded: +32 to maximum [Mana|Mana]", "domain": "rune"},
+        {"description": "Bonded: 32% increased [Projectile] Damage", "domain": "rune"}],
+      "explicitMods": [
+        {"description": "+2 to Level of all [Projectile] Skills", "domain": "fractured",
+         "flags": {"fractured": true}, "mods": [{"tier": "S1"}]},
+        {"description": "18% increased Rarity of Items found", "domain": "crafted",
+         "flags": {"crafted": true}, "mods": [{"tier": "S1"}]},
+        {"description": "60% increased effect of Socketed Augment Items", "domain": "crafted",
+         "flags": {"crafted": true}, "mods": [{}]},
+        {"description": "35% increased [Projectile] Damage", "domain": "desecrated",
+         "flags": {"desecrated": true}, "mods": [{"tier": "P1"}]},
+        {"description": "+57 to maximum [EnergyShield|Energy Shield]", "domain": "explicit",
+         "mods": [{"tier": "P1"}]},
+        {"description": "90% increased [EnergyShield|Energy Shield]", "domain": "explicit",
+         "mods": [{"tier": "P2"}]}]
+     }},
+    {"id": "0000000000000000000000000000000000000000000000000000000000000002",
+     "listing": {"indexed": "2026-12-07T20:00:00Z",
+                 "price": {"type": "~price", "amount": 4, "currency": "divine"}},
+     "item": {
+      "name": "Drillneck", "typeLine": "Penetrating Quiver", "baseType": "Penetrating Quiver",
+      "rarity": "Unique", "frameType": 3, "ilvl": 82, "identified": true, "w": 2, "h": 3,
+      "icon": "https://web.poecdn.com/gen/image/test/quiver/Drillneck.png",
+      "corrupted": true, "doubleCorrupted": true,
+      "properties": [{"name": "Quiver", "values": [], "displayMode": 0, "type": 109}],
+      "requirements": [{"name": "Level", "values": [["55", 0]], "displayMode": 0, "type": 62}],
+      "enchantMods": [{"description": "28% chance to [Pierce] an Enemy", "domain": "enchant"}],
+      "implicitMods": [{"description": "100% chance to [Pierce] an Enemy", "domain": "implicit", "mods": [{}]}],
+      "explicitMods": [
+        {"description": "+81 to maximum [Life|Life]", "domain": "explicit", "mods": [{}]},
+        {"description": "Gain [Deflection] Rating equal to 28% of [Evasion] Rating", "domain": "explicit", "mods": [{}]},
+        {"description": "Attack [Projectile|Projectiles] Return if they [Pierce|Pierced] at least 4 times", "domain": "explicit", "mods": [{}]},
+        {"description": "[Projectile|Projectiles] deal 60% increased Damage with [Hit|Hits] for each time they have [Pierce|Pierced]", "domain": "explicit", "mods": [{}]},
+        {"description": "[Projectile|Projectiles] have 60% increased [Critical|Critical Hit] chance for each time they have [Pierce|Pierced]", "domain": "explicit", "mods": [{}]},
+        {"description": "24% increased [Projectile] Speed", "domain": "explicit", "mods": [{}]}],
+      "flavourText": ["\"Why waste such a fine arrow on just one man?\"\r", "- Kiravi, Vaal Archer"]
+     }}
+  ]
+}

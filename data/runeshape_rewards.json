@@ -1,0 +1,91 @@
+{
+  "_comment": [
+    "The Runeshape Combinations panel (Expedition's remnants): what its reward rows can say, how",
+    "the rows are found on a picture, and how sure a price is (docs/remnant-ocr.md). Game data:",
+    "fix it here after a patch. Every exchange name comes from the trade site's catalogue",
+    "(userdata/trade_data/static.json) and data/currency_names.json; this file adds only what",
+    "those don't say: the rewards with a level, and the rewards that aren't on the exchange.",
+    "Sources: ExileDB's 1.0.0 runeshape list, pathofexile2.th.gl, the 1.0 trade data of",
+    "2026-12-13 (checked 2026-12-15). Not checked in game yet."
+  ],
+  "levelled": [
+    {"name": "Uncut Skill Gem", "levels": [1, 20]},
+    {"name": "Uncut Spirit Gem", "levels": [4, 20]},
+    {"name": "Uncut Support Gem", "levels": [1, 5]},
+    {"name": "Thaumaturgic Flux", "levels": [8, 20]}
+  ],
+  "_levelled": "Rewards whose exchange item depends on its level ('(Level N)' in the row). A row without the level is priced as the range over these levels (never green). The ranges are the exchange's: uncut skill gems 1-20, spirit 4-20, support 1-5 (data/pricing.json id_rules), Thaumaturgic Flux 8-20 in the 1.0 trade data (the community lists also show levels 5 and 7, which the exchange doesn't list).",
+  "not_on_exchange": {
+    "names": [
+      "Rare Unique Item",
+      "Very Rare Unique Item",
+      "Random Currency",
+      "Verisium Pile",
+      "Medved's Boon",
+      "Olroth's Boon",
+      "Uhtred's Boon",
+      "Vorana's Boon"
+    ],
+    "unique_classes": [
+      "Helmet", "Gloves", "Boots", "Body Armour", "Shield", "Buckler", "Focus", "Quiver",
+      "Ring", "Amulet", "Belt", "Jewel", "Jewellery", "Charm", "Flask", "Life Flask", "Mana Flask",
+      "Sword", "One Hand Sword", "Two Hand Sword", "Axe", "One Hand Axe", "Two Hand Axe",
+      "Mace", "One Hand Mace", "Two Hand Mace", "Sceptre", "Spear", "Flail", "Claw",
+      "Dagger", "Wand", "Staff", "Quarterstaff", "Bow", "Crossbow", "Talisman"
+    ],
+    "_unique_classes": "Random uniques of one item class: the row says 'Unique <class>' ('Unique Helmet', the maintainer's sample of 2026-12-15; 'Unique Jewellery', 2026-12-16). Matched like any name, so a misread ('Unique Cloves') still finds its class.",
+    "patterns": [
+      "^Unique [A-Za-z' -]{3,30}$"
+    ],
+    "_patterns": "The last resort for a 'Unique <class>' whose class isn't listed above: matched only when nothing else is, and only as a close read."
+  },
+  "skill_gems": [
+    "Animus Exchange",
+    "Bitter Dead",
+    "Concussive Runes",
+    "Fist of Kalguur",
+    "Grim Pillars",
+    "Powered by Verisium",
+    "Remnants of Kalguur",
+    "Repulsion",
+    "Runeforged Blades",
+    "Scouring Flame",
+    "Verisium Manifestations"
+  ],
+  "_skill_gems": "Skill and support gems are traded on the trade site, not the exchange: their rows get the grey 'not on exchange' label. A row ending in '(level N)' whose name is no exchange item is taken as a gem too (this list only makes the match surer). 1.0's rows also say 'Skill Level 20: Verisium Manifestations' (1.0.1.34): a cut active skill gem at that level, one of Expedition's runeforged gems (RePoE-fork's base items: Active Skill Gem, tag 'runeforged'); the 1.0 trade data (2026-12-16) lists Bitter Dead, Grim Pillars, Powered by Verisium, Remnants of Kalguur and Verisium Manifestations only under the trade site's Gems, none on the Currency Exchange, so they get the grey label too. 1.0's panel also says 'Skill: Grim Pillars' (that skill gem at a level not guaranteed) and 'Support: Scouring Flame' (that support gem; support gems have no levels) (1.0.1.50, the maintainer's first in-game panel and correction): grey too; a name after such a prefix is matched against this list only, and one not listed here is kept as read.",
+  "exclude_catalogue": [
+    "^Uncut .* Gems$",
+    "^Uncut .* Gem \\(Level \\d+\\)$",
+    "^Thaumaturgic Flux \\(Level \\d+\\)$"
+  ],
+  "_exclude_catalogue": "Catalogue names left out of the matching: the uncut gems' group names and the per-level names (the levelled rewards above stand for them).",
+  "match": {
+    "close": 0.92,
+    "weak": 0.85,
+    "margin": 0.05
+  },
+  "_match": "difflib ratios of the row's name (without quantity and level) against every known name: exact after normalising = sure; at least 'close' = close; at least 'weak' = weak (red); less = no match. The best must beat the second best by 'margin', else the row is ambiguous.",
+  "layout": {
+    "edge_tolerance": 0.6,
+    "step_min": 1.5,
+    "step_max": 9.0,
+    "min_rows": 2,
+    "row_width": 26.0,
+    "label_gap": 2.4
+  },
+  "_layout": "In text heights (the median height of the rows' text), so any resolution, UI scale or DPI works alike. The rows share their right edge (within edge_tolerance); neighbours are step_min to step_max apart (a two-line row is about 4 text heights, so 9 lets one unread row sit between two); at least min_rows match a reward. A row is row_width wide left of the edge (measured on the first screenshot: the parchment starts about 368 px left of the edge for 14 px text); the labels start label_gap right of the edge, past the book's frame.",
+  "capture": {
+    "width": 0.45,
+    "height": 0.8,
+    "small_text_px": 14,
+    "upscale": 1.5
+  },
+  "_capture": "The part of the game window that is captured and read: the left 45 % and the top 80 % (the chat box at the bottom left mostly stays out). Text under small_text_px is read again enlarged by 'upscale' (the same picture, not a second capture).",
+  "confidence": {
+    "fresh_hours": 3,
+    "old_hours": 12,
+    "green_from_traded": 50,
+    "yellow_from_traded": 10
+  },
+  "_confidence": "Price: green needs a price at most fresh_hours old, at least green_from_traded traded in its hour, a verified id and a reliable Divine Orb rate; yellow from yellow_from_traded traded ('thin market'); red under it or when older than old_hours. Stricter than the price window's own rule, for these labels only (the maintainer's decision of 2026-12-15)."
+}

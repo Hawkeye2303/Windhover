@@ -1,0 +1,23 @@
+Rarity: RARE
+Bramble Mitts
+Sirenscale Gloves
+Energy Shield: 308
+Item Level: 84
+Quality: 25
+Sockets: S S
+Rune: Kolr's Hunt
+Rune: Perfect Iron Rune
+LevelReq: 80
+Implicits: 5
+{enchant}{rune}32% increased Armour, Evasion and Energy Shield
+{enchant}{rune}Bonded: +32 to maximum Life
+{enchant}{rune}Bonded: +32 to maximum Mana
+{enchant}{rune}Bonded: 32% increased Projectile Damage
+{enchant}{rune}Can roll Marksman modifiers
++2 to Level of all Projectile Skills
+60% increased effect of Socketed Augment Items
+18% increased Rarity of Items found
+35% increased Projectile Damage
++57 to maximum Energy Shield
+90% increased Energy Shield
+Corrupted

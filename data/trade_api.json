@@ -1,0 +1,59 @@
+{
+  "_comment": [
+    "PoE2 trade site API (undocumented; CLAUDE.md section 1 'Trade site'). Everything here",
+    "comes from reading Exiled Exchange 2's source (MIT, dev @ 4532bf4, 2026-12-04), not",
+    "from requests we made: see docs/research/trade-api.md. Paths and option strings may",
+    "change at the PoE2 1.0 launch (2026-12-11): fix them here, not in code.",
+    "Requests only ever follow a user key press or click: no polling, no auto re-checks."
+  ],
+  "host": "https://www.pathofexile.com",
+  "search_path": "/api/trade2/search/{league}",
+  "fetch_path": "/api/trade2/fetch/{ids}",
+  "exchange_path": "/api/trade2/exchange/{league}",
+  "data_paths": {
+    "stats": "/api/trade2/data/stats",
+    "items": "/api/trade2/data/items",
+    "static": "/api/trade2/data/static",
+    "filters": "/api/trade2/data/filters",
+    "leagues": "/api/trade2/data/leagues"
+  },
+  "browser_search_path": "/trade2/search/poe2/{league}",
+  "browser_exchange_path": "/trade2/exchange/poe2/{league}",
+  "fetch_batch": 10,
+  "listings_per_search": 20,
+  "_listings_per_search": "v0.77.0: a price check's Search brings this many listings: the first fetch_batch at once, the next right after in the same press only while the rate limit has room. Scrolling to the end of the list fetches fetch_batch more, up to all ids the search returned.",
+  "cache_seconds": 300,
+  "cache_entries": 50,
+  "max_wait_seconds": 8,
+  "pacing": {
+    "_comment": [
+      "How close to the trade site's limits we go (decided by the maintainer 2026-12-07; ",
+      "pricing/ratelimit.py Pacing). Fractions of each window's maximum (e.g. 30 searches ",
+      "per 5 min). show_from: the price window shows the busiest window's use next to ",
+      "Search ('18 of 30 searches in 5 min'), amber from amber_from, red while held back. ",
+      "slow_from: from here a request waits, progressively, up to spacing_max_seconds after ",
+      "the previous one of its kind (never more than max_wait_seconds per click). stop_at: ",
+      "hold back at this share, leaving the rest for the user's browser on the same IP. ",
+      "Applies to searches and fetches alike; a Search is refused before anything is sent ",
+      "when its fetch couldn't follow within max_wait_seconds."
+    ],
+    "show_from": 0.5,
+    "amber_from": 0.65,
+    "slow_from": 0.5,
+    "stop_at": 0.8,
+    "spacing_max_seconds": 6
+  },
+  "default_limits": {
+    "_comment": "Used until the server's X-Rate-Limit-* headers are seen (EE2 starts with 1 per 5 s).",
+    "search": "2:5:60",
+    "fetch": "2:5:60",
+    "exchange": "2:5:60",
+    "data": "2:5:60"
+  },
+  "statuses": ["securable", "available", "online", "any"],
+  "stat_group_types": ["and", "not", "count", "weight", "if"],
+  "filter_groups": [
+    "type_filters", "equipment_filters", "req_filters", "map_filters", "misc_filters",
+    "trade_filters"
+  ]
+}

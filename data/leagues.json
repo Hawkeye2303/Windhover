@@ -1,0 +1,32 @@
+{
+  "_comment": [
+    "Leagues runs are tagged with (CLAUDE.md 4b 'Leagues'). 'dated' leagues tag imported",
+    "history by run start time: a league lasts from its start until its end or the next",
+    "dated league's start. Times are UTC ('Z'). Runs before the first start stay untagged",
+    "('Older'). 'permanent' leagues never come from dates; pick them in Settings or with",
+    "'Set league' (right-click) on the Runs page. 'variants' (e.g. the hardcore version) are offered",
+    "in Settings from the dated league's start (or a week before it) but never tag history",
+    "(the log can't tell them apart). 'provisional': the start time isn't confirmed yet.",
+    "Between leagues (an end before the next start) no dated league is running: runs get the league chosen in Settings, or none."
+  ],
+  "permanent": [
+    "Standard",
+    "Hardcore"
+  ],
+  "dated": [
+    {
+      "name": "Forbidden Rites",
+      "start": "2026-09-04T20:00:00Z",
+      "end": "2026-12-08T08:00:00Z",
+      "note": "PoE2 0.5.5 event league. Start verified by the user. End: GGG's 1.0 FAQ says Runes of Aldur and Forbidden Rites end on December 7 PST, without an hour; set to the end of that day (2026-12-07 24:00 PST = 2026-12-08 08:00 UTC). The exact hour is unknown. Its characters move to the permanent Early Access leagues (names unknown: see the trade site's list after Update trade data)."
+    },
+    {
+      "name": "Conquerors of Wraeclast",
+      "start": "2026-12-11T19:00:00Z",
+      "variants": [
+        "HC Conquerors of Wraeclast"
+      ],
+      "note": "PoE2 1.0 league. Start confirmed by GGG's 1.0 FAQ: 2026-12-11 11:00 AM PST (19:00 UTC; realms down from 07:00 UTC). Variant name UNVERIFIED but following the trade site's pattern: its leagues list (2026-12-06) names hardcore leagues 'HC <name>' (HC Forbidden Rites, HC Runes of Aldur). Confirm on launch day."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+Item Class: Relics
+Rarity: Magic
+Revitalising Tapestry Relic of Empowerment
+--------
+Item Level: 23
+--------
+{ Prefix Modifier "Revitalising" (Tier: 5) }
+17(16-20)% increased Honour restored
+{ Suffix Modifier "of Empowerment" (Tier: 5) }
+Restore 43(40-59) Honour on killing a Boss
+--------
+Place this item on the Relic Altar at the start of the Trial of the Sekhemas

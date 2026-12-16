@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A made-up Path of Building (PoE2) build for the weapon-set tests (tests/test_pob.py
+     RealWeaponRuleTests): plain items, each off-hand with its own amount of life so a real
+     calculation shows whether it stayed. Set I: bow + quiver. Set II: one-handed mace + shield (the tests
+     swap in the sceptre or the focus, and allocate Giant's Blood, Lord of the Wilds or Instruments of
+     Power with a path to it). -->
+<PathOfBuilding2>
+	<Build level="90" targetVersion="0_1" className="Ranger" ascendClassName="None" mainSocketGroup="1" characterLevelAutoMode="false" viewMode="ITEMS">
+	</Build>
+	<Tree activeSpec="1">
+		<Spec treeVersion="0_5" classId="2" ascendClassId="0" nodes="" masteryEffects="">
+		</Spec>
+	</Tree>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+		</ConfigSet>
+	</Config>
+	<Items activeItemSet="1" useSecondWeaponSet="false">
+		<Item id="1">
+Rarity: RARE
+Test Bow
+Shortbow
+Item Level: 80
+LevelReq: 1
+Implicits: 0
++10 to maximum Life
+		</Item>
+		<Item id="2">
+Rarity: RARE
+Test Quiver
+Broadhead Quiver
+Item Level: 80
+LevelReq: 1
+Implicits: 0
++200 to maximum Life
+		</Item>
+		<Item id="3">
+Rarity: RARE
+Test Club
+Wooden Club
+Item Level: 80
+LevelReq: 1
+Implicits: 0
++20 to maximum Life
+		</Item>
+		<Item id="4">
+Rarity: RARE
+Test Shield
+Splintered Tower Shield
+Item Level: 80
+LevelReq: 1
+Implicits: 0
++300 to maximum Life
+		</Item>
+		<Item id="5">
+Rarity: RARE
+Test Sceptre
+Rattling Sceptre
+Item Level: 80
+LevelReq: 1
+Implicits: 0
++400 to maximum Life
+		</Item>
+		<Item id="6">
+Rarity: RARE
+Test Focus
+Twig Focus
+Item Level: 80
+LevelReq: 1
+Implicits: 0
++500 to maximum Life
+		</Item>
+		<ItemSet id="1" useSecondWeaponSet="false" title="Default">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Weapon 2" itemId="2"/>
+			<Slot name="Weapon 1 Swap" itemId="3"/>
+			<Slot name="Weapon 2 Swap" itemId="4"/>
+		</ItemSet>
+	</Items>
+</PathOfBuilding2>

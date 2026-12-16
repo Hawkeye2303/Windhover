@@ -1,0 +1,21 @@
+Item Class: Tablet
+Rarity: Rare
+Interdimensional Law
+Expedition Tablet
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+Adds a Kalguuran Expedition to a Map
+10 uses remaining
+--------
+{ Prefix Modifier "Treasurer's" (Tier: 1) }
+Map contains 3(2-3) additional Rare Chests
+{ Prefix Modifier "Challenger's" (Tier: 1) }
+Monsters have 10(10-15)% increased Effectiveness
+{ Suffix Modifier "of Runes" (Tier: 1) }
+Map contains 20(15-25)% increased number of Runic Monster Markers
+{ Suffix Modifier "of Sentinels" (Tier: 1) }
+Expeditions contain 2(1-2) Additional Verisium Sentries in Map
+--------
+Can be used in a personal Map Device to add modifiers to a Map.

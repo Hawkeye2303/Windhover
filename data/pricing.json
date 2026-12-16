@@ -1,0 +1,159 @@
+{
+  "_comment": [
+    "Price sources for currency and other stackables (CLAUDE.md 4 'Loot logging').",
+    "See docs/research/trade-api.md for what is verified. Endpoints and categories",
+    "change without notice, especially at the PoE2 1.0 launch (2026-12-11): fix them here.",
+    "source: 'currency-exchange' (default, decided by the maintainer 2026-12-05) or 'poe.ninja'",
+    "(disabled and not used, see below)."
+  ],
+  "source": "currency-exchange",
+  "display_currencies": {
+    "_comment": "Prices are shown by value (decided by the maintainer 2026-12-05): under 1 of the middle currency -> the small one; from 1 middle up to 1 large -> the middle one; 1 large and above -> the large one with one decimal. Applies to exchange prices, stack values and trade results.",
+    "order": [
+      {"name": "Exalted Orb", "label": "ex"},
+      {"name": "Chaos Orb", "label": "c"},
+      {"name": "Divine Orb", "label": "div"}
+    ]
+  },
+  "trade_currencies": {
+    "_comment": "Trade-site price currency ids -> exchange names, used only when the trade site's /data/static list isn't downloaded (it has the full list).",
+    "exalted": "Exalted Orb",
+    "chaos": "Chaos Orb",
+    "divine": "Divine Orb",
+    "annul": "Orb of Annulment",
+    "regal": "Regal Orb",
+    "alch": "Orb of Alchemy",
+    "vaal": "Vaal Orb",
+    "mirror": "Mirror of Kalandra"
+  },
+  "refresh_minutes": 30,
+  "keep_stale_hours": 24,
+  "low_volume_units": 5,
+  "currency-exchange": {
+    "_comment": [
+      "GGG's official public Currency Exchange history (developer docs, API reference",
+      "'Currency Exchange', public since 3.29.0): one digest per hour for all leagues; the",
+      "current hour is never available, so the last complete hour is used and a past hour",
+      "is never downloaded twice. Format verified with a real response on 2026-12-05",
+      "(tests/fixtures/pricing/cx_digest_real.json). Prices are volume-weighted rates",
+      "against 'reference' (Divine Orb), with the hour's lowest/highest trade ratios as range.",
+      "names_file: base item id -> English name, from tools/update_currency_names.py."
+    ],
+    "url": "https://web.poecdn.com/api/currency-exchange/poe2",
+    "rate_limit": "1:1:0",
+    "_rate_limit": "Our own ceiling (the host publishes none; static hourly files on a CDN, cached a year): 'hits:period:restriction'; with the limiter's margin 1:1:0 = one download every 2 s (decided by the maintainer 2026-12-05).",
+    "lookback_hours": 24,
+    "lookback_stop_after_empty_hours": 2,
+    "_lookback_stop_after_empty_hours": "The look-back stops after this many hours in a row without a single market for the league (decided from the data, not from dates; v0.25.2): a league that hasn't started trading yet costs at most this many downloads per press.",
+    "catalogue_exclude_groups": ["Waystones"],
+    "_catalogue_exclude_groups": "Groups of the trade site's exchange catalogue (/data/static) that are priced by trade search anyway; any other name in the catalogue is an exchange item, even when its id is unknown.",
+    "_lookback_hours": "An item not traded in the last complete hour: on that one key press, go back hour by hour until it traded or this many hours are covered; each hour is downloaded once and kept on disk for keep_stale_hours (decided by the maintainer 2026-12-05).",
+    "reference": "Metadata/Items/Currency/CurrencyModValues",
+    "anchors": ["Metadata/Items/Currency/CurrencyModValues", "Metadata/Items/Currency/CurrencyAddModToRare", "Metadata/Items/Currency/CurrencyRerollRare"],
+    "_anchors": "What an hour's prices are measured in (v0.25.1): Divine Orb when at least low_volume_units of it traded that hour, else Exalted Orb, else Chaos Orb (a fresh league's first hours). Values are shown only in display currencies whose rate isn't thin; the window says so when Divine Orb isn't one ('No reliable Divine rate yet: shown in exalted'). Hours with different anchors are combined only through a rate in the data.",
+    "names_file": "currency_names.json",
+    "id_rules": {
+      "_comment": [
+        "Item names whose exchange id isn't a plain name lookup: {pattern: regex on the copied",
+        "name, id: id with {1} = the first group, verified: the {1} values seen in real exchange",
+        "data, or \"all\"}. A match outside 'verified' is used but marked unverified in the window.",
+        "Uncut gems: one id per level; levels line up one to one with /data/static's UncutGems",
+        "(skill 1-20, spirit 4-20, support 1-5), checked 2026-12-05. Thaumaturgic Flux: ids",
+        "seen only for levels 12, 13, 15, 18, 19, 20 (2026-12-05); the others are assumed."
+      ],
+      "rules": [
+        {
+          "pattern": "^Uncut Skill Gem \\(Level (\\d+)\\)$",
+          "id": "Metadata/Items/Gems/SkillGemUncut{1}",
+          "verified": "all"
+        },
+        {
+          "pattern": "^Uncut Spirit Gem \\(Level (\\d+)\\)$",
+          "id": "Metadata/Items/Gems/ReservationGemUncut{1}",
+          "verified": "all"
+        },
+        {
+          "pattern": "^Uncut Support Gem \\(Level (\\d+)\\)$",
+          "id": "Metadata/Items/Gems/SupportGemUncut{1}",
+          "verified": "all"
+        },
+        {
+          "pattern": "^Thaumaturgic Flux \\(Level (\\d+)\\)$",
+          "id": "Metadata/Items/Currency/CurrencySetKalguuranSkillGemLevel{1}",
+          "verified": [
+            "12",
+            "13",
+            "15",
+            "18",
+            "19",
+            "20"
+          ]
+        }
+      ]
+    },
+    "manual_names": {
+      "_comment": [
+        "Exchange ids the wiki doesn't name, added by hand (name -> id). Expedition Logbook:",
+        "the exchange has one logbook item for all logbooks (confirmed by the maintainer in-game,",
+        "2026-12-05; the digests have exactly one logbook id)."
+      ],
+      "Expedition Logbook": "Metadata/Items/Expedition/Expedition2Logbook"
+    }
+  },
+  "poe.ninja": {
+    "_comment": [
+      "DISABLED (decided by the maintainer 2026-12-05): poe.ninja's API docs ask desktop apps to",
+      "call it through their own backend, not from end-user machines, and this project runs",
+      "only on the laptop: not used. poe.ninja is not in ALLOWED_HOSTS",
+      "(src/windhover/pricing/http.py).",
+      "Public economy data only; builds/character/PoB endpoints are internal and never used.",
+      "Format verified 2026-12-05 with recorded responses (tests/fixtures/pricing/ninja_*.json).",
+      "exchange_types: overview 'type' values, in the order an unknown item is searched."
+    ],
+    "leagues_url": "https://poe.ninja/poe2/api/economy/leagues",
+    "exchange_url": "https://poe.ninja/poe2/api/economy/exchange/current/overview",
+    "exchange_types": [
+      "Currency",
+      "Fragments",
+      "Essences",
+      "Runes",
+      "SoulCores",
+      "Ritual",
+      "Breach",
+      "Delirium",
+      "Expedition",
+      "Abyss",
+      "Idols",
+      "UncutGems",
+      "LineageSupportGems",
+      "Verisium"
+    ],
+    "type_labels": {
+      "Ritual": "Omens",
+      "Breach": "Catalysts",
+      "Delirium": "Liquid Emotions",
+      "Abyss": "Abyssal Bones",
+      "UncutGems": "Uncut Gems",
+      "LineageSupportGems": "Lineage Gems",
+      "SoulCores": "Soul Cores"
+    }
+  },
+  "icons": {
+    "_comment": [
+      "Item icons for the result tooltip (decided by the maintainer 2026-12-05): downloaded from",
+      "GGG's image CDN only when a result row is hovered, one at a time, never in the",
+      "background; saved in userdata/icon_cache, the oldest deleted past the limits.",
+      "picture_pause_seconds: RePoE-fork's pictures (repoe-fork.github.io), only on the Build",
+      "page's Load pictures click, one at a time, this long between two downloads (decided by",
+      "the user 2026-12-08: 0.3 s; the code never goes below 0.3). A 429 or 503 answer stops",
+      "the downloads and its Retry-After is followed. rate_limit is for GGG's icons only."
+    ],
+    "host": "web.poecdn.com",
+    "path_prefixes": ["/gen/image/", "/image/"],
+    "rate_limit": "4:1:0",
+    "max_icon_bytes": 524288,
+    "cache_max_mb": 20,
+    "cache_max_files": 500,
+    "picture_pause_seconds": 0.3
+  }
+}

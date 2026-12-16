@@ -1,0 +1,12 @@
+# Item copy fixtures are real clipboard text with CRLF line endings: keep the bytes as they are.
+tests/fixtures/items/** -text
+# Unmodified third-party copies (poe.re's data and licence texts): keep the bytes as they are.
+data/poe2re/** -text
+LICENSE -text
+# The logo's picture and icon files (v0.40.0): binary, never converted.
+*.png binary
+*.ico binary
+# Windows scripts (v0.74.0): cmd needs CRLF for its labels; PowerShell files likewise.
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+*.iss text eol=crlf

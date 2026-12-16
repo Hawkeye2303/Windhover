@@ -1,0 +1,29 @@
+Item Class: Waystones
+Rarity: Rare
+Bleak Direction
+Waystone (Tier 16)
+--------
+Revives Available: 0 (augmented)
+Item Rarity: +30% (augmented)
+Pack Size: +22% (augmented)
+Monster Effectiveness: +16% (augmented)
+Waystone Drop Chance: +105% (augmented)
+--------
+Item Level: 83
+--------
+{ Prefix Modifier "Infernal" }
+Monsters deal 19(15-19)% of Damage as Extra Fire
+{ Prefix Modifier "Profane" }
+Monsters deal 15(15-19)% of Damage as Extra Chaos
+{ Prefix Modifier "Fleeting" }
+Monsters have 14(10-15)% increased Attack, Cast and Movement Speed
+{ Suffix Modifier "of Drought" }
+Players gain 31(35-30)% reduced Flask Charges
+{ Suffix Modifier "of Smothering" }
+Players have 40(40-36)% less Recovery Rate of Life and Energy Shield
+{ Suffix Modifier "of Evasion" (Tier: 1) }
+Monsters are Evasive
+--------
+Can be used in a Map Device, allowing you to enter a Map. Waystones can only be used once.
+--------
+Corrupted

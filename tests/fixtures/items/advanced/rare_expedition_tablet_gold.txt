@@ -1,0 +1,21 @@
+Item Class: Tablet
+Rarity: Rare
+Empyrean Directive
+Expedition Tablet
+--------
+Item Level: 81
+--------
+{ Implicit Modifier }
+Adds a Kalguuran Expedition to a Map
+10 uses remaining
+--------
+{ Prefix Modifier "Bountiful" (Tier: 1) }
+27(25-35)% increased Gold found in Map
+{ Prefix Modifier "Breeding" (Tier: 1) }
+6(5-7)% increased Pack Size in Map
+{ Suffix Modifier "of Runes" (Tier: 1) }
+Map contains 20(15-25)% increased number of Runic Monster Markers
+{ Suffix Modifier "of Shrines" (Tier: 1) }
+Map has 96(70-100)% increased chance to contain Shrines
+--------
+Can be used in a personal Map Device to add modifiers to a Map.

@@ -1,0 +1,61 @@
+{
+  "_comment": "The maintainer's second in-game panel of 2026-12-16 (dev 1.0.1.49), which worked: six Ancient Runes with four rune icons each ('1x' read as 'IX') and 'Unique Jewellery'. A crop of their screenshot at the size played, cut just left of the labels the app had drawn; the accent outline it drew round the best row (Shattering) stays on the parchment. Read at 0.75, 1.0, 1.33 and 1.5.",
+  "window": [
+    568,
+    754
+  ],
+  "played_at": [
+    568,
+    754
+  ],
+  "scales": [
+    0.75,
+    1.0,
+    1.33,
+    1.5
+  ],
+  "rows": [
+    [
+      "Ancient Rune of Decay",
+      1,
+      null,
+      "exchange"
+    ],
+    [
+      "Ancient Rune of Discovery",
+      1,
+      null,
+      "exchange"
+    ],
+    [
+      "Ancient Rune of Shattering",
+      1,
+      null,
+      "exchange"
+    ],
+    [
+      "Ancient Rune of the Titan",
+      1,
+      null,
+      "exchange"
+    ],
+    [
+      "Ancient Rune of Mechanism",
+      1,
+      null,
+      "exchange"
+    ],
+    [
+      "Ancient Rune of Detonation",
+      1,
+      null,
+      "exchange"
+    ],
+    [
+      "Unique Jewellery",
+      1,
+      null,
+      "not_on_exchange"
+    ]
+  ]
+}

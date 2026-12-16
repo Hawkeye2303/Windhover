@@ -1,0 +1,35 @@
+Item Class: Boots
+Rarity: Rare
+Onslaught Pace
+Sekhema Sandals
+--------
+Quality: +26% (augmented)
+Energy Shield: 359 (augmented)
+--------
+Requires: Level 80, 108 Int
+--------
+Sockets: S S 
+--------
+Item Level: 81
+--------
++1 Suffix Modifier allowed (rune)
+Can roll Chronomancy modifiers (rune)
+--------
+{ Prefix Modifier "Unassailable" (Tier: 1) — Energy Shield }
+99(92-100)% increased Energy Shield
+{ Prefix Modifier "Blazing" (Tier: 1) — Energy Shield }
++60(48-60) to maximum Energy Shield
+{ Crafted Prefix Modifier "Cheetah's" (Tier: 2) — Speed }
+30% increased Movement Speed
+{ Fractured Suffix Modifier "of Chronomancy" (Tier: 1) }
+30(24-30)% increased Cooldown Recovery Rate
+{ Suffix Modifier "of Archaeology" (Tier: 1) }
+16(15-18)% increased Rarity of Items found
+{ Suffix Modifier "of Obsidian Skin" (Tier: 2) }
++303(254-304) to Stun Threshold
+{ Desecrated Suffix Modifier "of Buffering" (Tier: 1) — Energy Shield }
+19(16-19)% increased Energy Shield Recharge Rate
+--------
+Corrupted
+--------
+Fractured Item

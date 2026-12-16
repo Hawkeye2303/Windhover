@@ -1,0 +1,12 @@
+Item Class: Amulet
+Rarity: Magic
+Reliable Lunar Amulet of the Mongoose
+--------
+Requires: Level 14
+--------
+Item Level: 22
+--------
++28 to maximum Energy Shield (implicit)
+--------
++48 to Accuracy Rating
++7 to Dexterity

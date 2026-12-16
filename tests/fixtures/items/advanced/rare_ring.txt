@@ -1,0 +1,24 @@
+Item Class: Rings
+Rarity: Rare
+Plague Whorl
+Amethyst Ring
+--------
+Requires: Level 60
+--------
+Item Level: 80
+--------
+{ Implicit Modifier — Chaos, Resistance }
++13(7-13)% to Chaos Resistance
+--------
+{ Prefix Modifier "Flaring" (Tier: 1) — Damage, Physical, Attack }
+Adds 19(12-19) to 22(22-32) Physical Damage to Attacks
+{ Prefix Modifier "Virile" (Tier: 1) — Life }
++117(100-119) to maximum Life
+{ Prefix Modifier "Flaming" (Tier: 5) — Damage, Elemental, Fire, Attack }
+Adds 12(12-13) to 20(18-20) Fire damage to Attacks
+{ Suffix Modifier "of the Arid" (Tier: 1) — Mana, Physical, Attack }
+Leech 6.51(6-6.9)% of Physical Attack Damage as Mana
+{ Suffix Modifier "of Eviction" (Tier: 4) — Chaos, Resistance }
++13(12-15)% to Chaos Resistance
+{ Suffix Modifier "of Archaeology" (Tier: 1) }
+16(15-18)% increased Rarity of Items found

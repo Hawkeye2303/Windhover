@@ -1,0 +1,870 @@
+"""What the price window shows for one parsed item: pure data, no Qt (tested without it).
+
+Layout ideas follow Exiled Exchange 2 (interaction only, our own code and look):
+- header chips: item class (base type <-> category), Corrupted / Not corrupted, Magic only /
+  Normal only (v0.79.27, RARITY_ONLY), other flags, and editable numbers for Item Level,
+  Sockets, Quality (Gem Level, Tier);
+- "N of M stats": ticked searchable rows;
+- rows: toggle, text, tier and kind badges, min and max. The same trade stat from several
+  mods (e.g. a hybrid's +Life and a single +Life) is one row with the summed value and
+  both tiers. Pseudo totals (resistances, attributes, life, ...) come first, unticked.
+
+Defaults (CLAUDE.md 4d, updated by the user 2026-12-05):
+- mods ticked (like EE2), or all unticked with the Settings option;
+  rune (augment) lines, waystone map mods and pseudo totals start unticked;
+- equipment: Armour / Evasion / Energy Shield totals ticked, the local defence mods they
+  cover unticked; weapons: total DPS ticked, physical / elemental DPS unticked, the local
+  damage mods (adds, % physical, local attack speed) unticked; total maximum Life ticked, its '+# to maximum Life' lines unticked;
+- min slightly below the value; 'lower is better' rolls (a waystone's range written
+  high-to-low, and negative values) get a max slightly above instead;
+- item level: a chip for equipment, on for normal and unidentified items; none for an
+  unidentified unique (1.0.1.2: item level doesn't change a unique's rolls);
+- sockets off; quality on for gems only; waystones: tier + summary properties on;
+- tablets: uses remaining on;
+- Currency Exchange items: the exchange layout instead (unit price, stack value).
+Nothing here searches: pricing/query_builder.py turns the state into a trade query.
+"""
+import math
+import re
+from dataclasses import dataclass, field
+
+from ..items import Item, StatLine
+from ..items.parser import default_rules
+from ..number_format import plain
+from ..pricing.exchange_ids import ExchangeMatch
+from ..pricing.manual_matches import any_fit
+from ..pricing.stat_match import TradeStats
+
+BELOW = 0.10
+"""'Slightly below': the default minimum is the value minus 10 % (whole numbers below 10
+keep their value, e.g. +2 to Level of all Projectile Skills)."""
+
+WAYSTONE_LABELS = {
+    "revives": "Revives Available", "item_rarity": "Item Rarity", "pack_size": "Pack Size",
+    "monster_rarity": "Monster Rarity", "monster_effectiveness": "Monster Effectiveness",
+    "waystone_drop_chance": "Waystone Drop Chance",
+}
+FLAG_DEFAULTS = {"corrupted": True, "twice_corrupted": True, "mirrored": True,
+                 "unidentified": True, "fractured": False, "sanctified": False}
+"""Start state of a flag chip shown for an item that has the flag (False: 'any')."""
+THREE_WAY_FLAGS = {"mirrored", "fractured", "sanctified"}
+"""Flags (besides Corrupted, always three-way) that cycle has it / doesn't / any.
+Twice Corrupted and Unidentified stay on/off."""
+THREE_WAY_TIP = "Click to cycle: has it, doesn't have it, any (no filter)"
+RARITY_ONLY = {"Magic": ("magic", "Magic only"), "Normal": ("normal", "Normal only")}
+"""v0.79.27 (the maintainer's request): a magic or normal item gets a chip, on by default, that
+searches only its own rarity (the site's type_filters.rarity "magic" / "normal"): with good
+mods it is worth more as a crafting base than a rare with the same lines. Off: the usual
+"nonunique" (normal, magic and rare). Rares and uniques get no chip."""
+SECTION_OF_KIND = {
+    "enchant": "Enchants", "enhancement": "Enchants", "corruption_enhancement": "Enchants",
+    "rune": "Augments", "implicit": "Implicit",
+}
+BADGE_ORIGINS = ("fractured", "crafted", "desecrated")
+"""The only mod kinds with a badge on their row, besides 'Pseudo' on pseudo totals (decided
+by the user 2026-12-05): no Explicit, Implicit, Vaal or Corrupted badge; enchant, augment
+and implicit lines sit in their own sections."""
+UNTICKED_SECTIONS = ("Enchants", "Augments", "Map mods")
+"""Rows of these sections start unticked (enchants such as 'Allocates <notable>': decided by
+the user 2026-12-05)."""
+NOT_EQUIPMENT_CLASSES = {"Waystones", "Tablet"}
+USES_STAT = "pseudo.pseudo_number_of_uses_remaining"
+SECTION_ORDER = ("Defences", "Damage", "Pseudo", "Waystone", "Tablet", "Enchants", "Implicit", "Augments", "Mods",
+                 "Map mods", "Not recognised")
+IDENTIFY_NOTE = "Unidentified: identify it (Scroll of Wisdom) for an exact price."
+"""On an unidentified magic or rare item (1.0.1.4): its price is that of unidentified
+copies of the base, a guess at what its hidden mods are worth."""
+PICK_NOTE = ("Unidentified unique: one of {n} uniques on this base. Click the one it is: "
+             "one search for its unidentified copies.")
+ONLY_UNIQUE_NOTE = "Only unique on this base: searched as {name}, unidentified copies."
+PICKED_NOTE = "You picked {name}: searched as its unidentified copies."
+NO_UNIQUE_KNOWN_NOTE = ("Unidentified unique: the trade site's item list names no unique on "
+                        "this base (Settings → Update trade data): searched as any unique "
+                        "of this base.")
+"""Notes of an unidentified unique (1.0.1.6, docs/price-checker.md "Unidentified
+uniques")."""
+NOT_RECOGNISED = "Not recognised"
+UNRECOGNISED_NOTE = ("Some of this item's text isn't recognised (new game text?): it's listed "
+                     "at the bottom and not searched.")
+
+
+@dataclass
+class Chip:
+    key: str
+    """'class', 'flag:corrupted', 'rarity', 'ilvl', 'sockets', 'quality', 'gem_level',
+    'tier'."""
+    mode: str
+    """'cycle' (click switches between options), 'toggle' (click turns it on/off), 'static'."""
+    options: tuple[str, ...]
+    """Label per choice; a 'toggle' chip has one."""
+    choice: int = 0
+    enabled: bool = True
+    value: float | None = None
+    """Editable minimum of a number chip (None: no number)."""
+    step: float = 1
+    tooltip: str = ""
+    any_choice: int | None = None
+    """A 'cycle' chip's choice that means 'any' (no filter); drawn as off."""
+
+    @property
+    def label(self) -> str:
+        return self.options[self.choice]
+
+    @property
+    def is_any(self) -> bool:
+        return self.any_choice is not None and self.choice == self.any_choice
+
+
+@dataclass
+class StatRow:
+    key: str
+    section: str
+    text: str
+    value: float | None = None
+    """The item's value (the sum when several mods give the same stat)."""
+    value_text: str = ""
+    min: float | None = None
+    max: float | None = None
+    enabled: bool = False
+    tiers: tuple[str, ...] = ()
+    kinds: tuple[str, ...] = ()
+    stat_id: str | None = None
+    stat_text: str = ""
+    """The trade site's text of stat_id (e.g. '# to maximum Life'; '(Local)' kept)."""
+    negate: bool = False
+    """The trade filter wants the value negated ('reduced' lines -> 'increased' stat)."""
+    filter: tuple[str, str] | None = None
+    """(filter group, key) for rows searched as a filter, e.g. waystone properties."""
+    note: str = ""
+    step: float = 1
+    fractured_id: str | None = None
+    """The site's fractured.stat_… id, for rows with a fractured line whose stat has one."""
+    fractured_only: bool = False
+    """The row's 'fractured only' toggle: searched with fractured_id instead of stat_id
+    (off by default: a ticked fractured line is searched as an explicit stat)."""
+    rule: str = ""
+    """How the line was matched (StatMatch.rule: exact, note, fixed number, count for one…)."""
+    unverified: bool = False
+    """Matched by a rule not yet checked on the trade site (shown as 'unverified match')."""
+    proven: int = 0
+    """Saved trade listings that showed this line with this stat id (data/stat_evidence.json)."""
+    stat_ids: tuple[str, ...] = ()
+    """Every stat the line's text fits when there are several (stat_id is the first): the
+    row is searched as a count group, at least 1 of them (UNVERIFIED)."""
+    stat_texts: tuple[str, ...] = ()
+    """The site's text of each of stat_ids."""
+    template: str = ""
+    """The item line's template (numbers as '#') when the row is one line: what a manual
+    match is saved under (pricing/manual_matches.py)."""
+    values: tuple[float, ...] = ()
+    """That line's numbers."""
+    kind: str = ""
+    """That line's mod kind (prefix, suffix, implicit, …)."""
+    not_on_site: bool = False
+    """Confirmed: a saved trade listing showed this line without a stat id."""
+    family: bool = False
+    """stat_ids are a count family: the same stat worded for one and for more."""
+    fixed_unique: bool = False
+    """A unique's line no trade stat fits (1.0.1.19): the site doesn't index it, and the
+    search by the unique's name covers it. Grey, unticked, no 'match…' and no right-click
+    choice (a wrong pick would be saved for every roll of the line)."""
+
+    @property
+    def manual(self) -> bool:
+        return self.rule == "manual"
+
+    @property
+    def can_choose_stat(self) -> bool:
+        """One item line (not a sum of several, not a pseudo or property row): a stat can
+        be chosen for it by hand (right-click), also over an automatic match; never on a
+        unique's line the site doesn't index."""
+        return bool(self.template and self.kind) and not self.fixed_unique
+
+    @property
+    def can_match_by_hand(self) -> bool:
+        """'no match known' (or a manual match, to change or remove it)."""
+        return bool(self.template) and (self.manual or (not self.searchable
+                                                        and not self.not_on_site
+                                                        and self.note == NO_MATCH))
+
+    @property
+    def count_group(self) -> bool:
+        return len(self.stat_ids) > 1
+
+    @property
+    def searchable(self) -> bool:
+        return bool(self.stat_id or self.filter)
+
+    @property
+    def search_id(self) -> str | None:
+        if self.fractured_only and self.fractured_id:
+            return self.fractured_id
+        return self.stat_id
+
+
+@dataclass
+class ExchangeView:
+    exchange_id: str
+    """Empty when the item is in the exchange catalogue but its id isn't known."""
+    stack: tuple[int, int] | None
+    verified: bool = True
+    unit_price: str = "—"
+    stack_value: str = "—"
+    detail: str = ""
+    """Under the prices: the traded range, volume and age of the price."""
+    message: str = ""
+    """e.g. 'Getting the exchange price…' or 'No recent exchange price (last 24 h).'"""
+    known: bool = True
+
+
+@dataclass
+class PriceView:
+    title: str
+    subtitle: str
+    rarity: str
+    info: str
+    chips: list[Chip] = field(default_factory=list)
+    rows: list[StatRow] = field(default_factory=list)
+    exchange: ExchangeView | None = None
+    notes: list[str] = field(default_factory=list)
+    category: str | None = None
+    """The trade category of the item's class: data/trade_matching.json, else the site's
+    downloaded category list by the class's name (v0.25.4)."""
+    base_unknown: bool = False
+    """The base type isn't on the trade site's downloaded list: never sent as the type
+    (searched by the category, else by rarity and mods; v0.25.4)."""
+    unrecognised: list[str] = field(default_factory=list)
+    """Item text the parser couldn't place (Item.unrecognised): listed, never searched."""
+    candidates: tuple[str, ...] = ()
+    """An unidentified unique's possible uniques, from the trade site's downloaded item list
+    (its base type; 1.0.1.6). Two or more: the window shows the picker until one is picked;
+    one: it is picked at once. Kept for this item only."""
+    picked: str | None = None
+    """The unique an unidentified unique is searched as (by name): picked on the picker, or
+    the only unique on its base."""
+    base: str = ""
+    """The item's base type (the title of an unidentified unique until one is picked)."""
+
+    @property
+    def picking(self) -> bool:
+        """An unidentified unique with several possible uniques and none picked yet: the
+        window shows the picker instead of a search."""
+        return len(self.candidates) > 1 and self.picked is None
+
+    def counts(self) -> tuple[int, int]:
+        """(ticked, all) searchable stat rows: the header's 'N of M stats'."""
+        searchable = [r for r in self.rows if r.searchable]
+        return sum(r.enabled for r in searchable), len(searchable)
+
+    def chip(self, key: str) -> Chip | None:
+        return next((c for c in self.chips if c.key == key), None)
+
+
+# ---- numbers ----
+
+def _fmt(value: float) -> str:
+    return plain(value)   # never in exponent form (v0.68.2)
+
+
+def _num(value: float) -> float:
+    return int(value) if float(value).is_integer() else round(value, 2)
+
+
+def slightly_below(value: float) -> float:
+    if isinstance(value, int) and abs(value) < 10:
+        return value
+    lowered = value - abs(value) * BELOW
+    return math.floor(lowered) if isinstance(value, int) else math.floor(lowered * 10) / 10
+
+
+def slightly_above(value: float) -> float:
+    if isinstance(value, int) and abs(value) < 10:
+        return value
+    raised = value + abs(value) * BELOW
+    return math.ceil(raised) if isinstance(value, int) else math.ceil(raised * 10) / 10
+
+
+def _step(value: float) -> float:
+    return 1 if isinstance(value, int) else 0.1
+
+
+def _line_value(stat: StatLine, slots: tuple[int, ...] | None = None) -> float | None:
+    """One number per line: the average for 'Adds # to #'; only the given numbers when the
+    trade stat's value is some of them (StatMatch.value_slots: an alias's "value", a number
+    the site writes into its text); none when the site's text has every number written in."""
+    if not stat.values:
+        return None
+    if slots is not None:
+        picked = [stat.values[i] for i in slots if i < len(stat.values)]
+        if not picked:
+            return None
+        return picked[0] if len(picked) == 1 else _num(sum(picked) / len(picked))
+    if len(stat.values) == 1:
+        return stat.values[0]
+    return _num(sum(stat.values) / len(stat.values))
+
+
+def _bounds(value: float | None, lower_is_better: bool) -> tuple[float | None, float | None]:
+    if value is None:
+        return None, None
+    if lower_is_better:
+        return None, slightly_above(value)
+    return slightly_below(value), None
+
+
+# ---- building ----
+
+def _info(item: Item) -> str:
+    parts = [item.item_class or item.rarity]
+    if item.item_level is not None:
+        parts.append(f"Item Level {item.item_level}")
+    if item.quality is not None:
+        parts.append(f"Quality +{item.quality}%"
+                     + (f" ({item.quality_kind})" if item.quality_kind else ""))
+    if item.stack_size:
+        parts.append(f"Stack {item.stack_size[0]}/{item.stack_size[1]}")
+    if item.unidentified_tier is not None:   # 1.0.1.5: shown, not searched yet
+        parts.append(f"Unidentified tier {item.unidentified_tier}")
+    return " · ".join(parts)
+
+
+def _kind_badge(mod) -> str:
+    """'Fractured' / 'Crafted' / 'Desecrated', else '' (no badge)."""
+    return mod.origin.capitalize() if mod.origin in BADGE_ORIGINS else ""
+
+
+TIER_LETTER = {"prefix": "P", "suffix": "S"}
+
+
+def _tier_badge(mod) -> str | None:
+    """'P1' / 'S2' (prefix / suffix, as the trade site shows them; decided by the maintainer
+    2026-12-05), 'T1' when the kind isn't known (plain copy)."""
+    if not mod.tier:
+        return None
+    return f"{TIER_LETTER.get(mod.kind, 'T')}{mod.tier}"
+
+
+def _is_equipment(item: Item) -> bool:
+    return (item.rarity in ("Normal", "Magic", "Rare", "Unique")
+            and item.item_class not in NOT_EQUIPMENT_CLASSES and item.waystone_tier is None)
+
+
+def at_max_quality(value: float, item: Item, max_quality: int = 20) -> float:
+    """The value at max quality, as the trade site compares physical damage and defences
+    (both verified by the user with real listings, 2026-12-05, incl. local and hybrid
+    '% increased' mods): shown value x (1 + max) / (1 + quality). Items at or above max
+    quality, and catalyst quality kinds, keep their value."""
+    if item.quality_kind is not None:
+        return value
+    quality = item.quality or 0
+    if quality >= max_quality:
+        return value
+    return value * (100 + max_quality) / (100 + quality)
+
+
+def round_half_up(value: float, digits: int = 0) -> float:
+    """Rounds .5 up, as the trade site shows DPS (336.405 -> 336.41; Python's round() gives
+    336.4 because of binary floats)."""
+    scale = 10 ** digits
+    return math.floor(value * scale + 0.5 + 1e-9) / scale
+
+
+def _dec1(value: float) -> str:
+    return _fmt(_num(round_half_up(value, 1)))
+
+
+TOTAL_KEY_PREFIX = {"Defences": "def", "Damage": "dps"}
+
+
+def _total_row(key: str, section: str, label: str, current: float, at_max: float,
+               max_quality: int, ticked: bool, digits: int) -> StatRow:
+    """A total searched as an equipment filter: the text shows both values when quality
+    changes it ('Physical DPS: 77.6 → 93.2 at Q20'); the minimum comes from the max-quality
+    value, which is what the trade site compares. Defences (whole numbers): the game scales
+    the exact defence, the item text shows it rounded, so ours can be 1 off the site's;
+    the minimum starts from the value rounded down (more results, never fewer)."""
+    show = _dec1 if digits else (lambda v: str(int(round_half_up(v))))
+    value = _num(round_half_up(at_max, digits)) if digits else int(round_half_up(at_max))
+    text = f"{label}: {show(current)}"
+    if show(current) != show(at_max):
+        text += f" → {show(at_max)} at Q{max_quality}"
+    low, _ = _bounds(value if digits else int(math.floor(at_max + 1e-9)), False)
+    return StatRow(f"{TOTAL_KEY_PREFIX[section]}:{key}", section, text, value, _fmt(value), low,
+                   enabled=ticked, filter=("equipment_filters", key),
+                   step=0.1 if digits else 1)
+
+
+def _defence_rows(item: Item, rules, ticked: bool) -> list[StatRow]:
+    """Armour / Evasion / Energy Shield as shown on the item (quality and local mods
+    included), searched as equipment_filters ar / ev / es at max quality (verified)."""
+    rows = []
+    for name, key in rules.defence_filters.items():
+        prop = item.property(name)
+        if prop is None or not prop.values or prop.values[0] <= 0:
+            continue
+        current = prop.values[0]
+        rows.append(_total_row(key, "Defences", name, current,
+                               at_max_quality(current, item, rules.max_quality),
+                               rules.max_quality, ticked, 0))
+    return rows
+
+
+DPS_ROWS = (("dps", "Total DPS"), ("pdps", "Physical DPS"), ("edps", "Elemental DPS"))
+
+
+def weapon_dps(item: Item, rules) -> dict[str, tuple[float, float]] | None:
+    """{'dps' | 'pdps' | 'edps': (shown value, value at max quality)} from the item's damage
+    lines: average hit x attacks per second. Verified against trade-site listings (user,
+    2026-12-05): elemental = fire + cold + lightning, total adds chaos, only physical
+    scales with quality. None when the item has no attack damage."""
+    aps = item.property(rules.weapon_aps)
+    if aps is None or not aps.values:
+        return None
+    per_kind = {"physical": 0.0, "elemental": 0.0, "chaos": 0.0}
+    for prop in item.properties:
+        kind = rules.weapon_damage.get(prop.name)
+        if kind and prop.values:   # 'min-max' pairs (several on a combined line): avg each
+            per_kind[kind] += sum(prop.values) / 2
+    speed = aps.values[0]
+    pdps = per_kind["physical"] * speed
+    pdps_max = at_max_quality(pdps, item, rules.max_quality)
+    rest = (per_kind["elemental"] + per_kind["chaos"]) * speed
+    if pdps + rest <= 0:
+        return None
+    edps = per_kind["elemental"] * speed
+    return {"dps": (pdps + rest, pdps_max + rest), "pdps": (pdps, pdps_max),
+            "edps": (edps, edps)}
+
+
+def _weapon_rows(item: Item, rules, ticked: bool) -> list[StatRow]:
+    """Total DPS ticked like mods, physical and elemental unticked (shown when > 0); each is
+    its own equipment_filters key (dps / pdps / edps), so any combination searches."""
+    dps = weapon_dps(item, rules)
+    if dps is None:
+        return []
+    return [_total_row(key, "Damage", label, *dps[key], rules.max_quality,
+                       ticked and key == "dps", 2)
+            for key, label in DPS_ROWS if round_half_up(dps[key][0], 2) > 0]
+
+
+def item_category(item: Item, rules, site=None) -> str | None:
+    """The trade category of the item's class: our table first, then the site's list."""
+    category = rules.categories.get(item.item_class or "") if rules else None
+    if category is None and site is not None:
+        category = site.category_for(item.item_class)
+    return category
+
+
+def _chips(item: Item, stats: TradeStats | None, category: str | None = None,
+           base_unknown: bool = False) -> list[Chip]:
+    chips: list[Chip] = []
+    rules = stats.rules if stats is not None else None
+    if item.rarity == "Unique" or item.rarity == "Gem":
+        label = item.item_class or item.rarity
+        if rules:
+            label = rules.category_labels.get(label, label)
+        chips.append(Chip("class", "static", (label,)))
+    else:
+        label = (rules.category_labels.get(item.item_class or "", item.item_class)
+                 if rules else item.item_class)
+        if base_unknown:   # never sent as the type: the class's category, if known
+            chips.append(Chip("class", "static", ((label or category) if category
+                                                  else item.base_type or item.rarity,),
+                              tooltip="This base type isn't on the trade site's list "
+                                      "(Settings → Update trade data)."))
+        elif category and item.base_type:
+            chips.append(Chip("class", "cycle", (item.base_type, label or category),
+                              tooltip="Search this base type, or click: any item of the class"))
+        else:
+            chips.append(Chip("class", "static", (item.base_type or item.rarity,)))
+    corrupted = "corrupted" in item.flags
+    chips.append(Chip("flag:corrupted", "cycle", ("Corrupted", "Not corrupted", "Corrupted: any"),
+                      choice=0 if corrupted else 1, any_choice=2, tooltip=THREE_WAY_TIP))
+    if item.rarity in RARITY_ONLY:
+        word = item.rarity.lower()
+        chips.append(Chip("rarity", "toggle", (RARITY_ONLY[item.rarity][1],), enabled=True,
+                          tooltip=f"On: only {word} items (a {word} base with good mods is "
+                                  f"worth more than a rare with the same lines). "
+                                  f"Off: normal, magic and rare."))
+    for flag, default in FLAG_DEFAULTS.items():
+        if flag != "corrupted" and flag in item.flags:
+            rule = rules.flags.get(flag, {}) if rules else {}
+            label = rule.get("label", flag.title())
+            if flag in THREE_WAY_FLAGS:
+                chips.append(Chip(f"flag:{flag}", "cycle",
+                                  (label, rule.get("off_label", f"Not {label.lower()}"),
+                                   f"{label}: any"),
+                                  choice=0 if default else 2, any_choice=2,
+                                  tooltip=THREE_WAY_TIP))
+            else:
+                chips.append(Chip(f"flag:{flag}", "toggle", (label,), enabled=default,
+                                  tooltip="On: must have it. Off: any."))
+    equipment = _is_equipment(item)
+    if item.waystone_tier is not None:
+        chips.append(Chip("tier", "toggle", ("Tier",), enabled=True, value=item.waystone_tier))
+    unidentified_unique = item.rarity == "Unique" and "unidentified" in item.flags
+    if equipment and item.item_level is not None and not unidentified_unique:
+        # 1.0.1.2: no Item Level on an unidentified unique (its level doesn't change a
+        # unique's rolls); unidentified rares and magic items keep it, on
+        chips.append(Chip("ilvl", "toggle", ("Item Level",), value=item.item_level,
+                          enabled=item.rarity == "Normal" or "unidentified" in item.flags))
+    if item.gem_level is not None and item.rarity == "Gem":
+        chips.append(Chip("gem_level", "toggle", ("Gem Level",), value=item.gem_level))
+    if item.sockets:
+        chips.append(Chip("sockets", "toggle", ("Sockets",), enabled=False, value=item.sockets))
+    if item.quality is not None:
+        chips.append(Chip("quality", "toggle", ("Quality",), enabled=item.rarity == "Gem",
+                          value=item.quality))
+    return chips
+
+
+@dataclass
+class _Line:
+    mod_index: int
+    stat: StatLine
+    mod: object
+    value: float | None
+    match: object   # StatMatch | None
+
+
+NO_MATCH = "no match known"
+NOT_ON_SITE = "not on the trade site"
+FIXED_UNIQUE = "fixed on this unique, not searchable"
+MANUAL_NOTE = "matched by you"
+
+
+def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[StatRow]:
+    uses_line = default_rules().uses_remaining
+    merged: dict[tuple[str, str], list[_Line]] = {}
+    order: list[tuple[str, str]] = []
+    for m_index, mod in enumerate(item.mods):
+        section = SECTION_OF_KIND.get(mod.kind, "Map mods" if item.waystone_tier else "Mods")
+        for s_index, stat in enumerate(mod.stats):
+            if item.uses_remaining is not None and uses_line.fullmatch(stat.text):
+                continue   # '10 uses remaining' is the Uses Remaining row
+            match = (stats.match(stat.template, mod.kind, item.item_class, stat.values)
+                     if stats else None)
+            key = (section, match.id) if match else (section, f"mod:{m_index}:{s_index}")
+            if key not in merged:
+                merged[key] = []
+                order.append(key)
+            slots = match.value_slots if match else None
+            value = (match.const_value if match and match.const_value is not None
+                     else _line_value(stat, slots))
+            merged[key].append(_Line(m_index, stat, mod, value, match))
+    rows = []
+    for section, ident in order:
+        lines = merged[(section, ident)]
+        first = lines[0]
+        values = [l.value for l in lines if l.value is not None]
+        value = _num(sum(values)) if values else None
+        if len(lines) == 1:
+            text = first.stat.text
+        else:   # same stat from several mods: the summed line
+            text = fill_template(first.stat.template,
+                         [sum(l.stat.values[i] for l in lines if len(l.stat.values) > i)
+                          for i in range(len(first.stat.values))])
+        # a negative value is a drawback (decided by the maintainer 2026-12-06): unticked, and a
+        # maximum slightly above it, so a search finds items at least as bad
+        negative = value is not None and value < 0
+        # A range written high-to-low ("30(35-30)% reduced Flask Charges") is how the game
+        # prints a negative stat. On a waystone such a line is a drawback for the player, so
+        # lower is better; elsewhere (relics: "Traps deal 5(7-5)% reduced Damage") the reduction
+        # is the bonus and a higher value is better.
+        lower_is_better = negative or (item.waystone_tier is not None and any(
+            r is not None and r[0] > r[1] for l in lines for r in l.stat.ranges))
+        low, high = _bounds(value, lower_is_better)
+        value_text = ""
+        if first.match is not None and first.match.value_slots is not None:
+            value_text = _fmt(value) if value is not None else ""
+        elif len(first.stat.values) > 1 and len(lines) == 1:
+            value_text = "–".join(_fmt(v) for v in first.stat.values) + f" (avg {_fmt(value)})"
+        elif value is not None:
+            value_text = _fmt(value)
+        tiers = tuple(t for l in lines if (t := _tier_badge(l.mod)))   # one per mod
+        kinds = tuple(k for k in dict.fromkeys(_kind_badge(l.mod) for l in lines) if k)
+        match = first.match
+        fractured_id = None
+        fractured = any(l.mod.origin == "fractured" for l in lines)
+        if match and not match.ambiguous and stats and fractured:
+            fractured_id = stats.fractured_id(match.id)
+        searchable = match is not None
+        default_on = mods_ticked and section not in UNTICKED_SECTIONS and not negative
+        unverified = bool(match and (not match.verified or match.ambiguous))
+        single = len(lines) == 1
+        off_site = bool(not searchable and stats and single and stats.not_on_site(
+            first.stat.template, first.mod.kind, item.item_class))
+        if match and match.rule == "manual":
+            note = MANUAL_NOTE
+        elif match and match.ambiguous:
+            note = f"any of {len(match.ids)} stats, unverified"
+        else:
+            note = "unverified match" if unverified else ""
+        fixed_unique = bool(not searchable and not off_site and stats and single
+                            and item.rarity == "Unique" and item.name
+                            and not any_fit(stats, first.stat.template, first.mod.kind,
+                                            item.item_class))
+        if not searchable:
+            note = ("" if not stats else NOT_ON_SITE if off_site
+                    else FIXED_UNIQUE if fixed_unique else NO_MATCH)
+        rows.append(StatRow(
+            f"stat:{section}:{ident}", section, text, value, value_text, low, high,
+            enabled=searchable and default_on, tiers=tiers, kinds=kinds,
+            stat_id=match.id if match else None, stat_text=match.text if match else "",
+            negate=bool(match and match.negate), fractured_id=fractured_id,
+            note=note, step=_step(value) if value is not None else 1,
+            rule=match.rule if match else "", unverified=unverified,
+            proven=match.proven if match else 0,
+            stat_ids=match.ids if match else (), stat_texts=match.texts if match else (),
+            template=first.stat.template if single else "",
+            values=tuple(first.stat.values) if single else (),
+            kind=first.mod.kind if single else "", not_on_site=off_site,
+            family=bool(match and match.family), fixed_unique=fixed_unique))
+    return rows
+
+
+_SIGNED_SLOT = re.compile(r"(?<![\w#.])([+-]?)#")
+"""A '#' with the line's sign; like the parser, a '-' right after a number or '#' is a
+dash ('Adds #-# Fire Damage'), not a sign."""
+
+
+def fill_template(template: str, values: list[float]) -> str:
+    """Display text: each '#' gets its value. A slot written with a sign ('+#', '-#': the
+    parser keeps the line's own sign, pseudo labels say '+#') gets the value's sign, '+' or
+    '-', never both ('+-20%' / '--40%' before); a slot without one shows the plain number.
+    For display only: stat ids are matched from the parser's template, never from this."""
+    it = iter(values)
+
+    def slot(m: re.Match) -> str:
+        value = _num(next(it, 0))
+        if not m.group(1):
+            return _fmt(value)
+        return ("-" if value < 0 else "+") + _fmt(abs(value))
+    return _SIGNED_SLOT.sub(slot, template)
+
+
+def _pseudo_rows(rows: list[StatRow], stats: TradeStats, ticked: bool) -> list[StatRow]:
+    """Totals from the matched lines (value per trade text), shown when they add something.
+    A 'lead' pseudo (total Life, total ES, total elemental resistance; total resistance,
+    shown only when the item has both elemental and chaos resistance: 'requires') is shown whenever one of its lines
+    is there, ticked like mods, and the lines it sums start unticked (trade_matching.json).
+    A negative total starts unticked with a maximum, and its lines keep their defaults."""
+    by_text: dict[str, list[float]] = {}
+    for r in rows:
+        if r.stat_text and r.value is not None and r.section != "Map mods":
+            by_text.setdefault(r.stat_text, []).append(-r.value if r.negate else r.value)
+    parts_of = {p["id"]: [(text, v * factor) for text, factor in p["terms"].items()
+                          for v in by_text.get(text, [])]
+                for p in stats.rules.pseudo}
+    out = []
+    for p in stats.rules.pseudo:
+        terms: dict[str, float] = p["terms"]
+        own = next(iter(terms))
+        parts = parts_of[p["id"]]
+        if not all(parts_of.get(r) for r in p.get("requires", ())):
+            continue   # e.g. total Resistance without chaos = the elemental total
+        lead = bool(p.get("lead"))
+        if not parts or (not lead and not p.get("show_always")
+                         and len(parts) == 1 and parts[0][0] == own):
+            continue
+        total = _num(sum(v for _, v in parts))
+        # negative totals count on the site too (verified 2026-12-06); a negative total is a
+        # drawback: unticked, a maximum, and its lines keep their own defaults
+        negative = total < 0
+        low, high = _bounds(total, negative)
+        out.append(StatRow(f"pseudo:{p['id']}", "Pseudo", fill_template(p["label"], [total]),
+                           total, _fmt(total), low, high, enabled=lead and ticked and not negative,
+                           kinds=("Pseudo",), stat_id=p["id"], step=_step(total)))
+        if lead and not negative:
+            for r in rows:
+                if r.stat_text in terms:
+                    r.enabled = False
+    return out
+
+
+def _unidentified_unique(view: PriceView, item: Item, site) -> None:
+    """Which uniques an unidentified unique can be (1.0.1.6): the trade site's downloaded
+    item list, by its base type; nothing is sent. One: searched as it at once; several: the
+    picker (PriceView.picking); none known: the old search, every unique of the base. Only
+    for rarity Unique: a rare of the same base (a rare Diamond) is searched as a rare."""
+    names = site.uniques_on(item.base_type) if site is not None else ()
+    if len(names) == 1:
+        view.candidates = tuple(names)
+        pick_unique(view, names[0], ONLY_UNIQUE_NOTE.format(name=names[0]))
+    elif names:
+        view.candidates = tuple(names)
+        view.notes.append(PICK_NOTE.format(n=len(names)))
+    else:
+        view.notes.append(NO_UNIQUE_KNOWN_NOTE)
+
+
+def pick_unique(view: PriceView, name: str, note: str | None = None) -> None:
+    """Search an unidentified unique as `name` (one of its candidates): its title becomes
+    the unique's name over the base, its note says so. Sends nothing."""
+    if name not in view.candidates:
+        raise ValueError(f"{name!r} isn't a unique on {view.base!r}")
+    _drop_unique_notes(view)
+    view.picked = name
+    view.title, view.subtitle = name, view.base
+    view.notes.append(note or PICKED_NOTE.format(name=name))
+
+
+def unpick_unique(view: PriceView) -> None:
+    """Back to the picker ("Choose another"): nothing picked, the base as the title."""
+    if len(view.candidates) < 2:
+        return
+    _drop_unique_notes(view)
+    view.picked = None
+    view.title, view.subtitle = view.base, ""
+    view.notes.append(PICK_NOTE.format(n=len(view.candidates)))
+
+
+def _drop_unique_notes(view: PriceView) -> None:
+    starts = tuple(t.split("{", 1)[0] for t in (PICK_NOTE, ONLY_UNIQUE_NOTE, PICKED_NOTE))
+    view.notes = [n for n in view.notes if not n.startswith(starts)]
+
+
+def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
+                     stats: TradeStats | None = None, *, mods_ticked: bool = True,
+                     site=None) -> PriceView:
+    """The window's content for one item. `stats` = the trade site's stat lists (None if
+    not downloaded: rows are shown but can't be searched); `site` = pricing.site_lists.
+    SiteLists (the downloaded base types and categories) or None."""
+    if isinstance(exchange, str):
+        exchange = ExchangeMatch(exchange)
+    title = item.name or item.base_type
+    subtitle = item.base_type if item.name else ""
+    view = PriceView(title, subtitle, item.rarity, _info(item))
+    if item.copy_format == "plain":
+        view.notes.append("Plain copy: this format isn't verified against the game yet.")
+    if not item.base_type_certain:
+        view.notes.append("Base type uncertain (Settings → Update trade data).")
+    if item.rarity in ("Magic", "Rare") and "unidentified" in item.flags:
+        view.notes.append(IDENTIFY_NOTE)
+    if exchange and (exchange.any_rarity or item.rarity not in ("Magic", "Rare", "Unique")):
+        view.exchange = ExchangeView(exchange.id, item.stack_size, exchange.verified,
+                                     known=exchange.known)
+        if not exchange.known:
+            view.exchange.message = ("No exchange price known yet: this item is traded on the "
+                                     "Currency Exchange, but its exchange id isn't in our list. "
+                                     "Exchange ↗ opens the exchange page.")
+        if not exchange.verified:
+            view.notes.append("Exchange id assumed for this level (not seen in exchange data yet).")
+        return view
+    if not stats:
+        view.notes.append("Trade stat lists not downloaded (Settings → Update trade data): "
+                          "mods can't be searched yet.")
+    rules = stats.rules if stats else None
+    view.category = item_category(item, rules, site)
+    view.base_unknown = bool(site is not None and item.base_type
+                             and site.knows_base(item.base_type) is False)
+    if view.base_unknown:
+        how = ("any item of its class" if view.category and item.rarity != "Unique"
+               else "its name" if item.rarity == "Unique" and item.name
+               else "its rarity and ticked mods")
+        view.notes.append(f"Base type “{item.base_type}” isn't on the trade site's list "
+                          f"(Settings → Update trade data): searched as {how}.")
+    if (rules and item.item_class and view.category is None and _is_equipment(item)
+            and item.rarity != "Unique" and not view.base_unknown):
+        view.notes.append(f"Item class “{item.item_class}” isn't in our data or the trade "
+                          f"site's categories: searched by its base type only.")
+    view.chips = _chips(item, stats, view.category, view.base_unknown)
+    view.base = item.base_type or ""
+    if item.rarity == "Unique" and "unidentified" in item.flags:
+        _unidentified_unique(view, item, site)
+
+    rows: list[StatRow] = []
+    for key, label in WAYSTONE_LABELS.items():
+        if key in item.waystone:
+            value = item.waystone[key]
+            low, _ = _bounds(value, False)
+            group_key = rules.waystone_filters.get(key) if rules else None
+            rows.append(StatRow(f"way:{key}", "Waystone", label, value, _fmt(value), low,
+                                enabled=group_key is not None,
+                                filter=("map_filters", group_key) if group_key else None,
+                                note="" if group_key else NOT_ON_SITE,
+                                step=_step(value)))
+    if item.uses_remaining is not None:
+        rows.append(StatRow("uses", "Tablet", "Uses Remaining", item.uses_remaining,
+                            str(item.uses_remaining), item.uses_remaining, enabled=True,
+                            stat_id=USES_STAT))
+    mod_rows = _mod_rows(item, stats, mods_ticked)
+    if rules and _is_equipment(item):
+        totals = []
+        for found, covered in ((_defence_rows(item, rules, mods_ticked), rules.local_defence_mods),
+                               (_weapon_rows(item, rules, mods_ticked), rules.local_weapon_mods)):
+            if found:   # the totals cover these local mods: they start unticked
+                totals += found
+                for r in mod_rows:
+                    if r.stat_text.removesuffix(" (Local)") in covered:
+                        r.enabled = False
+        rows = totals + rows
+    pseudo = _pseudo_rows(mod_rows, stats, mods_ticked) if stats else []
+    view.unrecognised = list(item.unrecognised)
+    unknown = [StatRow(f"unrec:{i}", NOT_RECOGNISED, line, note="not recognised")
+               for i, line in enumerate(view.unrecognised)]
+    if unknown:
+        view.notes.append(UNRECOGNISED_NOTE)
+    view.rows = pseudo + rows + mod_rows + unknown
+    view.rows.sort(key=lambda r: SECTION_ORDER.index(r.section))   # stable within sections
+    return view
+
+
+# ---- Currency Exchange prices (step 4) ----
+
+def fill_exchange(ex: ExchangeView, result, rates, config, now: float,
+                  lookback_hours: int = 24) -> None:
+    """Put a Currency Exchange price into the view (pure). `result` is a
+    pricing.prices.PriceResult or None (no trade in the look-back); `rates` the latest
+    hour's table, used to show every price in one display currency (pricing/money.py).
+    Stack value = unit price x stack size. Always shown as an estimate: the hour's traded
+    range, how many traded, and how old the price is."""
+    from ..pricing import money
+    from ..pricing.prices import response_age_text
+    if result is None:
+        ex.unit_price = ex.stack_value = "—"
+        ex.detail = ""
+        ex.message = (f"No recent exchange price (last {lookback_hours} h). "
+                      "Exchange ↗ opens the exchange page.")
+        return
+    table = rates or result.table
+    price = result.price
+    # a price from an earlier hour is measured in that hour's anchor: shown with the latest
+    # hour's rates only through a rate one of them has (v0.25.1), else with its own hour's
+    value = money.rebase(price.value, result.table, table)
+    if value is None:
+        table, value = result.table, price.value
+    factor = value / price.value if price.value else 1.0
+    unit = money.unit_for(value, table, config)
+    ex.unit_price = money.show(value, table, config, unit)
+    if ex.stack and ex.stack[0] > 1:
+        total = value * ex.stack[0]
+        ex.stack_value = money.show(total, table, config)
+    else:
+        ex.stack_value = ex.unit_price
+    parts = []
+    note = money.anchor_note(table, config)
+    if note:
+        parts.append(note)
+    if price.low is not None and price.high is not None:
+        low = money.show(price.low * factor, table, config, unit)
+        high = money.show(price.high * factor, table, config, unit)
+        parts.append(f"traded at {low} – {high}" if low != high else f"traded at {low}")
+    if price.volume_units is not None:
+        parts.append(f"{price.volume_units:,.0f} traded in that hour")
+    from ..pricing.exchange_rates import pair_notes   # 1.0.0.42: how the price was found
+    parts += pair_notes(price, {i: p.name for i, p in result.table.by_id.items()},
+                        dict(config.display))
+    if price.low_volume:
+        parts.append("thin market")
+    try:
+        hour_end = int(result.table.etag) + 3600
+        age = response_age_text(max(0.0, now - hour_end))
+        parts.append("price from the last full hour" if now - hour_end < 3600
+                     else f"price from {age}")
+    except (TypeError, ValueError):
+        parts.append(f"price from {response_age_text(result.age_seconds)}")
+    if result.stale:
+        parts.append("offline copy")
+    ex.detail = " · ".join(parts)
+    ex.message = "Priced on the Currency Exchange (no trade search). An estimate, not a quote."

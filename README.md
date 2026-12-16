@@ -1,0 +1,302 @@
+<p align="center">
+  <img src="src/windhover/ui/assets/logo.svg" width="96" alt="Windhover logo">
+</p>
+
+<h1 align="center">Windhover</h1>
+
+<p align="center">
+  A Path of Exile 2 overlay for Windows that tracks your maps, prices your items,
+  compares gear with your Path of Building build and writes your search regexes.
+</p>
+
+<p align="center">
+  <b><a href="https://github.com/Hawkeye2303/Windhover/releases/latest">Download the latest release</a></b>
+  · <a href="#fair-play">Fair play</a>
+  · <a href="LICENSE">MIT License</a>
+</p>
+
+This repository holds Windhover's source code and its releases. To play with it, download
+the installer from this repository's
+[Releases page](https://github.com/Hawkeye2303/Windhover/releases/latest); older installs
+update to it automatically. (Windhover-releases, the old download location, held the
+releases up to 1.0.1.)
+
+## A quick look
+
+<p align="center">
+  <img src="docs/images/overlay.png" width="482" alt="The map overlay, full and minimised">
+</p>
+<p align="center"><em>The map overlay: the running map, its timer and your session; minimised, just the timer.</em></p>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/price-check.png" alt="A price check"></td>
+    <td width="50%"><img src="docs/images/build-compare.png" alt="The build comparison"></td>
+  </tr>
+  <tr>
+    <td><em>Price check (Ctrl+D): the item's stats as search filters, the cheapest listings and an estimate.</em></td>
+    <td><em>Build comparison (Ctrl+Alt+B): what the item would change for your build, slot by slot.</em></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/images/exchange.png" width="440" alt="The currency exchange window">
+</p>
+<p align="center"><em>Currency exchange (Ctrl+Alt+E): the last hour's rates from GGG's own exchange data.</em></p>
+
+<img src="docs/images/session.png" alt="The Session page">
+<p align="center"><em>The Session page: your maps, their times and where the time went.</em></p>
+
+<img src="docs/images/find-upgrades.png" alt="Find upgrades on the Build page">
+<p align="center"><em>Find upgrades: which stats help your build most, one trade search, and every listing measured against your gear.</em></p>
+
+<img src="docs/images/runs-loot.png" alt="The Runs page with a run's loot open">
+<p align="center"><em>The Runs page: every map with its time, the loot you logged, its costs and the profit.</em></p>
+
+<img src="docs/images/regex-builder.png" alt="The waystone regex builder">
+<p align="center"><em>A regex builder: pick the mods you want or don't, copy the regex, paste it into the game's search box.</em></p>
+
+<img src="docs/images/regex-saved.png" alt="The Saved page">
+<p align="center"><em>The Saved page: your regexes as cards, in the order of the in-game wheel (Ctrl+Alt+R).</em></p>
+
+The pictures use made-up runs, builds and prices.
+
+## Features
+
+**Tracking**
+- Maps, bosses and league areas tracked by themselves from the game's log (`Client.txt`): time, deaths, level-ups.
+- A small overlay with the running map's timer and your session: maps, maps per hour, median time. It stays hidden until you press Ctrl+Alt+O.
+- The map timer pauses while you are in your hideout or a town (a switch in Settings); the session still counts that time.
+- Sessions and runs kept on your PC; maps played while the app was closed (up to 7 days) are added at the next start.
+
+**Price checks**
+- Ctrl+D on any item: its stats as filters, one trade search, the cheapest listings and an estimate; scroll to the end of the list for 10 more.
+- Currency, runes, omens and other stackables priced from GGG's own Currency Exchange data, across all of an item's markets.
+- A currency exchange window (Ctrl+Alt+E) with the last hour's rates.
+
+<p align="center">
+  <img src="docs/images/runeshape-pricing.png" width="480" alt="Runeshape rewards with their prices, quantities included, beside the game's Runeshape Combinations panel">
+</p>
+<p align="center"><em>Runeshape rewards priced in place, quantities included; Best marks the most valuable choice.</em></p>
+
+<p align="center">
+  <img src="docs/images/runeshape-confidence.png" width="480" alt="Runeshape rune rewards, with Best on a cheaper rune whose price rests on enough trades">
+</p>
+<p align="center"><em>Best goes to Ancient Rune of Shattering (3.2 ex), not Discovery (4.2 ex): Discovery's price rests on too few trades that hour (red), so it isn't trusted, while Shattering is the most valuable row with enough trades.</em></p>
+
+<p align="center">Optional, off by default; Settings → Hotkeys; reads the game window once per key press.</p>
+
+**Build comparison and upgrades**
+- Ctrl+Alt+B: compares an item with your Path of Building build: the item under the mouse, or, if nothing can be copied there, the item you last copied (for example from the trade site). Worked out by your own installed Path of Building.
+- Find upgrades: which stats would help a slot most, a trade search for them, and every listing compared with what you wear.
+
+**Loot and profit**
+- Loot mode: Ctrl+Alt+C logs the hovered item to the map you are running, valued at that hour's exchange rates.
+- Waystone and tablet costs per map; revenue, costs and profit per run, per day and in total.
+
+**Regex**
+- Builders for waystones, tablets, relics and items, with this project's own regex engine.
+- Saved regexes, and an in-game wheel (Ctrl+Alt+R) that copies one with a click.
+
+Also: F5 takes you to your hideout. Each hotkey can be changed, or switched off, in Settings → Hotkeys.
+
+## Themes
+
+Four themes. Settings → Appearance picks one for the **main window** and one for the
+**in-game windows**, separately, and applies it at once.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/theme-gold.png" alt="The Gold theme"></td>
+    <td width="50%"><img src="docs/images/theme-blue.png" alt="The Blue theme"></td>
+  </tr>
+  <tr>
+    <td><em><b>Gold</b>, the default: warm and quiet, gold on near-black, a menu on the left.</em></td>
+    <td><em><b>Blue</b>: cool and crisp, rounded cards on deep navy and a slim icon bar.</em></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/theme-violet.png" alt="The Violet theme"></td>
+    <td><img src="docs/images/theme-yule.png" alt="The Yule theme"></td>
+  </tr>
+  <tr>
+    <td><em><b>Violet</b>: dusky and ornate, engraved plates and a menu along the top.</em></td>
+    <td><em><b>Yule</b>: Christmas. Pine green, a velvet-red menu, snow and lights.</em></td>
+  </tr>
+</table>
+
+**Yule** goes all out: snow falls over the main window, garlands with bows, baubles and lights
+hang across its top and lie on every in-game window, the Session figures and the price
+estimate are wrapped as presents, the logo wears a Santa hat, and the minimised overlay and
+the regex wheel sit inside a wreath.
+
+<p align="center">
+  <img src="docs/images/yule-popups.png" alt="The build comparison and the currency exchange in Yule">
+</p>
+<p align="center"><em>Every in-game window gets its garland; clicks go straight through it.</em></p>
+
+<table>
+  <tr>
+    <td width="58%"><img src="docs/images/yule-ingame.png" alt="The overlay in Yule, full and minimised in its wreath"></td>
+    <td width="42%"><img src="docs/images/yule-wheel.png" alt="The regex wheel in its wreath"></td>
+  </tr>
+  <tr>
+    <td><em>The overlay with its garland, and minimised: the logo in its hat, inside a wreath.</em></td>
+    <td><em>The regex wheel (Ctrl+Alt+R) in its wreath.</em></td>
+  </tr>
+</table>
+
+Yule's snow and twinkling lights stop while the game is in front, so they never cost the game
+anything; over the game the decorations stand still (an opt-in lets the lights twinkle in town
+and your hideout). Each part can be switched off in Settings → Appearance.
+
+<img src="docs/images/settings-appearance.png" alt="Settings, Appearance">
+<p align="center"><em>Settings → Appearance: one theme for the main window, one for the in-game windows.</em></p>
+
+## Fair play
+
+Windhover only acts when you press a key or click: one action per key press, no automated
+gameplay, and it keeps to the trade site's rate limits. Like other price-check tools, it uses
+the trade site's own search. As with every third-party tool, GGG doesn't officially endorse
+it. The details: [docs/rules.md](docs/rules.md).
+
+## What it reads
+
+- **Hotkeys work only while the game is the window in front.** Everywhere else your keys are left alone.
+- **One action per key press.** A hotkey sends at most one thing to the game (one item copy, or the `/hideout` command), and only when you press it. Never from a timer, never from the log.
+- **One clipboard read per key press**, right after the copy. The clipboard is never watched.
+- **It never reads the game's memory or the game's files**, and injects nothing into the game. From the game it reads its log file.
+- **The screen only with the Runeshape option on** (Settings → Hotkeys, under the price key; off by default): once per press of the price key, one picture of the game window's left part, where the Runeshape panel is. The picture stays in memory and is dropped after the read.
+- **Price checks use the trade site's own search**, the way your browser does. It isn't an official, documented API. Windhover searches only when you press the price key or click, follows the limits the site sends in its answers and sends no login cookie.
+- **Everything stays on your PC.** No account, no login, no telemetry.
+
+The in-app page "What this tool reads" lists everything it reads, sends and writes, and
+when. Its text is in [src/windhover/ui/pages/reads.py](src/windhover/ui/pages/reads.py).
+
+## Installing
+
+Download `Windhover-<version>-setup.exe` from the
+[latest release](https://github.com/Hawkeye2303/Windhover/releases/latest) and run it.
+It installs Windhover for your Windows user only, without administrator rights, into
+`%LOCALAPPDATA%\Programs\Windhover`, with a Start menu entry (a desktop shortcut if you tick
+it).
+
+- **Your data** lives in `%LOCALAPPDATA%\Windhover`.
+- **Uninstall** in Settings → Apps: it closes a running Windhover, removes the program, the
+  shortcuts and the registry entries it wrote, and asks once whether to delete your data too,
+  with **Keep my data** first.
+- **Updates:** Windhover asks GitHub for the latest release once a day at start (About lets
+  you switch that off and check by hand). A new version shows a banner in the main window and
+  one Windows notification, never while the game is in front; **Download and install** fetches
+  it and installs it only after its signature and checksum match.
+
+## Building from source
+
+You need Windows 10 or 11, **Python 3.13** (64-bit, from python.org) and, for the build
+features, [Path of Building for PoE2](THIRD_PARTY_NOTICES.md#path-of-building-community-poe2-code-mit)
+installed.
+
+**Run it from source.** Clone this repository (or "Download ZIP"), open a terminal in its
+folder and run:
+
+```
+py -3.13 -m venv .venv
+.venv\Scripts\python -m pip install PySide6==6.12.1 -e .
+.venv\Scripts\pythonw -m windhover
+```
+
+Windhover sits in the tray; its menu opens the main window. At the first start a short setup
+walks through the game data, the league, the game's log (`Client.txt`, found by itself in
+Steam's libraries, the Epic Games Launcher or the standalone client's folder), your character
+names, Path of Building and the hotkeys (every step can be skipped). Only one copy runs at a
+time. A source copy keeps its data in the `userdata` folder beside the code. If you move or
+rename the folder later, delete `.venv` and run the install command again.
+
+**Generate game data.** This repository leaves out two bulk files of game text (it belongs to
+Grinding Gear Games): the regex builders' data (`data/regex_own/`) and the Currency Exchange
+item names (`data/currency_names.json`). Make them once, before the first start:
+
+```
+.venv\Scripts\python tools\generate_game_data.py --contact "your GitHub profile or e-mail"
+```
+
+It lists what it will download and asks first: RePoE-fork's PoE2 export
+(`repoe-fork.github.io`, one file every 2 s), 28 hours of GGG's Currency Exchange data
+(`web.poecdn.com`, one a second) and item names from the community wiki
+(`www.poe2wiki.net`, one request every 2 s). Every request carries your contact in its
+User-Agent, as GGG's developer policy asks, so give your own. Building the regex data takes a
+few minutes. `--check` only says what is missing; with the data present it does nothing.
+Without it the app still starts, but the regex builders only say that their data is missing,
+Find upgrades needs it as well, and exchange items have no names until
+Settings → Update item names.
+
+**Run the tests:**
+
+```
+.venv\Scripts\python -m tests.run_all
+```
+
+The tests never reach the network. Tests that need the generated game data, your own Path of
+Building, saved builds or game samples are skipped, with the reason, when those aren't there.
+
+**Build the installer:**
+
+```
+set WINDHOVER_CONTACT=your GitHub profile or e-mail
+tools\build_installer.bat
+```
+
+It first makes the game data if it is missing (as above; the variable is its contact).
+Everything it downloads or makes stays in `.build-tools\` (git-ignored): a Python 3.13
+environment with the exact, hash-checked versions in `packaging\build-requirements.txt`,
+and Inno Setup (downloaded only when missing, after asking; its checksum and signature are
+checked before it runs). The result is `.build-tools\installer\Windhover-<version>-setup.exe`.
+An installer you build yourself isn't signed: only the official releases carry the release
+signature that the app's updater checks.
+
+## Browser extension (optional)
+
+Logged out, the trade site refuses some searches the app would like to run (Best mix's
+weighted searches above all). The optional browser extension in `extension/` passes the
+listings your own, logged-in browser loaded back to the app, which compares them with your
+build like its own results. It sends no request of its own, never clicks, searches or
+whispers, never reads cookies, ignores live searches and works only on
+the Path of Exile 2 trade site's search pages (`www.pathofexile.com/trade2/search/poe2`);
+everywhere else it does nothing and its icon is grey.
+
+The extension comes with Windhover: the installed program keeps it in
+`%LOCALAPPDATA%\Programs\Windhover\browser-extension` (a source copy uses its `extension`
+folder), and each release also offers it alone as `Windhover-extension-<version>.zip` (unpack
+it into a folder of its own). Chrome, Edge or Brave loads it from that folder in five steps:
+
+1. In Windhover, click **Settings → Browser extension → Install** (once: two small files and
+   one registry value per browser, for your Windows user only; Brave reads Chrome's;
+   **Remove** takes them away).
+2. Open `chrome://extensions` in Chrome, `edge://extensions` in Edge or `brave://extensions`
+   in Brave.
+3. Turn on **Developer mode** (Chrome and Brave: the switch at the top right; Edge: in the
+   left column).
+4. Click **Load unpacked**.
+5. Pick the extension folder. **Settings → Browser extension** shows it and has an
+   **Open extension folder** button.
+
+Pin the extension: its badge is green with the number of listings passed on, amber when the
+app isn't running, red when the helper isn't installed. **After an update of Windhover**,
+press **Reload** on the Windhover extension in `chrome://extensions` (`edge://extensions`,
+`brave://extensions`): updates rewrite the folder, but the browser keeps running the old copy
+until then.
+
+## Credits and licence
+
+Windhover is released under the [MIT License](LICENSE).
+Copyright (c) 2026 The Windhover contributors.
+
+It builds on the work of others, with thanks:
+
+- **Path of Building Community (PoE2):** the build comparison runs your own installed copy; a small part of its code is adapted here (MIT).
+- **ExileLens:** the way to talk to Path of Building is adapted from it (MIT).
+- **Qt / PySide6:** the whole interface (LGPL).
+- **RePoE-fork:** the data the regex builders are built from, and item names and pictures.
+
+Details, sources and licence texts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+This product isn't affiliated with or endorsed by Grinding Gear Games in any way.

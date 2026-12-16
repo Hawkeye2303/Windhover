@@ -1,0 +1,27 @@
+Item Class: Charms
+Rarity: Unique
+Rite of Passage
+Golden Charm
+--------
+Quality: +10% (augmented)
+Lasts 1.10 (augmented) Seconds
+Consumes 80 of 80 Charges on use
+Currently has 80 Charges
+15% increased Rarity of Items found
+--------
+Requires: Level 50
+--------
+Item Level: 80
+--------
+{ Implicit Modifier }
+Used when you kill a Rare or Unique enemy — Unscalable Value
+--------
+{ Unique Modifier — Charm }
+Possessed by Spirit Of The Owl for 20(10-20) seconds on use
+--------
+To become a warrior and a hunter, each young
+Azmeri must prove themselves before the Spirit.
+--------
+Used automatically when condition is met. Can only hold charges while in belt. Refill at Wells or by killing monsters.
+--------
+Corrupted

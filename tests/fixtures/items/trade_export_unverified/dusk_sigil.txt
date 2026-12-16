@@ -1,0 +1,17 @@
+Item Class: Ezomyte Staff
+Rarity: Unique
+Dusk Vigil
+Ashen Staff
+--------
+Grants Skill: Level 15 Firebolt
+Grants Skill: Level 15 Ember Fusillade
+--------
+Sockets: S S
+--------
+Item Level: 68
+--------
+Gain 39% of Damage as Extra Fire Damage
+87% increased Spell Damage
+Gain 6 Life per enemy killed
+25% increased Mana Regeneration Rate
+Trigger Ember Fusillade Skill on casting a Spell
