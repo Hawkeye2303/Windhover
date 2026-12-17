@@ -134,7 +134,9 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                                "festive_twinkle_ingame")),
                  ("1.0.1.14", ("browser_extension_noted",)),
                  ("1.0.1.22", ("runeshape_read", "runeshape_save_crops")),
-                 ("1.0.2.15", ("price_req_level_ticked",)))
+                 ("1.0.2.15", ("price_req_level_ticked",)),
+                 ("1.0.4.5", ("update_check_periodic",)),
+                 ("1.0.4.6", ("update_notified_version",)))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -151,7 +153,10 @@ moved key Ctrl+D as the user's own). 1.0.0.44: the three `festive_` keys of the 
 `feature/remnant-ocr`): `runeshape_read` and `runeshape_save_crops` (the Runeshape check,
 docs/remnant-ocr.md; main 1.0.1 ignores and keeps them, and never reads the screen).
 1.0.2.15: `price_req_level_ticked` (the Required Level chip; main 1.0.2 ignores and keeps
-it, and has no such chip)."""
+it, and has no such chip). 1.0.4.5: `update_check_periodic` (the update check every 10
+minutes; main 1.0.4 ignores and keeps it, and checks only at start). 1.0.4.6:
+`update_notified_version` (the version the tray notification was last shown for; main
+1.0.4 ignores and keeps it)."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -514,8 +519,18 @@ class Settings:
     when the app starts: one request for the public repository's latest release. On by
     default since 1.0.0 (off from v0.75.0 to v0.79.27; a saved value is kept); off, nothing
     is checked but on the click."""
+    update_check_periodic: bool = True
+    """About → Updates "Check for updates every 10 minutes" (1.0.4.5, the maintainer's request
+    for 1.0.5): while the app runs, one request for the latest release at start and then
+    every 10 minutes (with GitHub's ETag: an unchanged answer is a 304; a 403/429's reset
+    time obeyed). On by default; off, only the check at start (update_check_daily) remains.
+    1.0.4 ignores the key and keeps it."""
     update_last_check: str = ""
     """When the last check answered (ISO time, UTC), for the daily check."""
+    update_notified_version: str = ""
+    """The last version the tray notification "<app> <version> is available" was shown for
+    (1.0.4.6), so a restart doesn't notify again for the same version; a newer one notifies
+    once. 1.0.4 ignores the key and keeps it."""
     update_repository: str = ""
     """The GitHub repository whose releases are the updates; "" = the built-in one
     (windhover.UPDATE_REPOSITORY; since 1.0.2 the public source repository, and a saved

@@ -475,6 +475,41 @@ class MoreListingsTests(unittest.TestCase):
         self.assertEqual(c.fetch_more(more), (more, []))   # nothing left: nothing sent
         self.assertEqual(len(transport.requests), 3)
 
+    def test_listings_the_site_no_longer_has_are_counted(self):
+        """1.0.4.2 (the maintainer's screenshot: 8 listings of 10 fetched): the fixture's
+        answer for 10 ids has a `gone` entry (a5), a `null` and only 7 entries, so 5
+        listings came back and 5 are missing; fetched - missing == listings."""
+        c, transport, clock, check = self.first()
+        self.assertEqual((check.fetched, len(check.listings), check.missing), (10, 5, 5))
+        self.assertEqual([l.id for l in check.listings], ["a1", "a2", "a3", "a4", "a7"])
+
+    def test_load_more_after_missing_ones_neither_skips_nor_repeats(self):
+        """The next page starts after the ids asked for, not after the listings that came
+        back: a11 and a12 (a11 sold meanwhile, `null`), and every id asked once."""
+        page = fixture("trade_fetch.json")
+        a12 = dict(page["result"][0], id="a12")
+        c, transport, clock, check = self.first(ok({"result": [None, a12]}, FETCH_LIMITS))
+        more, new = c.fetch_more(check)
+        self.assertTrue(transport.requests[-1][1].startswith(
+            "https://www.pathofexile.com/api/trade2/fetch/a11,a12?"))
+        self.assertEqual([l.id for l in new], ["a12"])
+        self.assertEqual((more.fetched, len(more.listings), more.missing, more.more),
+                         (12, 6, 6, 0))
+        asked = [i for _, url, *_ in transport.requests if "/fetch/" in url
+                 for i in url.split("/fetch/")[1].split("?")[0].split(",")]
+        self.assertEqual(asked, [f"a{n}" for n in range(1, 13)])   # each once, in order
+        again = c.price_check(base_type_query("Corsair Cap"), LEAGUE)
+        self.assertTrue(again.from_cache)
+        self.assertEqual(again.missing, 6)   # the cache keeps the count
+
+    def test_nothing_missing_when_every_id_comes_back(self):
+        page = fixture("trade_fetch.json")
+        full = {"result": [dict(page["result"][0], id=f"a{n}") for n in range(1, 11)]}
+        c, transport, clock = client(ok(fixture("trade_search.json"), SEARCH_LIMITS),
+                                     ok(full, FETCH_LIMITS))
+        check = c.price_check(base_type_query("Corsair Cap"), LEAGUE)
+        self.assertEqual((len(check.listings), check.missing), (10, 0))
+
     def test_more_is_kept_in_the_cache(self):
         page = fixture("trade_fetch.json")
         c, transport, clock, check = self.first(ok(page, FETCH_LIMITS))
@@ -643,6 +678,47 @@ class RateLimitLogTests(unittest.TestCase):
             entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
             self.assertEqual([e.get("other") for e in entries],
                              [None, None, {"recent": 16, "old": 0}, None])
+
+    def test_each_fetch_logs_how_many_were_asked_for_and_came_back(self):
+        """1.0.4.4 (a friend's 8 listings of 10): a Search and a Load more through the real
+        client and log, into a file. The fixture's answer for 10 ids has 5 listings, a
+        `null`, a `gone` and is 3 entries short; the Load more of a11 and a12 gets a12 only.
+        Counts only: no id, no price, no name in the file."""
+        import tempfile
+        from pathlib import Path
+        from windhover.pricing.ratelog import RateLimitLog
+        from tests.test_pricing_base import REAL_FETCH, REAL_SEARCH
+        a12 = dict(fixture("trade_fetch.json")["result"][0], id="a12")
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "trade_rate_limits.log"
+            clock = Clock()
+            transport = FakeTransport(ok(fixture("trade_search.json"), REAL_SEARCH),
+                                      ok(fixture("trade_fetch.json"), REAL_FETCH),
+                                      ok({"result": [None, a12]}, REAL_FETCH))
+            c = TradeClient(transport, lambda: UA, clock=clock, sleep=clock.sleep,
+                            log=RateLimitLog(path, clock=clock))
+            check = c.price_check(base_type_query("Corsair Cap"), LEAGUE,
+                                  by="price check: Search")
+            more, new = c.fetch_more(check, by="price check: Load more")
+            text = path.read_text(encoding="utf-8")
+            entries = [json.loads(line) for line in text.splitlines()]
+        self.assertEqual([e["kind"] for e in entries], ["search", "fetch", "fetch"])
+        self.assertNotIn("asked", entries[0])   # a search has no such counts
+        counts = [{k: e[k] for k in ("asked", "got", "null", "gone", "left_out") if k in e}
+                  for e in entries[1:]]
+        self.assertEqual(counts, [{"asked": 10, "got": 5, "null": 1, "gone": 1, "left_out": 3},
+                                  {"asked": 2, "got": 1, "null": 1}])
+        self.assertEqual((counts[0]["got"], counts[1]["got"]), (len(check.listings), len(new)))
+        for secret in ("a12", "a1,", "Ab3dEf9Gh", "ExampleSeller", "Corsair"):
+            self.assertNotIn(secret, text)
+
+    def test_fetch_counts_of_odd_answers(self):
+        from windhover.pricing.ratelog import fetch_counts
+        self.assertEqual(fetch_counts(b'{"result":[{"id":"a"},{"id":"b"}]}', 2),
+                         {"asked": 2, "got": 2})
+        self.assertEqual(fetch_counts(b"not json", 10), {"asked": 10})
+        self.assertEqual(fetch_counts(b'{"result":[]}', 10),
+                         {"asked": 10, "got": 0, "left_out": 10})
 
     def write(self, log, clock, n, every=5.0, refused=()):
         """n lines `every` s apart; the indexes in `refused` are 429 answers."""

@@ -187,6 +187,25 @@ class UniquePickerTests(UiTestCase):
         self.assertTrue(w.other_unique_button.isVisibleTo(w))
         self.assertFalse(w.typing)                              # no keyboard taken
 
+    def test_a_pick_never_deletes_the_clicked_tile_inside_its_own_click(self):
+        """1.0.5 (the release's full run: an access violation now and then on a tile's
+        click): the pick replaces the price window's body from inside the tile's mouse
+        event, so the old body (and the tile) must live until Qt's next pass."""
+        import shiboken6
+        from PySide6.QtCore import QCoreApplication, QEvent
+        app, _transport, _ = self.open_picker()
+        tile = self.tiles(app)["Megalomaniac"]
+        old_body = app.price_window.scroll.widget()
+        app.pick_unique("Megalomaniac")                  # as the tile's click calls it
+        self.assertTrue(shiboken6.isValid(tile))          # still there after the swap
+        self.assertTrue(shiboken6.isValid(old_body))
+        self.assertFalse(old_body.isVisible())
+        self.assertIsNot(app.price_window.scroll.widget(), old_body)
+        self.assertIs(old_body.parent(), app.price_window)   # under the window, not top-level
+        self.wait_jobs(app)
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.assertFalse(shiboken6.isValid(tile))          # gone on Qt's next pass
+
     def test_choose_another_sends_nothing_and_the_next_click_is_one_more_search(self):
         app, transport, _ = self.open_picker()
         w = app.price_window

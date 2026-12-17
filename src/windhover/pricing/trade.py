@@ -337,6 +337,11 @@ class PriceCheck:
     oddly is dropped, so this can be more than len(listings))."""
     key: tuple = field(default=(), compare=False)
     """Its cache key: fetch_more keeps the cached entry up to date."""
+    missing: int = 0
+    """Ids fetched that brought no listing (1.0.4.2): the site's answer had `null` for them
+    or marked them `gone` (sold or taken down between the search and the fetch), or left
+    them out. `fetched - missing == len(listings)`; the next page still starts at
+    `fetched`, so nothing is skipped or fetched twice."""
 
     @property
     def more(self) -> int:
@@ -588,10 +593,11 @@ class TradeClient:
 
     def _send(self, kind: str, method: str, path: str, body: dict | None,
               on_wait: Callable[[float], None] | None, endpoint: str = "",
-              by: str = "") -> Any:
+              by: str = "", asked: int | None = None) -> Any:
         """endpoint: the path's template for the log (1.0.2.3: "/api/trade2/fetch/{ids}",
         never the league, ids or query); by: the user's action that sent it, for the log
-        (1.0.2.5: "price check: Search", "Find upgrades: Load more", ...)."""
+        (1.0.2.5: "price check: Search", "Find upgrades: Load more", ...); asked: a fetch's
+        number of ids, so its log line counts what came back (1.0.4.4)."""
         headers = {"User-Agent": self.user_agent(), "Accept": "application/json"}
         data = None
         if body is not None:
@@ -615,7 +621,7 @@ class TradeClient:
                               ip_version=getattr(resp, "ip_version", ""), body=resp.body,
                               filters=body_filters(body) if kind == "search" else None,
                               endpoint=f"{method} {endpoint or path}", block=block, by=by,
-                              others=self.limiter.others_seen(kind))
+                              others=self.limiter.others_seen(kind), asked=asked)
         if resp.status == 429:
             raise RateLimited(self.limiter.wait_time(kind), restricted=True,
                               unknown_scope=self.limiter.unknown_scope_for() > 0,
@@ -651,7 +657,8 @@ class TradeClient:
         check_ids(ids, search_id)   # never send something malformed
         path = (self.config.fetch_path.format(ids=",".join(ids))
                 + f"?query={quote(search_id, safe='')}")
-        raw = self._send("fetch", "GET", path, None, on_wait, self.config.fetch_path, by)
+        raw = self._send("fetch", "GET", path, None, on_wait, self.config.fetch_path, by,
+                         asked=len(ids))
         if self.on_raw_fetch is not None:
             self.on_raw_fetch(raw)
         return parse_fetch(raw)
@@ -667,7 +674,7 @@ class TradeClient:
         if cached is not None:
             return PriceCheck(cached.search, cached.listings, cached.estimates,
                               cached.browser_url, from_cache=True, fetched=cached.fetched,
-                              key=key)
+                              key=key, missing=cached.missing)
         # One Search = one search + one fetch: neither is sent unless both can go within
         # max_wait_seconds (a search whose fetch couldn't follow would be wasted)
         wait, reason, kind = self.search_hold()
@@ -688,7 +695,7 @@ class TradeClient:
                                    on_wait=on_wait, by=by)
         check = PriceCheck(result, tuple(listings), estimate(listings),
                            self.open_in_browser_url(query, league), fetched=len(wanted),
-                           key=key)
+                           key=key, missing=max(0, len(wanted) - len(listings)))
         self.cache.put(key, check)
         return check
 
@@ -711,7 +718,8 @@ class TradeClient:
                               on_wait=on_wait, by=by)
         listings = check.listings + tuple(new)
         more = PriceCheck(check.search, listings, estimate(listings), check.browser_url,
-                          fetched=check.fetched + len(ids), key=check.key)
+                          fetched=check.fetched + len(ids), key=check.key,
+                          missing=check.missing + max(0, len(ids) - len(new)))
         if check.key:
             self.cache.put(check.key, more)
         return more, new

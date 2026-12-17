@@ -36,6 +36,11 @@ line says which of the user's actions sent it (`by`: "price check: Search", "pri
 picker", "price check: Load more", "Find upgrades: Search", "Find upgrades: Load more",
 "loot mode", "Update trade data"; "price check: second page" until 1.0.2.6, when a Search
 fetched a second page by itself).
+
+Since 1.0.4.4 (a friend's price check showed 8 listings after a fetch of 10): every answered
+fetch says how many listings it asked for and how many came back (`asked`, `got`), and why
+the rest didn't (`null`: the site had nothing for the id, `gone`: marked sold or taken down,
+`left_out`: the answer was shorter than the ids asked); counts only, never an id.
 """
 import json
 import threading
@@ -78,6 +83,24 @@ def _json_field(body: bytes, key: str):
     except (ValueError, UnicodeDecodeError):
         return None
     return data.get(key) if isinstance(data, dict) else None
+
+
+def fetch_counts(body: bytes, asked: int) -> dict:
+    """A fetch answer's counts (1.0.4.4): {"asked": 10, "got": 8, "null": 2}; "null",
+    "gone" and "left_out" only when not 0. `got` counts what trade.parse_fetch keeps (an
+    entry that is neither null nor marked gone). Nothing else of the body."""
+    out: dict = {"asked": int(asked)}
+    result = _json_field(body, "result")
+    if not isinstance(result, list):
+        return out
+    null = sum(1 for e in result if not e)
+    gone = sum(1 for e in result if e and isinstance(e, dict) and e.get("gone"))
+    out["got"] = len(result) - null - gone
+    for key, n in (("null", null), ("gone", gone),
+                   ("left_out", max(0, int(asked) - len(result)))):
+        if n:
+            out[key] = n
+    return out
 
 
 def refusal_details(headers: Mapping[str, str], body: bytes) -> dict:
@@ -166,10 +189,11 @@ class RateLimitLog:
     def response(self, kind: str, status: int, headers: Mapping[str, str], *,
                  ip_version: str = "", body: bytes = b"", filters: int | None = None,
                  endpoint: str = "", block=None, by: str = "",
-                 others: tuple[int, int] = (0, 0)) -> None:
+                 others: tuple[int, int] = (0, 0), asked: int | None = None) -> None:
         """filters: a search's number of filters (v0.62.5; only the number). endpoint: the
         method and path template; block: the ratelimit.Block this response set (1.0.2.3);
-        others: (recent, old) requests from other tools this answer revealed (1.0.2.9)."""
+        others: (recent, old) requests from other tools this answer revealed (1.0.2.9);
+        asked: a fetch's number of ids, for its counts (1.0.4.4, `fetch_counts`)."""
         entry = {"kind": kind, "status": status, "headers": rate_limit_headers(headers)}
         if endpoint:
             entry["endpoint"] = endpoint
@@ -184,6 +208,8 @@ class RateLimitLog:
                 complexity = _json_field(body, "complexity")
                 if isinstance(complexity, (int, float)):
                     entry["complexity"] = complexity
+            elif kind == "fetch" and asked is not None:
+                entry.update(fetch_counts(body, asked))
         else:
             entry.update(refusal_details(headers, body))
             entry["header_names"] = header_names(headers)

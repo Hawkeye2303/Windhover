@@ -1989,7 +1989,7 @@ class PriceWindow(QWidget):
                 self._exchange_body(body, view)
             else:
                 self._rows_body(body, view)
-        self.scroll.setWidget(body)
+        self._set_body(body)
         # 1.0.1.12: a picked unidentified unique with nothing to filter: no empty list
         self.scroll.setVisible(not (view.picked is not None and not view.rows))
         exchange = view.exchange is not None
@@ -2047,7 +2047,7 @@ class PriceWindow(QWidget):
         self._sections = []
         body = QWidget(objectName="body")
         QVBoxLayout(body).setContentsMargins(0, 0, 0, 0)
-        self.scroll.setWidget(body)
+        self._set_body(body)
         self.scroll.show()
         for widget in (self.search_button, self.trade_button, self.results.mode, self.budget,
                        self.other_unique_button, *self.bound_heads):
@@ -2094,6 +2094,19 @@ class PriceWindow(QWidget):
             # it only on the next event pass, after _fit measured the header without it
             # (the replaced item's buttons were then drawn over the rows)
         self.chips_box.setVisible(bool(view.chips))
+
+    def _set_body(self, body: QWidget) -> None:
+        """The scroll area's new content. The old one is taken out, kept hidden under this
+        window and deleted on Qt's next pass, never at once (1.0.5, found by the release's
+        full run): `setWidget` deleted it at once, and a picker tile's click replaces the
+        body from inside that tile's own mouse event, so Qt went on with a freed tile (an
+        access violation, now and then, since 1.0.1.7)."""
+        old = self.scroll.takeWidget()   # Qt makes it parentless and hidden
+        if old is not None:
+            old.hide()
+            old.setParent(self)   # owned by the window (never a top-level) until deleted
+            old.deleteLater()
+        self.scroll.setWidget(body)
 
     def _unique_picker_body(self, view: PriceView) -> UniquePicker:
         """One tile per possible unique (ui/unique_picker.py): picture and name, no prices,
@@ -2282,7 +2295,7 @@ class PriceWindow(QWidget):
             return
         body = QWidget(objectName="body")
         self._exchange_body(body, self.view)
-        self.scroll.setWidget(body)
+        self._set_body(body)
         self._fit()
 
     def _exchange_body(self, body: QWidget, view: PriceView) -> None:

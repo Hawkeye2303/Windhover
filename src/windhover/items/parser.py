@@ -20,10 +20,12 @@ from .model import Item, Mod, Property, Requirements, StatLine
 
 ITEM_TEXT_FILE = DATA_DIR / "item_text.json"
 
-# A number with an optional roll range: 15(10-20), 9.09(9-9.9), 29(30-25), -1.
-# Not part of a word ('Tier1') or of a longer number.
+# A number with an optional roll range: 15(10-20), 9.09(9-9.9), 29(30-25), -1; or with its
+# one fixed value in brackets (1.0.4.3): a corrupted unique's "Gain 13(12)% ..." and "every
+# 1.2(1) seconds" are the value now (13, 1.2) and the unique's normal value (12, 1), read as
+# the range 12-12. Not part of a word ('Tier1') or of a longer number.
 _NUMBER = re.compile(r"(?<![\w.])([+-]?)(\d+(?:\.\d+)?)"
-                     r"(?:\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\))?")
+                     r"(?:\((-?\d+(?:\.\d+)?)(?:-(-?\d+(?:\.\d+)?))?\))?")
 _PLAIN_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _ANNOTATION = re.compile(r" \(([a-z]+)\)$")
 _KEY_VALUE = re.compile(r"^([^:]+): (.+)$")
@@ -117,6 +119,8 @@ def parse_stat_line(line: str, rules: ItemText | None = None) -> StatLine:
     def template_part(m: re.Match) -> str:
         sign, number, low, high = m.groups()
         values.append(-_number(number) if sign == "-" else _number(number))
+        if low is not None and high is None:   # '13(12)': the one fixed value
+            high = low
         ranges.append((_number(low), _number(high)) if low is not None else None)
         return sign + "#"
 

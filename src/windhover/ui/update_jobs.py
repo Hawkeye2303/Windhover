@@ -10,14 +10,23 @@ from .. import updater
 
 
 class UpdateCheckJob(QThread):
-    def __init__(self, repository: str, contact: str, transport=None, folder: Path | None = None):
+    def __init__(self, repository: str, contact: str, transport=None, folder: Path | None = None,
+                 etag: str = "", now: float | None = None):
+        """etag: the last answer's (1.0.4.5, the 10-minute check): an unchanged release is
+        GitHub's 304, `not_modified`."""
         super().__init__()
         self.repository = repository
         self.contact = contact
         self.transport = transport
         self.folder = folder
+        self.etag = etag
+        self.now = now   # the app's clock, for a 403/429's wait
         self.release: updater.Release | None = None
         self.message = ""
+        self.not_modified = False
+        self.new_etag = ""
+        self.retry_at: float | None = None
+        """A 403/429's time before which GitHub isn't asked again (epoch seconds)."""
 
     def cancel(self) -> None:
         pass   # one short request; Jobs.shutdown waits for it
@@ -26,9 +35,13 @@ class UpdateCheckJob(QThread):
         try:
             if self.folder is not None:
                 updater.remove_old(self.folder)   # installers of this or older versions
-            self.release = updater.latest_release(self.repository, self.contact, self.transport)
+            answer = updater.check_latest(self.repository, self.contact, self.transport,
+                                          self.etag, self.now)
+            self.release, self.new_etag = answer.release, answer.etag
+            self.not_modified = answer.not_modified
         except updater.UpdateError as exc:
             self.message = str(exc)
+            self.retry_at = exc.retry_at
         except ValueError as exc:   # a repository that isn't one
             self.message = str(exc)
         except Exception as exc:   # never a silent end: say what happened

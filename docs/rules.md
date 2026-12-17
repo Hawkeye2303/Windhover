@@ -96,10 +96,13 @@ and each list is used only by the code that needs it (tests check this).
   the hosts and asks; the same pace and honest User-Agent, with the builder's own contact.
 - **Item pictures** (`repoe-fork.github.io`): only from the Build page's "Load pictures"
   button, one at a time with at least 0.3 s between two, stopped by a 429 or 503 answer.
-- **Updates** (GitHub): one request for the latest release, on About's "Check for updates" or
-  once a day at start while that box is ticked. The installer is downloaded only on the click
-  "Download and install", and run only after its Ed25519 signature and SHA-256 checksum
-  match.
+- **Updates** (GitHub): one request for the latest release, on About's "Check for updates",
+  at start, and every 10 minutes while the app runs (one small request to GitHub, on by
+  default, can be turned off on the About page; an unchanged answer is GitHub's tiny "not
+  modified", and a refusal's wait is obeyed). A new version shows a banner and one
+  notification, never while the game is in front. The installer is downloaded only on the
+  click "Download and install", and run only after its Ed25519 signature and SHA-256
+  checksum match.
 - poe.ninja is not used: its API asks desktop apps to go through their own backend, and this
   tool has none.
 

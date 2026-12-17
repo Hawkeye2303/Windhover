@@ -3521,7 +3521,10 @@ class PriceResultsTests(UiTestCase):
         self.wait_jobs(app)
         self.assertEqual(transport.count("/fetch/"), 1)
         self.assertTrue(w.results.more_available)
-        self.assertEqual(w.results.more_line.text(), "Showing 5 of 37")
+        # 1.0.4.2: the fixture's fetch brought 5 of the 10 ids asked (a `gone`, a `null`,
+        # three left out): said in one line, so the numbers add up
+        self.assertEqual(w.results.more_line.text(), "Showing 5 of 37. 5 listings were sold "
+                                                     "or taken down before they loaded.")
         self.assertEqual(w.results.more_button.text(), "Load 2 more")
         self.assertTrue(w.results.more_button.isVisibleTo(w))
         self.qt.processEvents()
@@ -3534,6 +3537,41 @@ class PriceResultsTests(UiTestCase):
         w.results._want_more()                            # nothing left: nothing sent
         self.wait_jobs(app)
         self.assertEqual(transport.count("/fetch/"), 2)
+
+    def test_missing_listings_are_said_under_the_list(self):
+        """1.0.4.2 (the maintainer's screenshot: "Showing 8 of 246" after a fetch of 10):
+        the ids that brought no listing are said in one calm line, the count follows Load
+        more, and a full answer says nothing extra."""
+        from tests.pricing_fakes import fixture, ok
+        from windhover.ui.result_view import missing_note
+        self.assertEqual(missing_note(0), "")
+        self.assertEqual(missing_note(1), "1 listing was sold or taken down before it loaded.")
+        self.assertEqual(missing_note(2),
+                         "2 listings were sold or taken down before they loaded.")
+        page = fixture("trade_fetch.json")
+        entry = page["result"][0]
+        ten = {"result": [dict(entry, id=f"a{n}") for n in range(1, 9)] + [None, None]}
+        last = {"result": [None, dict(entry, id="a12")]}
+        transport = RoutingTransport(ok(fixture("trade_search.json")), ok(ten),
+                                     ok(self.digest()))
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(len(w.results.result_rows), 8)
+        self.assertEqual(w.results.more_line.text(), "Showing 8 of 37. 2 listings were sold "
+                                                     "or taken down before they loaded.")
+        self.assertEqual(w.results.more_button.text(), "Load 2 more")   # a11, a12
+        transport.answers["/api/trade2/fetch/"] = ok(last)   # a11 sold meanwhile
+        w.results.more_button.click()
+        self.wait_jobs(app)
+        self.assertTrue(any("/fetch/a11,a12?" in u for u in transport.requests))
+        self.assertEqual(len(w.results.result_rows), 9)
+        self.assertEqual(w.results.more_line.text(),
+                         "Showing 9: the trade site sends only the first 12 of 37. Narrow "
+                         "the search for the rest. 3 listings were sold or taken down "
+                         "before they loaded.")
 
     def test_more_never_loads_for_changed_filters_or_another_item(self):
         from tests.pricing_fakes import fixture, ok

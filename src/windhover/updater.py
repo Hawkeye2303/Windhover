@@ -27,6 +27,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -49,6 +50,14 @@ MAX_SIGNATURE = 1024
 MAX_INSTALLER = 512 * 1024 * 1024
 MAX_NOTES = 20000
 MAX_REDIRECTS = 3
+PERIODIC_SECONDS = 600
+"""1.0.4.5: while the app runs and "Check for updates every 10 minutes" is ticked, one check
+of the latest release every 10 minutes (with the ETag: an unchanged answer is GitHub's
+empty 304)."""
+LIMIT_FALLBACK_SECONDS = 3600
+"""A 403 or 429 that names no reset time and no Retry-After: no check before an hour."""
+_ETAG = re.compile(r'(?:W/)?"[\x21\x23-\x7e]{0,200}"')
+"""An ETag as GitHub sends it (a quoted string, maybe weak); anything else is never sent."""
 REDIRECTS = (301, 302, 303, 307, 308)
 _VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?")
 _SLUG = re.compile(r"(?:https?://)?(?:www\.)?(?:github\.com/)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)"
@@ -56,7 +65,21 @@ _SLUG = re.compile(r"(?:https?://)?(?:www\.)?(?:github\.com/)?([A-Za-z0-9_.-]+)/
 
 
 class UpdateError(Exception):
-    """Something the user is told, in plain words (nothing was installed)."""
+    """Something the user is told, in plain words (nothing was installed). retry_at: for a
+    403/429, the time (epoch seconds) before which GitHub must not be asked again."""
+
+    def __init__(self, message: str, retry_at: float | None = None):
+        super().__init__(message)
+        self.retry_at = retry_at
+
+
+@dataclass(frozen=True)
+class Answer:
+    """One check's answer (1.0.4.5): the release (None when unchanged), the answer's ETag
+    for the next check, and whether GitHub said "not modified" (304)."""
+    release: "Release | None"
+    etag: str = ""
+    not_modified: bool = False
 
 
 @dataclass(frozen=True)
@@ -152,32 +175,50 @@ def headers(contact: str, accept: str = "application/vnd.github+json") -> dict:
     return {"User-Agent": agent, "Accept": accept, "X-GitHub-Api-Version": "2022-11-28"}
 
 
-def _limited(response) -> UpdateError:
+def _limited(response, now: float | None = None) -> UpdateError:
+    """A 403 or 429: said in words, with the time before which nothing is asked again
+    (Retry-After, else GitHub's X-RateLimit-Reset, else LIMIT_FALLBACK_SECONDS; 1.0.4.5)."""
+    now = time.time() if now is None else now
     reset = response.header("x-ratelimit-reset")
     wait = response.header("retry-after")
     if wait and wait.isdigit():
-        return UpdateError(f"GitHub asks to wait {int(wait)} s before the next check.")
+        return UpdateError(f"GitHub asks to wait {int(wait)} s before the next check.",
+                           retry_at=now + int(wait))
     if reset and reset.isdigit():
         at = datetime.fromtimestamp(int(reset), timezone.utc).astimezone()
         return UpdateError(f"GitHub's limit for checks from this network is reached: try "
-                           f"again after {at:%H:%M}.")
-    return UpdateError("GitHub refused the check for now: try again later.")
+                           f"again after {at:%H:%M}.", retry_at=max(float(reset), now))
+    return UpdateError("GitHub refused the check for now: try again later.",
+                       retry_at=now + LIMIT_FALLBACK_SECONDS)
 
 
 def latest_release(repository: str, contact: str, via=None) -> Release:
     """The repository's latest release (one request). UpdateError when there is none or it
     lacks its signed files."""
+    return check_latest(repository, contact, via).release
+
+
+def check_latest(repository: str, contact: str, via=None, etag: str = "",
+                 now: float | None = None) -> Answer:
+    """One request for the repository's latest release (1.0.4.5). With `etag` (the last
+    answer's), GitHub answers 304 when nothing changed: Answer(None, etag, True). A 403/429
+    raises UpdateError with its retry_at; never retried here."""
     slug = repository_slug(repository)
     via = via or transport()
+    sent = headers(contact)
+    if etag and _ETAG.fullmatch(etag):
+        sent["If-None-Match"] = etag
     try:
-        response = via.send("GET", API.format(slug=slug), headers(contact), None)
+        response = via.send("GET", API.format(slug=slug), sent, None)
     except HttpError as exc:
         raise UpdateError(f"GitHub couldn't be reached ({exc}).") from None
+    if response.status == 304 and "If-None-Match" in sent:
+        return Answer(None, etag, True)
     if response.status == 404:   # no release yet, or a repository not public (yet)
         raise UpdateError(f"Couldn't check for updates: github.com/{slug} has no public "
                           "release yet. Nothing to do; it is checked again later.")
     if response.status in (403, 429):
-        raise _limited(response)
+        raise _limited(response, now)
     if response.status != 200:
         raise UpdateError(f"GitHub answered {response.status}: try again later.")
     try:
@@ -196,9 +237,12 @@ def latest_release(repository: str, contact: str, via=None) -> Release:
     for url in (assets[names.installer], assets[names.manifest], assets[names.signature]):
         if not url.startswith(f"https://github.com/{slug}/releases/download/"):
             raise UpdateError(f"Release {tag} points somewhere else, so it isn't offered.")
-    return Release(text, tag, str(data.get("body") or "")[:MAX_NOTES],
-                   str(data.get("html_url") or f"https://github.com/{slug}/releases"),
-                   assets[names.installer], assets[names.manifest], assets[names.signature])
+    release = Release(text, tag, str(data.get("body") or "")[:MAX_NOTES],
+                      str(data.get("html_url") or f"https://github.com/{slug}/releases"),
+                      assets[names.installer], assets[names.manifest],
+                      assets[names.signature])
+    new_etag = response.header("etag") or ""
+    return Answer(release, new_etag if _ETAG.fullmatch(new_etag) else "")
 
 
 def _get_small(url: str, contact: str, via, limit: int) -> bytes:

@@ -23,9 +23,10 @@ WHAT = ("A personal Path of Exile 2 overlay: map and session tracking from the g
         "search regexes with regex builders, and a hideout hotkey. Local-first: no accounts, "
         "no telemetry; everything stays in this tool's userdata folder.")
 TEXT_WIDTH = 880
-UPDATES = ("Asks GitHub for this repository's latest release only when you click Check for "
-           "updates, or once a day at start when the box below is ticked. Nothing else runs "
-           "in the background, and nothing is downloaded without your click.")
+UPDATES = ("Asks GitHub for this repository's latest release when you click Check for "
+           "updates, at start, and every 10 minutes while this app runs when the boxes below "
+           "are ticked: one small request each time. Nothing is downloaded or installed "
+           "without your click.")
 NOTES_SHOWN = 4000   # characters of a release's notes shown here
 
 
@@ -112,6 +113,13 @@ class UpdatesPanel(QWidget):
         self.daily.setToolTip("On by default. One request to GitHub at start, at most once "
                               "a day; untick it and nothing is checked but on the click.")
         self.daily.toggled.connect(self._daily_toggled)
+        self.periodic = QCheckBox("Check for updates every 10 minutes")
+        self.periodic.setToolTip(
+            "On by default. While this app runs: one small request to GitHub at start and "
+            "every 10 minutes (an unchanged answer is tiny). A new version shows the banner "
+            "and one notification, never over the game; nothing is downloaded until you "
+            "click. Untick it and only the check at start remains.")
+        self.periodic.toggled.connect(self._periodic_toggled)
         self.repository = kit.LineField(
             "The GitHub repository whose releases are checked: owner/name or its address. "
             "Empty: the default.")
@@ -128,7 +136,7 @@ class UpdatesPanel(QWidget):
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(8)
         for item in (self.about, self.status, buttons, self.notes_title, self.notes,
-                     self.daily, repo, self.repository_note):
+                     self.daily, self.periodic, repo, self.repository_note):
             if isinstance(item, QWidget):
                 col.addWidget(item)
             else:
@@ -163,6 +171,9 @@ class UpdatesPanel(QWidget):
         self.daily.blockSignals(True)
         self.daily.setChecked(app.settings.update_check_daily)
         self.daily.blockSignals(False)
+        self.periodic.blockSignals(True)
+        self.periodic.setChecked(app.settings.update_check_periodic)
+        self.periodic.blockSignals(False)
         if not self.repository.hasFocus():
             self.repository.setText(app.settings.update_repository)
 
@@ -190,6 +201,10 @@ class UpdatesPanel(QWidget):
 
     def _daily_toggled(self, on: bool) -> None:
         self.app.settings.update_check_daily = on
+        self.app.settings.save(self.app.settings_path)
+
+    def _periodic_toggled(self, on: bool) -> None:
+        self.app.set_periodic_update_check(on)
         self.app.settings.save(self.app.settings_path)
 
     def _repository_set(self) -> None:

@@ -383,9 +383,12 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "is shown (a list closed or replaced gets no more); a picture that is missing "
               "or fails leaves the name alone. They are kept in <i>userdata/icon_cache</i>, "
               "so the next time sends nothing.")
-         + _p("<b>Check for updates</b> (About page), and once a day at start while "
-              "\"Check for updates once a day at start\" is ticked there (on normally; untick "
-              "it and nothing is checked but on the click): one request to "
+         + _p("<b>Check for updates</b> (About page); at start and then every 10 minutes "
+              "while this tool runs, while \"Check for updates every 10 minutes\" is ticked "
+              "there (on normally; the unchanged answer is GitHub's tiny \"not modified\", "
+              "and a refusal's wait is kept); untick it and only the check at start remains, "
+              "once a day while \"Check for updates once a day at start\" is ticked (untick "
+              "both and nothing is checked but on the click): each time one request to "
               "<b>api.github.com</b> for the latest release of the repository set on the "
               "About page (normally the project's public repository on GitHub, whose "
               "releases are the signed installers). Only when a newer version is found and you click "
@@ -452,7 +455,8 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "connection used IPv4 or IPv6 (never the address) and, for a refused request, "
                "which server answered, the names of the headers it sent (never their values "
                "or any cookie), the site's whole error answer (its code and message) and how "
-               "long the site made this tool wait, and how many filters a search had; no "
+               "long the site made this tool wait, how many filters a search had, and for a "
+               "fetch how many listings it asked for and how many came back; no "
                "queries, items, prices or sellers);",
                "<i>trade_rate_state.json</i> (when this tool's last trade requests went out and "
                "any wait the site imposed, so a restart keeps to the limits; times only);",

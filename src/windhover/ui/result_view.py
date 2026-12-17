@@ -133,6 +133,16 @@ def converter(table: PriceTable | None, config: PricingConfig,
     return convert
 
 
+def missing_note(missing: int) -> str:
+    """The calm line for listings the trade site no longer had when they were fetched
+    (1.0.4.2, `PriceCheck.missing`): "" when none."""
+    if missing <= 0:
+        return ""
+    if missing == 1:
+        return "1 listing was sold or taken down before it loaded."
+    return f"{missing} listings were sold or taken down before they loaded."
+
+
 def result_rows(listings: Iterable[Listing], now: datetime,
                 convert: Converter | None = None) -> list[ResultRow]:
     rows = []

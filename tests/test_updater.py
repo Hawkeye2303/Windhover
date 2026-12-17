@@ -407,6 +407,90 @@ class HostRuleTests(unittest.TestCase):
             path.write_text(json.dumps({"update_check_daily": False}), encoding="utf-8")
             self.assertIs(Settings.load(path).update_check_daily, False)
         self.assertEqual((s.update_last_check, s.update_repository), ("", ""))
+        self.assertTrue(s.update_check_periodic)   # 1.0.4.5: on by default
+
+    def test_the_new_key_backs_the_settings_up_first(self):
+        """1.0.4.5: a file saved by 1.0.4 (no update_check_periodic) is copied to backups/
+        before the first save that adds the key, once."""
+        from windhover.config.settings import Settings
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            Settings().save(path)
+            for name in (path, path.with_name("settings.full.json")):
+                data = json.loads(name.read_text(encoding="utf-8"))
+                data.pop("update_check_periodic", None)   # as 1.0.4 writes it
+                name.write_text(json.dumps(data), encoding="utf-8")
+            Settings.load(path).save(path)
+            backups = sorted(p.name for p in (Path(folder) / "backups").iterdir()
+                             if "1.0.4.5" in p.name)
+            self.assertEqual(len(backups), 2)   # settings.json and settings.full.json
+            self.assertTrue(json.loads(path.read_text(encoding="utf-8"))["update_check_periodic"])
+
+    def test_the_notified_version_backs_the_settings_up_first(self):
+        """1.0.4.6: a file without update_notified_version (as 1.0.4 and 1.0.4.5 write it)
+        is copied to backups/ before the first save that adds the key, once; a file that
+        has it is read back."""
+        from windhover.config.settings import Settings
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "settings.json"
+            Settings().save(path)
+            for name in (path, path.with_name("settings.full.json")):
+                data = json.loads(name.read_text(encoding="utf-8"))
+                data.pop("update_notified_version", None)
+                name.write_text(json.dumps(data), encoding="utf-8")
+            settings = Settings.load(path)
+            self.assertEqual(settings.update_notified_version, "")
+            settings.update_notified_version = "1.0.5"
+            settings.save(path)
+            backups = sorted(p.name for p in (Path(folder) / "backups").iterdir()
+                             if "1.0.4.6" in p.name)
+            self.assertEqual(len(backups), 2)   # settings.json and settings.full.json
+            self.assertEqual(Settings.load(path).update_notified_version, "1.0.5")
+            Settings.load(path).save(path)
+            self.assertEqual(len([p for p in (Path(folder) / "backups").iterdir()
+                                  if "1.0.4.6" in p.name]), 2)   # once
+
+
+class PeriodicCheckTests(unittest.TestCase):
+    """1.0.4.5 (the maintainer's request for 1.0.5): GitHub's ETag and its rate limits."""
+    API = updater.API.format(slug=SLUG)
+
+    def test_the_etag_makes_an_unchanged_answer_a_304(self):
+        first = answer(200, github_release(), {"ETag": 'W/"abc123"'})
+        via = FakeGitHub({self.API: first})
+        got = updater.check_latest(SLUG, CONTACT, via)
+        self.assertEqual((got.release.version, got.etag, got.not_modified),
+                         (NEXT, 'W/"abc123"', False))
+        self.assertNotIn("If-None-Match", via.requests[0][1])   # nothing to compare yet
+        via.routes[self.API] = answer(304)
+        again = updater.check_latest(SLUG, CONTACT, via, got.etag)
+        self.assertEqual(via.requests[1][1]["If-None-Match"], 'W/"abc123"')
+        self.assertEqual((again.release, again.etag, again.not_modified),
+                         (None, 'W/"abc123"', True))
+
+    def test_an_odd_etag_is_never_sent(self):
+        via = FakeGitHub({self.API: answer(200, github_release(), {"ETag": "no quotes\r\n"})})
+        got = updater.check_latest(SLUG, CONTACT, via, 'bad\r\nX-Evil: 1')
+        self.assertNotIn("If-None-Match", via.requests[0][1])
+        self.assertEqual(got.etag, "")
+
+    def test_a_403_or_429_says_when_to_ask_again(self):
+        now = 1_000_000.0
+        cases = ((answer(429, headers={"Retry-After": "120"}), now + 120),
+                 (answer(403, headers={"X-RateLimit-Reset": str(int(now) + 900),
+                                       "X-RateLimit-Remaining": "0"}), now + 900),
+                 (answer(403), now + updater.LIMIT_FALLBACK_SECONDS))
+        for response, retry_at in cases:
+            with self.subTest(response.status):
+                via = FakeGitHub({self.API: response})
+                with self.assertRaises(updater.UpdateError) as caught:
+                    updater.check_latest(SLUG, CONTACT, via, now=now)
+                self.assertEqual(caught.exception.retry_at, retry_at)
+                self.assertEqual(len(via.requests), 1)   # never retried here
+        via = FakeGitHub({self.API: HttpError("network error: offline")})
+        with self.assertRaises(updater.UpdateError) as caught:
+            updater.check_latest(SLUG, CONTACT, via)
+        self.assertIsNone(caught.exception.retry_at)   # the next turn, no wait of its own
 
 
 try:
@@ -440,6 +524,7 @@ if UiTestCase is not None:
 
         def test_no_request_at_start_unless_switched_on(self):
             app = self.app_with({})
+            app.settings.update_check_periodic = False   # 1.0.4.5: on by default
             app.settings.update_check_daily = False   # on by default since 1.0.0
             self.assertFalse(app.start_daily_update_check())
             self.assertEqual(app.update_transport.requests, [])
@@ -516,6 +601,7 @@ if UiTestCase is not None:
             api = updater.API.format(slug=slug)
             app = self.built_in({api: answer(404, {"message": "Not Found"})})
             app.settings.update_check_daily = True
+            app.settings.update_check_periodic = False   # 1.0.4.5: the daily rule alone
             app.tray.notify = mock.Mock()
             self.assertTrue(app.start_daily_update_check())
             self.wait(app)
@@ -584,6 +670,202 @@ if UiTestCase is not None:
             self.wait(app)
             self.assertEqual(app.update_release.version, NEXT)
             return app
+
+        # ---- 1.0.4.5: the check every 10 minutes ----
+
+        def periodic_app(self, window="other"):
+            from tests.test_hotkeys import GAME, OTHER
+            app = self.app_with(routes_for())
+            self.backend.window = {"game": GAME, "other": OTHER}[window]
+            self.clock = [1_000_000.0]
+            app._update_clock = lambda: self.clock[0]
+            return app
+
+        def api(self):
+            return updater.API.format(slug=SLUG)
+
+        def turn(self, app):
+            """The timer's turn, as its timeout would call it."""
+            app._periodic_update_check()
+            self.wait(app)
+
+        def test_one_single_shot_timer_of_10_minutes(self):
+            app = self.periodic_app()
+            self.assertTrue(app.settings.update_check_periodic)
+            self.assertTrue(app.start_daily_update_check())   # the check at start
+            self.wait(app)
+            timer = app._update_timer
+            self.assertTrue(timer.isSingleShot())
+            self.assertTrue(timer.isActive())
+            self.assertEqual(timer.interval(), 600_000)
+            self.assertEqual(updater.PERIODIC_SECONDS, 600)
+            self.turn(app)
+            self.assertEqual(len(app.update_transport.requests), 2)   # start + one turn
+            self.assertEqual(app._update_timer.interval(), 600_000)   # set again
+            self.assertIs(app._update_timer, timer)                  # still the one timer
+
+        def test_quit_stops_the_timer(self):
+            """1.0.5 (the release's full run): a timer left running outlived its app and
+            crashed the test process at its end; quit stops it like the other timers."""
+            app = self.periodic_app()
+            app.start_daily_update_check()
+            self.wait(app)
+            self.assertTrue(app._update_timer.isActive())
+            app.quit()
+            self.assertFalse(app._update_timer.isActive())
+
+        def test_an_unchanged_answer_is_a_304_and_changes_nothing(self):
+            routes = routes_for()
+            routes[self.api()] = answer(200, github_release(), {"ETag": '"v1"'})
+            app = self.periodic_app()
+            app.update_transport.routes.update(routes)
+            app.start_daily_update_check()
+            self.wait(app)
+            self.assertEqual(len(app.tray.sent), 1)
+            message, release = app.update_message, app.update_release
+            app.update_transport.routes[self.api()] = answer(304)
+            self.turn(app)
+            url, headers = app.update_transport.requests[-1]
+            self.assertEqual(headers["If-None-Match"], '"v1"')
+            self.assertIs(app.update_release, release)   # the banner stays
+            self.assertEqual(app.update_message, message)
+            self.assertEqual(len(app.tray.sent), 1)       # no second notification
+            self.assertTrue(app._update_timer.isActive())
+
+        def test_a_rate_limit_waits_until_the_time_github_gives(self):
+            app = self.periodic_app()
+            app.start_daily_update_check()
+            self.wait(app)
+            app.update_transport.routes[self.api()] = answer(
+                403, headers={"X-RateLimit-Reset": str(int(self.clock[0]) + 3000),
+                              "X-RateLimit-Remaining": "0"})
+            self.turn(app)
+            self.assertEqual(app._update_retry_at, self.clock[0] + 3000)
+            self.assertEqual(app._update_timer.interval(), 3000 * 1000)   # not 10 minutes
+            self.assertEqual(app.update_release.version, NEXT)   # nothing shown changed
+            sent = len(app.update_transport.requests)
+            self.clock[0] += 600                                  # 10 minutes later: too soon
+            self.turn(app)
+            self.assertEqual(len(app.update_transport.requests), sent)   # nothing sent
+            self.clock[0] += 2400                                 # the reset time
+            app.update_transport.routes[self.api()] = answer(200, github_release())
+            self.turn(app)
+            self.assertEqual(len(app.update_transport.requests), sent + 1)
+
+        def test_a_network_error_waits_for_the_next_turn(self):
+            app = self.periodic_app()
+            app.start_daily_update_check()
+            self.wait(app)
+            app.update_transport.routes[self.api()] = HttpError("network error: offline")
+            self.turn(app)
+            self.assertEqual(len(app.update_transport.requests), 2)   # no retry
+            self.assertEqual(app.update_release.version, NEXT)
+            self.assertEqual(app._update_timer.interval(), 600_000)
+
+        def test_one_notification_per_version(self):
+            app = self.periodic_app()
+            app.start_daily_update_check()
+            self.wait(app)
+            self.assertEqual(len(app.tray.sent), 1)
+            self.turn(app)                                        # the same version again
+            self.assertEqual(len(app.tray.sent), 1)
+            later = "9.9.9"
+            app.update_transport.routes.update(routes_for(later))
+            self.turn(app)                                        # a newer one: one more
+            self.assertEqual([t for _k, t, _x in app.tray.sent],
+                             [f"{APP_NAME} {NEXT} is available",
+                              f"{APP_NAME} {later} is available"])
+            self.assertEqual(app.update_release.version, later)
+            app.open_main_window()
+            self.assertTrue(app.main_window.update_banner.isVisible())
+
+        def test_a_restart_doesnt_notify_again_for_the_same_version(self):
+            """1.0.4.6: the notified version is kept in the settings file; after a restart
+            the same version shows the banner but no second notification; a newer one
+            notifies once."""
+            app = self.periodic_app()
+            app.start_daily_update_check()
+            self.wait(app)
+            self.assertEqual(len(app.tray.sent), 1)
+            self.assertEqual(self.saved().update_notified_version, NEXT)
+            app.quit()
+            again = self.periodic_app()                           # the next start
+            self.assertEqual(again.settings.update_notified_version, NEXT)
+            again.start_daily_update_check()
+            self.wait(again)
+            self.assertEqual(again.update_release.version, NEXT)  # still offered
+            self.assertEqual(again.tray.sent, [])                 # not notified again
+            again.open_main_window()
+            self.assertTrue(again.main_window.update_banner.isVisible())
+            later = "9.9.9"
+            again.update_transport.routes.update(routes_for(later))
+            self.turn(again)
+            self.assertEqual([t for _k, t, _x in again.tray.sent],
+                             [f"{APP_NAME} {later} is available"])
+            self.assertEqual(self.saved().update_notified_version, later)
+
+        def test_found_by_the_timer_no_notification_while_the_game_is_in_front(self):
+            from tests.test_hotkeys import OTHER
+            app = self.periodic_app("game")
+            app.settings.update_check_daily = False
+            app.update_transport.routes[self.api()] = answer(404, {"message": "Not Found"})
+            app.start_daily_update_check()                        # nothing released yet
+            self.wait(app)
+            app.update_transport.routes.update(routes_for())
+            self.turn(app)                                        # found by the timer
+            self.assertEqual(app.update_release.version, NEXT)
+            app.refresh()
+            self.assertEqual(app.tray.sent, [])                   # never over the game
+            self.backend.window = OTHER
+            app.refresh()
+            self.assertEqual([k for k, _t, _x in app.tray.sent], ["update"])
+
+        def test_never_while_an_update_downloads(self):
+            app = self.periodic_app()
+            app.start_daily_update_check()
+            self.wait(app)
+            app._update_download = object()                       # downloading
+            app._periodic_update_check()                          # the timer's turn
+            self.qt.processEvents()
+            self.assertFalse(app.check_for_updates())             # nor any other check
+            self.assertEqual(len(app.update_transport.requests), 1)
+            self.assertTrue(app._update_timer.isActive())         # the next turn instead
+            app._update_download = None
+
+        def test_the_setting_turns_it_off(self):
+            app = self.periodic_app()
+            app.start_daily_update_check()
+            self.wait(app)
+            app.set_periodic_update_check(False)
+            self.assertFalse(app._update_timer.isActive())
+            self.turn(app)
+            self.assertEqual(len(app.update_transport.requests), 1)
+            app.set_periodic_update_check(True)                  # back on: in 10 minutes
+            self.assertTrue(app._update_timer.isActive())
+            self.assertEqual(app._update_timer.interval(), 600_000)
+            self.assertEqual(len(app.update_transport.requests), 1)
+
+        def test_off_only_the_check_at_start_remains(self):
+            app = self.periodic_app()
+            app.settings.update_check_periodic = False
+            app.settings.update_check_daily = True
+            self.assertTrue(app.start_daily_update_check())
+            self.wait(app)
+            self.assertTrue(app._update_timer is None or not app._update_timer.isActive())
+            app.settings.update_last_check = datetime.now(timezone.utc).isoformat()
+            self.assertFalse(app.start_daily_update_check())     # within the day: nothing
+
+        def test_about_has_the_box_and_it_saves(self):
+            from windhover.config.settings import Settings
+            from windhover.ui.pages.about import UpdatesPanel
+            app = self.periodic_app()
+            panel = UpdatesPanel(app)
+            self.addCleanup(panel.deleteLater)
+            self.assertEqual(panel.periodic.text(), "Check for updates every 10 minutes")
+            self.assertTrue(panel.periodic.isChecked())
+            panel.periodic.setChecked(False)
+            self.assertFalse(app.settings.update_check_periodic)
+            self.assertFalse(Settings.load(app.settings_path).update_check_periodic)
 
         def test_found_at_start_one_notification_and_the_banner(self):
             app = self.found_at_start("other")

@@ -1,0 +1,36 @@
+Item Class: Two Hand Swords
+Rarity: Unique
+Oro's Sacrifice
+Twilight Longsword
+--------
+Quality: +6% (augmented)
+Fire Damage: 313-465 (fire)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.43 (augmented)
+--------
+Requires: Level 54, 62 Str, 44 Dex
+--------
+Sockets: S 
+--------
+Item Level: 80
+--------
+Grants Skill: Level 18 Infernal Step
+--------
+{ Unique Modifier }
+No Physical Damage
+{ Unique Modifier — Damage, Elemental, Fire, Attack }
+Adds 313 to 465 Fire Damage
+{ Unique Modifier — Attack, Speed }
+14% increased Attack Speed
+{ Unique Modifier }
+Hits with this Weapon always Ignite targets that are on Full Life
+{ Unique Modifier — Damage, Elemental, Fire }
+Gain 13(12)% of Damage as Extra Fire Damage per Sacrificial Flame
+{ Unique Modifier }
+Gain 1 Frenzy Charge every 1.2(1) seconds while at maximum Sacrificial Flame
+--------
+Oro stepped forward. The field ahead shifted into a roiling caldera.
+He took another step. Now, a dozen men lay charred at his feet.
+He smiled. The stolen flame searing his palms would serve him well.
+--------
+Corrupted

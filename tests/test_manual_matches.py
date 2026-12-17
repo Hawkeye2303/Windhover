@@ -217,6 +217,74 @@ class FitTests(unittest.TestCase):
                                         f"{path.name}: {stat.template!r} / {text!r}")
 
 
+class CorruptedUniqueValueTests(unittest.TestCase):
+    """1.0.4.3 (the maintainer's screenshots of a corrupted Oro's Sacrifice): the game writes a
+    unique's changed fixed value as "13(12)" (now 13, normally 12). That form made the line's
+    template "Gain #(#)% ...", which fitted no trade stat, so it fell to "fixed on this
+    unique, not searchable". Now it is the value 13 with the fixed range 12-12; "every 1.2(1)
+    seconds" reaches the site's "every # second" through the plural rule. A line is fixed
+    only when no trade stat fits it (No Physical Damage). The fixture is REBUILT from the
+    screenshot, not a real copy (tests/fixtures/README.md)."""
+    CORRUPTED = "oros_sacrifice_corrupted_built"
+    GAIN = "explicit.stat_3197803470"
+    FRENZY = "explicit.stat_1572579203"
+
+    def view(self, name):
+        item = parse_item(item_text(name))
+        return item, build_price_view(item, None, ORO_STATS_LIST)
+
+    def test_the_value_with_its_fixed_value_in_brackets(self):
+        line = parse_stat_line("Gain 13(12)% of Damage as Extra Fire Damage per Sacrificial Flame")
+        self.assertEqual((line.text, line.template, line.values, line.ranges),
+                         ("Gain 13% of Damage as Extra Fire Damage per Sacrificial Flame",
+                          "Gain #% of Damage as Extra Fire Damage per Sacrificial Flame",
+                          (13,), ((12, 12),)))
+        line = parse_stat_line(
+            "Gain 1 Frenzy Charge every 1.2(1) seconds while at maximum Sacrificial Flame")
+        self.assertEqual((line.values, line.ranges), ((1, 1.2), (None, (1, 1))))
+        # the other forms read as before
+        self.assertEqual(parse_stat_line("+113(100-119) to maximum Life").ranges,
+                         ((100, 119),))
+        self.assertEqual(parse_stat_line("29(30-25)% reduced Flask Charges used").ranges,
+                         ((30, 25),))
+        self.assertEqual(parse_stat_line("Adds 313 to 465 Fire Damage").values, (313, 465))
+
+    def test_the_corrupted_lines_are_searchable_with_their_new_values(self):
+        item, view = self.view(self.CORRUPTED)
+        self.assertIn("corrupted", item.flags)
+        gain = row_of(view, "Gain 13% of Damage as Extra Fire Damage per Sacrificial Flame")
+        frenzy = row_of(view, "Gain 1 Frenzy Charge every 1.2 seconds while at maximum "
+                              "Sacrificial Flame")
+        for row, stat, value in ((gain, self.GAIN, 13), (frenzy, self.FRENZY, 1.2)):
+            with self.subTest(stat):
+                self.assertEqual((row.stat_id, row.value, row.searchable, row.fixed_unique,
+                                  row.note), (stat, value, True, False, ""))
+                self.assertTrue(row.enabled)    # ticked like the uncorrupted ones
+                # which way is better isn't in the stat data: the boxes as for any stat,
+                # a min just under the value and no max (the maintainer's rule)
+                self.assertIsNotNone(row.min)
+                self.assertLessEqual(row.min, value)
+                self.assertIsNone(row.max)
+        self.assertEqual(frenzy.rule, "singular")   # "seconds" -> the site's "second"
+        no_phys = row_of(view, NO_PHYS)            # the site has no stat for it
+        self.assertEqual((no_phys.note, no_phys.fixed_unique, no_phys.searchable),
+                         ("fixed on this unique, not searchable", True, False))
+        q = json.dumps(build_query(item, view, STATS.rules).to_json()["query"])
+        self.assertIn(self.GAIN, q)
+        self.assertIn(self.FRENZY, q)
+        self.assertNotIn(NO_PHYS, q)
+
+    def test_the_uncorrupted_oros_is_unchanged(self):
+        item, view = self.view(ORO)
+        gain = row_of(view, "Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame")
+        frenzy = row_of(view, "Gain 1 Frenzy Charge every 1 second while at maximum "
+                              "Sacrificial Flame")
+        self.assertEqual((gain.stat_id, gain.value, frenzy.stat_id, frenzy.value),
+                         (self.GAIN, 12, self.FRENZY, 1))
+        self.assertTrue(gain.searchable and frenzy.searchable and gain.enabled)
+        self.assertEqual(row_of(view, NO_PHYS).note, "fixed on this unique, not searchable")
+
+
 class UniqueLineTests(unittest.TestCase):
     """1.0.1.19: a unique's line no trade stat fits is fixed on the unique: grey, unticked,
     no 'match…', no right-click choice; the search by its name covers it."""

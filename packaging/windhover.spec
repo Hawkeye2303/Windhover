@@ -3,7 +3,6 @@
 # from the repository root, with the build venv). Never packs userdata, samples, data_raw,
 # a virtual environment or picture files other than our own logo: tools/check_bundle.py
 # checks the result and fails the build otherwise.
-import subprocess
 import sys
 from pathlib import Path
 
@@ -15,17 +14,16 @@ from PyInstaller.utils.win32.versioninfo import (FixedFileInfo, StringFileInfo, 
 ROOT = Path(SPECPATH).parent
 SRC = ROOT / "src"
 sys.path.insert(0, str(SRC))
-from windhover import APP_NAME, APP_VERSION  # noqa: E402
+from windhover import APP_NAME, APP_VERSION, git_commit  # noqa: E402
 
 WORK = Path(workpath)
 WORK.mkdir(parents=True, exist_ok=True)
 
-# The commit the exe was built from (About shows it; there is no .git in the exe).
-try:
-    commit = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], cwd=ROOT,
-                            capture_output=True, text=True, check=True).stdout.strip()
-except (OSError, subprocess.CalledProcessError):
-    commit = ""
+# The commit the exe was built from (About shows it; there is no .git in the exe). Read from
+# the .git folder's own files (windhover.git_commit: worktrees and packed refs too), not by
+# running git: the build runs with a clean PATH, no Git folders on it (CLAUDE.md section 6;
+# 1.0.4 was built so, and its build_commit.txt came out empty while this ran `git`, 1.0.4.1).
+commit = git_commit(ROOT)
 (WORK / "build_commit.txt").write_text(commit, encoding="utf-8")
 
 # The browser extension with the app's version in its manifest (1.0.1.13,

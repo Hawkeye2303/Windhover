@@ -178,6 +178,13 @@ class OverlayApp:
         self.on_update_changed = None # About's refresh, while it is built
         self.update_banner_closed = False   # the main window's banner's ✕ (1.0.0.1)
         self._update_notice_pending = False  # one notification, held while PoE2 is in front
+        # 1.0.4.5: the check every 10 minutes (one single-shot timer, set again after each
+        # check), the last answer's ETag per repository and a 403/429's "not before" time;
+        # the version a notification was given for is kept in the settings (1.0.4.6)
+        self._update_timer: QTimer | None = None
+        self._update_etag: tuple[str, str] = ("", "")
+        self._update_retry_at = 0.0
+        self._update_clock = time.time
         self._search_job = None
         self._pick_search = False   # the running Search came from a picker's click (1.0.1.7)
         self._search_wait_until = 0.0   # monotonic time a waiting Search may go (countdown)
@@ -314,6 +321,8 @@ class OverlayApp:
         self._hook_restart.stop()
         self.timer.stop()
         self.festive.stop()
+        if self._update_timer is not None:   # 1.0.5: the 10-minute update check ends too
+            self._update_timer.stop()
         for name in ("rebuild_job", "catch_up_job"):   # nothing is stored
             job = getattr(self, name)
             if job is not None:
@@ -1611,24 +1620,32 @@ class OverlayApp:
         window, check = self.price_window, self._price_check
         if window is None or check is None:
             return
+        from .result_view import missing_note
         results = window.results
         shown, total = len(results.result_rows), check.search.total
         batch = self.trade_client().config.fetch_batch
+        # 1.0.4.2: fetched ids that brought no listing (sold or taken down since the search)
+        # are said in one line, so "Showing 8 of 246" adds up with the 10 fetched
+        gone = missing_note(check.missing)
+
+        def line(text: str) -> str:
+            return f"{text}. {gone}" if gone else text
+
         if problem:
             results.set_more(f"{problem} <a href='more'>Try again</a>", True)
         elif check.more and self.trade_blocked("fetch"):   # 1.0.2.4: no button during a
-            results.set_more(f"Showing {shown} of {total:,}", False)   # block: it comes back
+            results.set_more(line(f"Showing {shown} of {total:,}"), False)   # block
         elif check.more:   # v0.79.16: a button at the end of the list, never a scroll
-            results.set_more(f"Showing {shown} of {total:,}", True,
+            results.set_more(line(f"Showing {shown} of {total:,}"), True,
                              f"Load {min(batch, check.more)} more")
         elif total > check.fetched and check.fetched:
             results.set_more(f"Showing {shown}: the trade site sends only the first "
-                             f"{check.fetched} of {total:,}. Narrow the search for the rest.",
-                             False)
+                             f"{check.fetched} of {total:,}. Narrow the search for the rest."
+                             + (f" {gone}" if gone else ""), False)
         elif shown >= batch:
-            results.set_more(f"All {shown} listings shown", False)
+            results.set_more(line(f"All {shown} listings shown"), False)
         else:
-            results.set_more("", False)
+            results.set_more(gone, False)
 
     def load_more_listings(self) -> bool:
         """The next listings of the shown search, one fetch of 10, on a worker thread, only
@@ -2382,25 +2399,46 @@ class OverlayApp:
     def updates_folder(self) -> Path:
         return Path(self.settings_path).parent / "updates"
 
-    def check_for_updates(self, from_start: bool = False) -> bool:
+    def check_for_updates(self, from_start: bool = False, periodic: bool = False) -> bool:
         """One request to GitHub's latest release, on a worker thread. False when a check is
-        already running. from_start: the daily check (a newer release then shows a note on
-        the overlay for INFO_NOTE_S)."""
-        if self._update_job is not None:
+        already running, an update is downloading, or (periodic) GitHub's 403/429 wait isn't
+        over. from_start: the check at start (a newer release then shows a note on the
+        overlay for INFO_NOTE_S); periodic: the check every 10 minutes (1.0.4.5), sent with
+        the last answer's ETag, so an unchanged release is GitHub's 304 and changes nothing;
+        its failures change nothing shown either (the next turn tries again). A newer
+        release found at start or by the periodic check gives one notification per
+        version in a run."""
+        if self._update_job is not None or self._update_download is not None:
+            return False
+        if periodic and self._update_clock() < self._update_retry_at:
             return False
         from .update_jobs import UpdateCheckJob
-        job = UpdateCheckJob(self.update_repository(), self.settings.trade_contact,
-                             self.update_transport, self.updates_folder())
+        repository = self.update_repository()
+        etag = self._update_etag[1] if periodic and self._update_etag[0] == repository else ""
+        job = UpdateCheckJob(repository, self.settings.trade_contact,
+                             self.update_transport, self.updates_folder(), etag=etag,
+                             now=self._update_clock())
         self._update_job = job
 
         def finished(j) -> None:
             from datetime import timezone
             from ..updater import is_newer
             self._update_job = None
-            self.update_checked = True
-            self.settings.update_last_check = datetime.now(timezone.utc).isoformat(
-                timespec="seconds")
-            self.settings.save(self.settings_path)
+            if j.retry_at is not None:   # a 403/429: nothing before the time it gave
+                self._update_retry_at = max(self._update_retry_at, j.retry_at)
+            answered = not j.message
+            if answered or not periodic:
+                self.update_checked = True
+                self.settings.update_last_check = datetime.now(timezone.utc).isoformat(
+                    timespec="seconds")
+                if not periodic:   # the 10-minute check doesn't write the file each time
+                    self.settings.save(self.settings_path)
+            if j.not_modified or (periodic and j.message):
+                self._schedule_update_check()   # unchanged, or wait for the next turn
+                self._update_changed()
+                return
+            if j.new_etag:
+                self._update_etag = (repository, j.new_etag)
             newer = j.release is not None and is_newer(j.release.version)
             self.update_release = j.release if newer else None
             if j.message:
@@ -2412,9 +2450,15 @@ class OverlayApp:
                 self.update_message = f"You have the latest version{f' ({version})' if version else ''}."
             if newer and from_start:
                 self._update_note_until = self._note_clock() + INFO_NOTE_S
+            if (newer and (from_start or periodic)
+                    and j.release.version != self.settings.update_notified_version):
+                # one per version, kept across restarts (1.0.4.5, 1.0.4.6)
+                self.settings.update_notified_version = j.release.version
+                self.settings.save(self.settings_path)
                 self._update_notice_pending = True   # one notification (1.0.0.1)
                 self._notify_update()
                 self.refresh()
+            self._schedule_update_check()
             self._update_changed()
 
         if not self.threads.start(job, finished):
@@ -2424,15 +2468,51 @@ class OverlayApp:
         return True
 
     def start_daily_update_check(self) -> bool:
-        """At start, only with Settings' "Check for updates once a day" on and a day gone
-        since the last check that answered."""
+        """At start: with "Check for updates every 10 minutes" on (1.0.4.5, the default) one
+        check now and then one every 10 minutes; with it off, as before: only with "Check for
+        updates once a day at start" on and a day gone since the last check that answered."""
         from ..updater import due
+        if self.settings.update_check_periodic:
+            if self.check_for_updates(from_start=True):
+                return True
+            self._schedule_update_check()
+            return False
         if not self.settings.update_check_daily or not due(self.settings.update_last_check):
             return False
         return self.check_for_updates(from_start=True)
 
+    def _schedule_update_check(self) -> None:
+        """The next 10-minute check (1.0.4.5): one single-shot timer, set for 10 minutes, or
+        until GitHub's 403/429 wait is over if that is later. Stopped while the setting is
+        off; nothing else wakes for it."""
+        from ..updater import PERIODIC_SECONDS
+        if not self.settings.update_check_periodic:
+            if self._update_timer is not None:
+                self._update_timer.stop()
+            return
+        delay = max(float(PERIODIC_SECONDS), self._update_retry_at - self._update_clock())
+        if self._update_timer is None:
+            self._update_timer = QTimer(singleShot=True)
+            self._update_timer.timeout.connect(self._periodic_update_check)
+        self._update_timer.start(int(delay * 1000))
+
+    def _periodic_update_check(self) -> None:
+        """The timer's turn: one check, unless the setting was turned off, an update is
+        downloading or installing, or a check runs (then the next turn)."""
+        if not self.settings.update_check_periodic:
+            return
+        if not self.check_for_updates(periodic=True):
+            self._schedule_update_check()
+
+    def set_periodic_update_check(self, on: bool) -> None:
+        """About's "Check for updates every 10 minutes" (the setting is saved by its page):
+        on, the first check in 10 minutes; off, the timer stops."""
+        self.settings.update_check_periodic = bool(on)
+        self._schedule_update_check()
+
     def _notify_update(self) -> None:
-        """The one Windows notification for a release found at start (1.0.0.1), never over
+        """The one Windows notification for a release found at start (1.0.0.1) or by the
+        10-minute check (1.0.4.5, once per version in a run), never over
         the game: while PoE2 is in front it waits, checked on the refresh tick that already
         runs (only while one waits). Its click opens the main window with the banner."""
         if not self._update_notice_pending or self.update_release is None:
@@ -3918,7 +3998,7 @@ def main() -> int:
                 app.startup.adopt()   # Start with Windows on: it starts the installed exe
             from . import first_setup
             app.first_setup = first_setup.show(app)   # once: the setup's seven steps
-            app.start_daily_update_check()   # only when switched on, at most once a day
+            app.start_daily_update_check()   # 1.0.4.5: then every 10 minutes, if on
             migration.after_start(folder)           # the old files go after the next start
         except Exception as exc:   # anything while starting: say so instead of vanishing
             start_failed(exc, folder)

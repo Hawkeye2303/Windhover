@@ -184,10 +184,11 @@ it).
 - **Uninstall** in Settings → Apps: it closes a running Windhover, removes the program, the
   shortcuts and the registry entries it wrote, and asks once whether to delete your data too,
   with **Keep my data** first.
-- **Updates:** Windhover asks GitHub for the latest release once a day at start (About lets
-  you switch that off and check by hand). A new version shows a banner in the main window and
-  one Windows notification, never while the game is in front; **Download and install** fetches
-  it and installs it only after its signature and checksum match.
+- **Updates:** Windhover asks GitHub for the latest release at start and then every 10
+  minutes while it runs: one small request each time (About lets you switch both off and check
+  by hand). A new version shows a banner in the main window and one Windows notification per
+  version, never while the game is in front; nothing is downloaded or installed until you click
+  **Download and install**, which installs it only after its signature and checksum match.
 
 ## Troubleshooting
 
