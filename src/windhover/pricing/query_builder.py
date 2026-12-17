@@ -15,7 +15,9 @@ What goes in:
   gem level (misc_filters), waystone tier (map_filters, exact), flags (misc_filters);
   1.0.2.15: required level (req_filters.lvl), area level (misc_filters.area_level), both
   min (trade_matching.json "number_filters"), and a granted skill's level as its stat's min
-  ("Grants Skill: Level # Soulrend" = skill.soulrend, "granted_skill");
+  ("Grants Skill: Level # Soulrend" = skill.soulrend, "granted_skill"); 1.0.3.1: these five
+  level chips (item, gem, required, area, skill level) send a floor and a ceiling, each
+  only when set (RangeError, never sent, when the floor is above the ceiling);
 - an identified magic, rare or unique item: misc_filters.identified true (1.0.1.3;
   uniques since 1.0.1.11, so a unique's name search no longer mixes in unidentified copies
   with unknown rolls; an unidentified one has the Unidentified chip, which sends false);
@@ -54,6 +56,30 @@ def _range(row_min, row_max, negate: bool):
         return (-row_max if row_max is not None else None,
                 -row_min if row_min is not None else None)
     return row_min, row_max
+
+
+class RangeError(ValueError):
+    """A ticked level chip's min is above its max: that search is never sent (1.0.3.1)."""
+
+
+LEVEL_FILTERS = {"ilvl": ("type_filters", "ilvl"), "gem_level": ("misc_filters", "gem_level")}
+"""1.0.3.1: the level chips with a fixed filter (the others: rules.number_filters, and a
+granted skill's level, a stat)."""
+
+
+def _level_range(query, chip, rules: MatchingRules) -> None:
+    """A level chip's floor and ceiling, each only when set; neither: nothing sent."""
+    low, high = chip.value, chip.max_value
+    if low is not None and high is not None and low > high:
+        raise RangeError(f"{chip.options[0]}: the min is above the max")
+    if low is None and high is None:
+        return
+    if chip.key.startswith("skill:"):   # 1.0.2.15: a granted skill's level, a stat
+        query.add_stat(_stat_filter(chip.key[6:], low, high))
+        return
+    where = LEVEL_FILTERS.get(chip.key) or rules.number_filters.get(chip.key)
+    if where is not None:   # never a guessed id: the data file's or a fixed known one
+        query.set_range(where[0], where[1], min=low, max=high)
 
 
 def build_query(item: Item, view: PriceView, rules: MatchingRules,
@@ -120,6 +146,9 @@ def build_query(item: Item, view: PriceView, rules: MatchingRules,
                     query.set_option("misc_filters", flag["filter"], chip.choice == 0)
             elif chip.enabled:
                 query.set_option("misc_filters", flag["filter"], flag["mode"] != "no")
+            continue
+        if chip.enabled and chip.span is not None:   # 1.0.3.1: a level chip's range
+            _level_range(query, chip, rules)
             continue
         if not chip.enabled or chip.value is None:
             continue

@@ -288,6 +288,14 @@
     "area_level": ["misc_filters", "area_level"],
     "req_level": ["req_filters", "lvl"]
   },
+  "level_ranges": {
+    "_comment": "1.0.3.1: each level filter's range panel: the slider's lowest and highest whole number (its far left end means no floor, its far right end no ceiling; an item whose own value is outside widens it for that item). Every filter is min-and-max on the trade site (/data/filters 'minMax': true for type_filters ilvl, req_filters lvl, misc_filters gem_level and area_level; a granted skill's level is a stat, which takes min and max). Sources, checked 2026-12-17: gem_level 1-20 (the trade site's /data/static and /data/items list uncut gems 'Level 1' to 'Level 20'; Path of Building 0.26's gem data: naturalMaxLevel 20 for 583 gems, 1 for the rest); ilvl and area_level 1-85 (the highest area level in the maintainer's 2,270 runs is 82, the sample Client.txt's 'Generating level N area' lines too; Path of Building: 'The maximum level for normal enemies and all bosses is 85', and an item's level is the level of what dropped it); req_level 1-100 (Path of Building clamps the character level to 1-100); skill 1-30 (RePoE-fork's PoE2 mods of 2026-12-12 grant skills at levels 1 to 30; a base's granted skill follows its gem, natural max 20).",
+    "gem_level": [1, 20],
+    "ilvl": [1, 85],
+    "req_level": [1, 100],
+    "area_level": [1, 85],
+    "skill": [1, 30]
+  },
   "granted_skill": {
     "_comment": "1.0.2.15: 'Grants Skill: Level 16 Soulrend' -> the site's stat in /data/stats group 'skill' whose text is this with the skill's name (skill.soulrend: 'Grants Skill: Level # Soulrend'). Only a text with exactly one id is searched; a name the site lists under several ids (Lightning Bolt, Decompose, Blink, Storm Caster) gets no chip, never a guess.",
     "group": "skill",

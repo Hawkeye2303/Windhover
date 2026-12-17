@@ -187,6 +187,9 @@ class MatchingRules:
     granted_skill: dict[str, str] = field(default_factory=dict)
     """'group' and 'text' ('Grants Skill: Level # {skill}') of a granted skill's level stat
     (1.0.2.15)."""
+    level_ranges: dict[str, tuple[int, int]] = field(default_factory=dict)
+    """A level chip's slider range, lowest and highest (1.0.3.1: 'gem_level', 'ilvl',
+    'req_level', 'area_level', 'skill'; sources in data/trade_matching.json)."""
 
     @classmethod
     def from_file(cls, path: Path = MATCHING_FILE,
@@ -221,7 +224,9 @@ class MatchingRules:
                    frozenset(plain(general.get("count_literals", {})).get("ids", ())),
                    plain(d.get("manual_fit", {})),
                    {k: tuple(v) for k, v in plain(d.get("number_filters", {})).items()},
-                   plain(d.get("granted_skill", {})))
+                   plain(d.get("granted_skill", {})),
+                   {k: (int(v[0]), int(v[1]))
+                    for k, v in plain(d.get("level_ranges", {})).items()})
 
     def prefers_local(self, text: str, item_class: str | None) -> bool:
         """Use 'text (Local)' before 'text' on this class: attack stats on weapons only,

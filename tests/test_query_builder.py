@@ -60,7 +60,8 @@ class NumberFilterTests(unittest.TestCase):
         self.assertEqual(stat_filters(q)["skill.soulrend"], {"min": 16})   # no max
         self.assertNotIn("req_filters", q["filters"])                       # unticked
         q, _ = self.query("rending_staff_soulrend", req_level_ticked=True)
-        self.assertEqual(q["filters"]["req_filters"]["filters"]["lvl"], {"min": 44})
+        # 1.0.3.1: Required Level's default is a ceiling (items for low-level characters)
+        self.assertEqual(q["filters"]["req_filters"]["filters"]["lvl"], {"max": 44})
         view.chip("skill:skill.soulrend").enabled = False
         it = parse_item((ITEMS / "from_tooltip" / "rending_staff_soulrend.txt")
                         .read_text(encoding="utf-8"))

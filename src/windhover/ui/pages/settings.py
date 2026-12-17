@@ -625,7 +625,8 @@ class SettingsPage(QWidget):
                        "unticked. Applies to the next price check."))
         form.add("Required level", self.req_level_ticked,
                  _hint("On: the Required Level filter (beside Item Level) starts ticked, so a "
-                       "search finds only items that need at least the same character level. "
+                       "search finds only items a character of at most that level can use (a "
+                       "range set in its panel is kept for that check only). "
                        "Off by default. Applies to the next price check."))
         form.add("Listings", self.collapse_accounts,
                  _hint("On: a price check's Search asks the trade site for one listing per "

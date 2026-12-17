@@ -115,6 +115,10 @@ def style(t: themes.Theme) -> str:
 #uniqueTile:hover {{ border-color: {t.ring}; }}
 #uniqueName {{ color: {ingame.rarity_colour("Unique", t)}; background: transparent; }}
 #uniquePicture {{ color: {t.muted}; background: transparent; }}
+#rangePanel {{ background: {t.raised}; border: 1px solid {t.edge};
+               border-radius: {t.radius_control}px; }}
+QLineEdit[invalid="true"] {{ color: {t.bad}; border-color: {t.bad}; }}
+#chip[invalid="true"] {{ border-color: {t.bad}; }}
 """
 
 
@@ -194,8 +198,12 @@ class NumberEdit(NumberField):
 
 class ChipWidget(QFrame):
     """One header chip: click switches it ('cycle') or turns it on/off ('toggle');
-    a number chip has an editable minimum (typing or scrolling turns it on)."""
+    a number chip has an editable minimum (typing or scrolling turns it on). 1.0.3.1: a
+    level chip (Chip.ranged) shows its range ("Item Level 78–82") with a tick box for on/off;
+    a click elsewhere on it asks for its range panel (ui/range_panel.py)."""
     changed = Signal()
+    range_requested = Signal(object)
+    """A level chip was clicked: open its range panel (this widget)."""
 
     def __init__(self, chip: Chip, t: themes.Theme | None = None):
         super().__init__(objectName="chip")
@@ -205,11 +213,19 @@ class ChipWidget(QFrame):
         layout = QHBoxLayout(self)
         layout.setContentsMargins(6, 1, 6, 1)
         layout.setSpacing(4)
+        self.tick = None
+        if chip.ranged:   # 1.0.3.1: on/off in its own box; a click elsewhere: the panel
+            self.tick = QCheckBox()
+            self.tick.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+            self.tick.setChecked(chip.enabled)
+            self.tick.setToolTip("On: this range is searched. Off: any.")
+            self.tick.toggled.connect(self._ticked)
+            layout.addWidget(self.tick)
         self.label = QLabel()
         _font(self.label, "small", t)
         layout.addWidget(self.label)
         self.edit = None
-        if chip.value is not None:
+        if chip.value is not None and not chip.ranged:
             self.edit = NumberEdit(chip.value, chip.step, width=26, t=t)
             self.edit.value_changed.connect(self._edited)
             layout.addWidget(self.edit)
@@ -221,6 +237,9 @@ class ChipWidget(QFrame):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton or self.chip.mode == "static":
             return super().mousePressEvent(event)
+        if self.chip.ranged:
+            self.range_requested.emit(self)
+            return
         if self.chip.mode == "cycle":
             self.chip.choice = (self.chip.choice + 1) % len(self.chip.options)
         else:
@@ -234,12 +253,23 @@ class ChipWidget(QFrame):
         self.refresh()
         self.changed.emit()
 
+    def _ticked(self, on: bool) -> None:
+        if on != self.chip.enabled:
+            self.chip.enabled = on
+            self.refresh()
+            self.changed.emit()
+
     def refresh(self) -> None:
-        self.label.setText(self.chip.label)
+        self.label.setText(self.chip.text)
         state = ("static" if self.chip.mode == "static"
                  else "off" if self.chip.is_any
                  else "on" if self.chip.mode == "cycle" or self.chip.enabled else "off")
         self.setProperty("state", state)
+        self.setProperty("invalid", bool(self.chip.enabled and self.chip.range_invalid))
+        if self.tick is not None and self.tick.isChecked() != self.chip.enabled:
+            self.tick.blockSignals(True)
+            self.tick.setChecked(self.chip.enabled)
+            self.tick.blockSignals(False)
         _restyle(self)
 
 
@@ -1728,6 +1758,8 @@ class PriceWindow(QWidget):
         self.collapsed = False
         self.row_widgets: dict[str, RowWidget] = {}
         self.chip_widgets: dict[str, ChipWidget] = {}
+        self.range_panel = None
+        """1.0.3.1: the level chips' range panel (ui/range_panel.py), made on the first click."""
         self._drag_offset: QPoint | None = None
         self.opacity = 1.0
         """Background opacity (Settings slider, 0.3–1.0); text and controls stay opaque."""
@@ -2047,6 +2079,7 @@ class PriceWindow(QWidget):
             self.update()
 
     def _fill_chips(self, view: PriceView) -> None:
+        self.close_range_panel()   # its chip belongs to the item before
         self.chips_layout.clear()
         self.chip_widgets = {}
         for chip in view.chips:
@@ -2054,6 +2087,7 @@ class PriceWindow(QWidget):
             widget.setParent(self.chips_box)   # parented (never a stray top-level window)
             widget.ensurePolished()             # styled, so the flow measures real widths
             widget.changed.connect(self._changed)
+            widget.range_requested.connect(self.open_range_panel)
             self.chip_widgets[chip.key] = widget
             self.chips_layout.add(widget)
             widget.show()   # visible now: added to an already visible window, Qt would show
@@ -2235,8 +2269,10 @@ class PriceWindow(QWidget):
             tip = ("Search comes back when the wait is over; nothing is sent to the trade "
                    "site until then.")
         else:
+            problem = self.view.range_problem() if self.view is not None else ""
             button.setText("Search")
-            button.setEnabled(ready)
+            button.setEnabled(ready and not problem)
+            tip = problem or tip   # 1.0.3.1: a level chip's min above its max
         button.setToolTip(tip or ("One search and one fetch of the 10 cheapest listings, "
                                   "only when you click."))
 
@@ -2320,7 +2356,42 @@ class PriceWindow(QWidget):
         self._update_counter()
         self.chips_layout.reflow()   # a chip's label may have grown or shrunk
         self._fit()
+        self._paint_search()   # 1.0.3.1: a min above a max disables Search
         self.changed.emit()
+
+    # ---- the level chips' range panel (1.0.3.1, ui/range_panel.py) ----
+
+    def open_range_panel(self, chip_widget: "ChipWidget") -> None:
+        """A level chip was clicked: its range panel under it (a click on the same chip
+        while it is open closes it: the panel's own event filter)."""
+        from .range_panel import RangePanel
+        if self.range_panel is None:
+            self.range_panel = RangePanel(self, self.window_theme)
+            self.range_panel.changed.connect(self._range_changed)
+            self.range_panel.closed.connect(self._fit)   # the room it took goes back
+        self.range_panel.open_for(chip_widget)
+        self._fit()                    # a short window (a gem, a Barya) grows to hold it
+        self.range_panel.place()
+
+    def _range_panel_room(self) -> int:
+        """While the range panel is open: the window's height that shows it whole under its
+        chip (0 when it is closed)."""
+        panel = self.range_panel
+        if panel is None or not panel.is_open or panel.chip_widget is None:
+            return 0
+        chip = panel.chip_widget
+        top = chip.mapTo(self, QPoint(0, chip.height() + 2)).y()
+        return top + panel.sizeHint().height() + 6
+
+    def _range_changed(self) -> None:
+        widget = self.range_panel.chip_widget if self.range_panel is not None else None
+        if widget is not None:
+            widget.refresh()
+        self._changed()
+
+    def close_range_panel(self) -> None:
+        if self.range_panel is not None:
+            self.range_panel.close_panel()
 
     def _update_counter(self) -> None:
         view = self.view
@@ -2386,6 +2457,7 @@ class PriceWindow(QWidget):
             give = min(height - limit, max(0, list_height - MIN_SCROLL_HEIGHT))
             self.results.list.setFixedHeight(list_height - give)
             height = self._content_height()
+        height = max(height, self._range_panel_room())
         self.setFixedHeight(height)
         if screen is not None and self.isVisible():   # its bottom stays on the screen
             area = screen.availableGeometry()
@@ -2464,6 +2536,7 @@ class PriceWindow(QWidget):
 
     def close_window(self) -> None:
         self.results.tooltip.hide()
+        self.close_range_panel()
         self.outside_clicks.stop()
         self._retire_unique_picker()
         if self.typing:   # the next opening doesn't take focus again
@@ -2495,7 +2568,10 @@ class PriceWindow(QWidget):
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
-            self.close_window()
+            if self.range_panel is not None and self.range_panel.is_open:
+                self.range_panel.close_panel()   # 1.0.3.1: Escape closes the panel first
+            else:
+                self.close_window()
         else:
             super().keyPressEvent(event)
 

@@ -1474,6 +1474,9 @@ class OverlayApp:
             window.results.show_notice("")                       # the label says why
             self.update_budget()
             return
+        if window.view.range_problem():   # 1.0.3.1: a level chip's min above its max
+            window.results.show_notice(window.view.range_problem())
+            return
         query = self._current_query()
         trade, cache = self.trade_client(), self.price_cache()
         by = "price check: picker" if self._pick_search else "price check: Search"
@@ -1888,6 +1891,8 @@ class OverlayApp:
             return None
         if window.view.exchange is not None:
             return self.trade_client().exchange_url(league)
+        if window.view.range_problem():   # 1.0.3.1: never a search with min above max
+            return None
         return self.trade_client().open_in_browser_url(self._current_query(), league)
 
     def _current_query(self):
@@ -1910,6 +1915,9 @@ class OverlayApp:
             QDesktopServices.openUrl(QUrl(url))
         elif self.price_window is not None and self.league_problem():
             self.price_window.results.show_notice(self.league_problem())
+        elif (self.price_window is not None and self.price_window.view is not None
+              and self.price_window.view.range_problem()):
+            self.price_window.results.show_notice(self.price_window.view.range_problem())
 
     # ---- one listing on the trade site (v0.46.0, pricing/listing_link.py) ----
 

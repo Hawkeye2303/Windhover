@@ -70,7 +70,7 @@ The pictures use made-up runs, builds and prices.
 - Sessions and runs kept on your PC; maps played while the app was closed (up to 7 days) are added at the next start.
 
 **Price checks**
-- Ctrl+D on any item: its stats as filters, one trade search, the 10 cheapest listings and an estimate; "Load 10 more" at the end of the list for the next 10. Skill level, area level and an optional required level as filters too.
+- Ctrl+D on any item: its stats as filters, one trade search, the 10 cheapest listings and an estimate; "Load 10 more" at the end of the list for the next 10. Gem, item, skill, area and an optional required level as filters too, each with a min and a max set in a small panel under its chip.
 - Currency, runes, omens and other stackables priced from GGG's own Currency Exchange data, across all of an item's markets.
 - A currency exchange window (Ctrl+Alt+E) with the last hour's rates.
 

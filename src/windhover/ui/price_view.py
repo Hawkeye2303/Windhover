@@ -106,10 +106,37 @@ class Chip:
     tooltip: str = ""
     any_choice: int | None = None
     """A 'cycle' chip's choice that means 'any' (no filter); drawn as off."""
+    max_value: float | None = None
+    """1.0.3.1, a level chip: its ceiling, inclusive (None: none). `value` is its floor."""
+    span: tuple[int, int] | None = None
+    """1.0.3.1, a level chip (LEVEL_CHIPS): the range panel's slider range, lowest and
+    highest whole number (data/trade_matching.json "level_ranges", widened to the item's own
+    value); None for every other chip."""
+    own: float | None = None
+    """1.0.3.1, a level chip: the item's own value (the quick picks sit around it)."""
 
     @property
     def label(self) -> str:
         return self.options[self.choice]
+
+    @property
+    def ranged(self) -> bool:
+        """A level chip with a floor and a ceiling, set in the range panel (1.0.3.1)."""
+        return self.span is not None
+
+    @property
+    def text(self) -> str:
+        """What the chip shows: a level chip its range ("Item Level 78–82"), any other its
+        label."""
+        if self.ranged:
+            return range_text(self.options[0], self.value, self.max_value)
+        return self.label
+
+    @property
+    def range_invalid(self) -> bool:
+        """A level chip whose floor is above its ceiling: never searched."""
+        return (self.ranged and self.value is not None and self.max_value is not None
+                and self.value > self.max_value)
 
     @property
     def is_any(self) -> bool:
@@ -259,6 +286,15 @@ class PriceView:
 
     def chip(self, key: str) -> Chip | None:
         return next((c for c in self.chips if c.key == key), None)
+
+    def range_problem(self) -> str:
+        """Why Search can't run (1.0.3.1): a ticked level chip whose min is above its max;
+        empty when none is."""
+        for c in self.chips:
+            if c.enabled and c.range_invalid:
+                return (f"{c.options[0]}: the min ({_fmt(c.value)}) is above the max "
+                        f"({_fmt(c.max_value)}). Change one of them to search.")
+        return ""
 
 
 # ---- numbers ----
@@ -469,29 +505,134 @@ def granted_skill_levels(item: Item) -> list[tuple[int, str]]:
     return out
 
 
+LEVEL_CHIPS = ("ilvl", "gem_level", "req_level", "area_level")
+"""1.0.3.1: the level chips with a floor and a ceiling (and every 'skill:<id>' chip)."""
+RANGE_TIP = "Click to set a range (min and max, both included). The box turns it on or off."
+
+
+def range_text(name: str, low: float | None, high: float | None) -> str:
+    """A level chip's text (1.0.3.1, the maintainer's card): "Item Level 80+" (floor only),
+    "Item Level ≤ 80" (ceiling only), "Item Level 78–82" (both), "Item Level 80" (both the
+    same: exactly that), "Item Level" (neither: no limit, nothing sent)."""
+    if low is None and high is None:
+        return name
+    if high is None:
+        return f"{name} {_fmt(low)}+"
+    if low is None:
+        return f"{name} ≤ {_fmt(high)}"
+    if low == high:
+        return f"{name} {_fmt(low)}"
+    return f"{name} {_fmt(low)}–{_fmt(high)}"
+
+
+_RULES_FILE_CACHE: list = []
+
+
+def _level_rules(stats: TradeStats | None):
+    """The matching rules for the level ranges: the trade stats' own, else the data file's
+    (read once)."""
+    if stats is not None:
+        return stats.rules
+    if not _RULES_FILE_CACHE:
+        from ..pricing.stat_match import MatchingRules
+        _RULES_FILE_CACHE.append(MatchingRules.from_file())
+    return _RULES_FILE_CACHE[0]
+
+
+def level_span(stats: TradeStats | None, kind: str, own: float | None) -> tuple[int, int]:
+    """A level chip's slider range: data/trade_matching.json "level_ranges" (`kind`: 'ilvl',
+    'gem_level', 'req_level', 'area_level', 'skill'), widened so the item's own value is on
+    it (a level-21 gem, say)."""
+    low, high = _level_rules(stats).level_ranges.get(kind, (1, 100))
+    if own is not None:
+        low, high = min(low, math.floor(own)), max(high, math.ceil(own))
+    return int(low), int(high)
+
+
+WINDOW_RADIUS = {"ilvl": 10, "area_level": 10, "req_level": 10, "skill": 5, "gem_level": None}
+"""1.0.3.2 (the maintainer's tweak): how far the range panel's slider reaches either side of
+the item's own value; None: the whole range (Gem Level, 1–20)."""
+
+
+def level_kind(key: str) -> str:
+    """A level chip's kind in "level_ranges" and WINDOW_RADIUS ('skill' for 'skill:<id>')."""
+    return "skill" if key.startswith("skill:") else key
+
+
+def slider_window(chip: Chip) -> tuple[int, int]:
+    """The range panel's slider (1.0.3.2): the item's own value ± its kind's radius, clamped
+    to the chip's whole range (Chip.span), and widened so the current min and max are on
+    it. Its ends stay "no min" and "no max"."""
+    low, high = chip.span
+    radius = WINDOW_RADIUS.get(level_kind(chip.key))
+    if radius is not None and chip.own is not None:
+        own = int(round(chip.own))
+        low, high = max(low, own - radius), min(high, own + radius)
+    for value in (chip.value, chip.max_value):
+        if value is not None:
+            low, high = min(low, int(math.floor(value))), max(high, int(math.ceil(value)))
+    return low, high
+
+
+def clamp_to_span(chip: Chip, value: float | None) -> int | None:
+    """A typed min or max, whole and inside the chip's whole range (the boxes accept any
+    value there)."""
+    if value is None:
+        return None
+    low, high = chip.span
+    return max(low, min(high, int(round(value))))
+
+
+def quick_picks(chip: Chip, count: int = 5) -> list[int]:
+    """The range panel's quick picks: `count` whole numbers around the item's own value,
+    inside the chip's range (shifted, not cut, at either end)."""
+    if not chip.ranged:
+        return []
+    low, high = chip.span
+    centre = int(round(chip.own)) if chip.own is not None else low
+    count = min(count, high - low + 1)
+    start = max(low, min(centre - count // 2, high - count + 1))
+    return list(range(start, start + count))
+
+
+def _level_chip(key: str, name: str, own: float, stats: TradeStats | None, kind: str,
+                enabled: bool = True, tooltip: str = "", floor_default: bool = True) -> Chip:
+    """A level chip (1.0.3.1): by default min = the item's own value and no max, so nothing
+    changes until the user changes it; `floor_default` False: the other way round (Required
+    Level: max = the item's, no min)."""
+    return Chip(key, "toggle", (name,), enabled=enabled,
+                value=own if floor_default else None,
+                max_value=None if floor_default else own,
+                span=level_span(stats, kind, own), own=own,
+                tooltip=(tooltip + "\n" if tooltip else "") + RANGE_TIP)
+
+
 def _number_chips(item: Item, stats: TradeStats | None, req_level_ticked: bool) -> list[Chip]:
     """1.0.2.15, beside Item Level: Required Level (unticked unless Settings ticks it), each
-    granted skill's level and the Area Level (both ticked), each a minimum the trade site
-    has a filter or stat for (data/trade_matching.json "number_filters", "granted_skill")."""
+    granted skill's level and the Area Level (both ticked), each a filter or stat the trade
+    site has (data/trade_matching.json "number_filters", "granted_skill"). 1.0.3.1: each
+    with a floor and a ceiling (_level_chip); Required Level's default is a ceiling (the
+    maintainer's card: for items worth more to low-level characters)."""
     chips = []
     level = item.requirements.level
     if level is not None:
-        chips.append(Chip("req_level", "toggle", ("Required Level",), value=level,
-                          enabled=req_level_ticked,
-                          tooltip="On: only items that need at least this character level "
-                                  "(Settings → League and price checks can tick it by default)."))
+        chips.append(_level_chip("req_level", "Required Level", level, stats, "req_level",
+                                 enabled=req_level_ticked, floor_default=False,
+                                 tooltip="On: only items a character of at most this level "
+                                         "can use (Settings → League and price checks can "
+                                         "tick it by default)."))
     skills = granted_skill_levels(item)
     for skill_level, skill in skills:
         stat_id = stats.granted_skill_id(skill) if stats else None
         if stat_id is None:
             continue   # not on the site's list (or under several ids): never a guess
         label = "Skill Level" if len(skills) == 1 else f"{skill} Level"
-        chips.append(Chip(f"skill:{stat_id}", "toggle", (label,), value=skill_level,
-                          tooltip=f"Grants Skill: {skill}, at least this level."))
+        chips.append(_level_chip(f"skill:{stat_id}", label, skill_level, stats, "skill",
+                                 tooltip=f"Grants Skill: {skill}, at this level."))
     area = item.property(default_rules().labels.get("area_level", "Area Level"))
     if area is not None and area.values:
-        chips.append(Chip("area_level", "toggle", ("Area Level",), value=area.values[0],
-                          tooltip="On: only items of at least this area level."))
+        chips.append(_level_chip("area_level", "Area Level", area.values[0], stats,
+                                 "area_level"))
     return chips
 
 
@@ -546,11 +687,11 @@ def _chips(item: Item, stats: TradeStats | None, category: str | None = None,
     if equipment and item.item_level is not None and not unidentified_unique:
         # 1.0.1.2: no Item Level on an unidentified unique (its level doesn't change a
         # unique's rolls); unidentified rares and magic items keep it, on
-        chips.append(Chip("ilvl", "toggle", ("Item Level",), value=item.item_level,
-                          enabled=item.rarity == "Normal" or "unidentified" in item.flags))
+        chips.append(_level_chip("ilvl", "Item Level", item.item_level, stats, "ilvl",
+                                 enabled=item.rarity == "Normal" or "unidentified" in item.flags))
     chips += _number_chips(item, stats, req_level_ticked)
     if item.gem_level is not None and item.rarity == "Gem":
-        chips.append(Chip("gem_level", "toggle", ("Gem Level",), value=item.gem_level))
+        chips.append(_level_chip("gem_level", "Gem Level", item.gem_level, stats, "gem_level"))
     if item.sockets:
         chips.append(Chip("sockets", "toggle", ("Sockets",), enabled=False, value=item.sockets))
     if item.quality is not None:

@@ -1217,12 +1217,15 @@ class PriceWindowTests(UiTestCase):
         cls = w.chip_widgets["class"]
         click(cls)
         self.assertEqual(cls.label.text(), "Ring")
-        ilvl = w.chip_widgets["ilvl"]
+        ilvl = w.chip_widgets["ilvl"]   # 1.0.3.1: a tick box, and a click opens its panel
         self.assertFalse(ilvl.chip.enabled)
-        ilvl.edit.setText("82")
-        ilvl.edit.textEdited.emit("82")
-        self.assertEqual((ilvl.chip.value, ilvl.chip.enabled), (82, True))
+        self.assertIsNone(ilvl.edit)
+        ilvl.tick.setChecked(True)
+        self.assertTrue(ilvl.chip.enabled)
         click(ilvl)
+        self.assertTrue(w.range_panel.is_open)
+        self.assertTrue(ilvl.chip.enabled)   # opening the panel changes nothing
+        ilvl.tick.setChecked(False)
         self.assertFalse(ilvl.chip.enabled)
         self.assertNotIn("rarity", w.chip_widgets)   # a rare: no Magic only / Normal only
 
@@ -2901,7 +2904,9 @@ class MainWindowTests(UiTestCase):
         self.assertTrue(self.saved().price_req_level_ticked)
         app.show_price_check(staff)
         self.assertTrue(app.price_window.view.chip("req_level").enabled)
-        self.assertEqual(app.price_window.view.chip("req_level").value, 44)
+        chip = app.price_window.view.chip("req_level")   # 1.0.3.1: a ceiling by default
+        self.assertEqual((chip.value, chip.max_value, chip.text),
+                         (None, 44, "Required Level ≤ 44"))
 
     def test_an_item_without_stats_but_with_area_level_says_the_filters_narrow_it(self):
         """1.0.2.15, the user's Djinn Barya: "Nothing to filter on this item besides its

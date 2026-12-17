@@ -312,8 +312,9 @@ class ChipTests(unittest.TestCase):
         c = chips(staff)
         self.assertEqual((c["skill:skill.soulrend"].label, c["skill:skill.soulrend"].value,
                           c["skill:skill.soulrend"].enabled), ("Skill Level", 16, True))
-        self.assertEqual((c["req_level"].label, c["req_level"].value, c["req_level"].enabled),
-                         ("Required Level", 44, False))
+        # 1.0.3.1: Required Level's default is a ceiling, "Required Level ≤ 44"
+        self.assertEqual((c["req_level"].label, c["req_level"].value, c["req_level"].max_value,
+                          c["req_level"].enabled), ("Required Level", None, 44, False))
         keys = [x.key for x in staff.chips]
         self.assertEqual(keys[keys.index("ilvl") + 1:keys.index("ilvl") + 3],
                          ["req_level", "skill:skill.soulrend"])   # beside Item Level
