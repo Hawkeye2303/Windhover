@@ -103,6 +103,10 @@ and each list is used only by the code that needs it (tests check this).
   notification, never while the game is in front. The installer is downloaded only on the
   click "Download and install", and run only after its Ed25519 signature and SHA-256
   checksum match.
+- **Discord status** (optional, off by default): only to the Discord app on this PC, through
+  its local connection (never the internet), and only what the game's log already gives: the
+  character's level and class, the area's name and the play time. Updated only on an area
+  change, a level-up or a change of character, cleared when the game or the tool closes.
 - poe.ninja is not used: its API asks desktop apps to go through their own backend, and this
   tool has none.
 

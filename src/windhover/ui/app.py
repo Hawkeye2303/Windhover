@@ -111,6 +111,12 @@ class OverlayApp:
         self._log_size_at_open: int | None = None
         self._log_written = False
         self.log_quiet_note = ""
+        self._game_window_open: bool | None = None
+        """The PoE2 window at the last tick's lookup (_check_log_growth): False closed, None
+        unknown (no hotkeys, so no backend to look with)."""
+        self.discord = None
+        """Discord Rich Presence (discord_presence.presence.DiscordPresence), made when its
+        setting is first on (docs/discord-presence.md)."""
         if key_hook is not None and hasattr(key_hook, "stopped"):
             key_hook.stopped.connect(self._key_hook_stopped)
         self.hotkeys: HotkeyBridge | None = None
@@ -130,6 +136,8 @@ class OverlayApp:
         self.rebuild_replay = None   # what its last read found (the preview's source)
         self.catch_up = None      # catch_up.CatchUp: this start's catch-up note (v0.50.0)
         self.catch_up_job = None  # CatchUpThread while the start's catch-up (or Undo) reads
+        self.character_scan_job = None   # CharacterScanThread while it reads the whole log
+        self.character_scan_seconds: float | None = None   # the last scan's time, for tests
         self._catch_up_pending = False   # the saved point is kept until the catch-up is done
         self._catch_up_started = False
         self._point_clock = time.monotonic
@@ -266,6 +274,8 @@ class OverlayApp:
         self.tray.open_main_window.connect(self.open_main_window)
         self.tray.quit_requested.connect(self.quit)
         self.tray.menu_opening.connect(self.refresh_app_icon)
+        self.tray.menu_opening.connect(self._fill_character_menu)
+        self.tray.character_picked.connect(self.pick_character)
         self.tray.message_clicked.connect(self._notification_clicked)
         self.setup_waiting = False
         self._game_matcher: GameWindowMatcher | None = None
@@ -316,6 +326,7 @@ class OverlayApp:
         if setup is not None:
             setup.close()
         self.loot.on = False         # nothing more is logged (the key goes with the hotkeys)
+        self.stop_discord()          # Discord forgets the presence (at most 0.5 s)
         if self.loot_flow is not None:
             self.loot_flow.close()
         self._hook_restart.stop()
@@ -323,7 +334,7 @@ class OverlayApp:
         self.festive.stop()
         if self._update_timer is not None:   # 1.0.5: the 10-minute update check ends too
             self._update_timer.stop()
-        for name in ("rebuild_job", "catch_up_job"):   # nothing is stored
+        for name in ("rebuild_job", "catch_up_job", "character_scan_job"):   # nothing stored
             job = getattr(self, name)
             if job is not None:
                 job.cancel()        # waited for below with the other jobs
@@ -425,8 +436,10 @@ class OverlayApp:
                           timedelta(minutes=self.settings.idle_timeout_minutes))
         tracker.league = self.current_league()
         tracker.pause_in_hubs = self.settings.map_timer_pauses
-        self.live = LiveTracking(path, tracker, self.store, unknown_areas=self.unknown_areas)
+        self.live = LiveTracking(path, tracker, self.store, unknown_areas=self.unknown_areas,
+                                 current_character=self.settings.playing_as)
         self.status = ""
+        self.start_character_scan(path)
 
     def start_hotkeys(self) -> None:
         """(Re)create the hotkeys from settings. They only exist while PoE2 is in front."""
@@ -2303,6 +2316,8 @@ class OverlayApp:
         if updates:   # a run started, ended or changed: the Runs page, if shown (v0.51.9)
             self.runs_changed()
         self._check_log_growth()
+        self._keep_current_character()   # "Playing as": saved when a line switched it
+        self.refresh_discord()
         if self._update_notice_pending:
             self._notify_update()
         self._expire_info_note()
@@ -2623,6 +2638,7 @@ class OverlayApp:
         size = self.live.log_size if self.live is not None else None
         open_ = (self.hotkeys.manager.game_window_open()
                  if self.live is not None and self.hotkeys is not None else None)
+        self._game_window_open = open_   # also Discord Rich Presence's "the game closed"
         if not open_:
             self._game_was_closed = open_ is False
             self._game_open_at = None
@@ -3491,6 +3507,177 @@ class OverlayApp:
         if self.tracker is not None:
             self.tracker.pause_in_hubs = bool(on)
         self.refresh()
+
+    # ---- Discord Rich Presence (feature/discord-presence, docs/discord-presence.md) ----
+
+    FIRST_ON_PARTS = ("discord_show_area", "discord_show_time", "discord_show_button")
+    """Ticked by the presence's first turn-on (the user's choice of 2026-12-17). The character
+    line is left off: it needs My characters and can be stale after switching character."""
+
+    def discord_parts(self):
+        from ..discord_presence.presence import Parts
+        s = self.settings
+        return Parts(session_time=s.discord_show_time, character=s.discord_show_character,
+                     area=s.discord_show_area, button=s.discord_show_button)
+
+    def discord_facts(self):
+        """What the tracker already knows, for Discord: nothing is read for it. Not playing
+        once the log's play session has ended (the game's "Closing game gracefully" line) or
+        the tick's window lookup found PoE2's window gone (a crash writes no line)."""
+        from ..discord_presence.presence import Facts
+        tracker = self.tracker
+        if tracker is None or tracker.session is None or self._game_window_open is False:
+            return Facts()
+        current = self.live.current_record() if self.live is not None else None
+        level_up = current[1] if current else None
+        return Facts(playing=True, session_start=tracker.session.started_at,
+                     in_area=tracker.location_category is not None,
+                     area_category=tracker.location_category, area_name=tracker.location_name,
+                     level=level_up.level if level_up else None,
+                     char_class=level_up.char_class if level_up else None)
+
+    def refresh_discord(self) -> None:
+        """On the existing tick (refresh) and on a change in Settings: Discord is sent the
+        presence only when it differs from what was last sent (an area change, a level-up, a
+        new session, a part switched, the game closed: then it is cleared). Off: nothing,
+        and nothing is imported or connected."""
+        if not self.settings.discord_presence:
+            self.stop_discord()
+            return
+        if self.discord is None:
+            from ..discord_presence.presence import Config, DiscordPresence
+            self.discord = DiscordPresence(Config.load(), APP_NAME)
+        try:
+            self.discord.refresh(self.discord_facts(), self.discord_parts())
+        except Exception:   # never the tracking's problem; Settings says what happened
+            traceback.print_exc()
+
+    def _keep_current_character(self) -> None:
+        """Save the current character when a line or a pick changed it to another one (kept
+        across restarts and logins; a line naming the same one again writes nothing)."""
+        if self.live is None or self.live.current is None:
+            return
+        saved = self.settings.playing_as.get("name") if self.settings.playing_as else None
+        if not saved or saved.casefold() != self.live.current.name.casefold():
+            self.settings.playing_as = self.live.current.to_setting()
+            self.settings.save(self.settings_path)
+
+    LEVEL_UNKNOWN = "level unknown"
+    """"Playing as"'s label for a character without a level-up in the log or the history
+    (so it is clear why Discord's first line is empty)."""
+
+    def character_choices(self) -> list[tuple[str, str, bool]]:
+        """"Playing as" (the Session page and the tray show the same): (name, label, current)
+        for each of My characters, the label with its last known level and class
+        ("Kestrel · Level 31 Smith of Kitava"); empty when My characters is empty."""
+        names = self.settings.my_characters
+        if not names:
+            return []
+        if self.live is not None:
+            known = self.live.characters
+            current = self.live.current_record()
+            chosen = current[0].casefold() if current else None
+        else:   # no Client.txt: the saved choice, names only
+            known = {}
+            chosen = str(self.settings.playing_as.get("name", "")).casefold() or None
+        out = []
+        for name in names:
+            record = known.get(name.casefold())
+            label = (f"{name} · Level {record.level} {record.char_class}" if record
+                     else f"{name} · {self.LEVEL_UNKNOWN}")
+            out.append((name, label, name.casefold() == chosen))
+        return out
+
+    def pick_character(self, name: str) -> None:
+        """"Playing as" (the Session page or the tray): this one of My characters is played
+        from now on, until a newer level-up, death or own local chat line names another.
+        Saved at once; Discord's presence and the other "Playing as" follow at once. Never a
+        game action and never a focus change."""
+        if not any(n.casefold() == name.casefold() for n in self.settings.my_characters):
+            return
+        now = datetime.now()
+        if self.live is not None:
+            self.live.pick_character(name, now)
+            self._keep_current_character()
+        else:
+            from ..live import CurrentCharacter
+            self.settings.playing_as = CurrentCharacter(name, now.replace(microsecond=0)) \
+                .to_setting()
+            self.settings.save(self.settings_path)
+        self.refresh_discord()
+        window = getattr(self, "main_window", None)
+        if window is not None:
+            window.session_page.show_playing()
+
+    def start_character_scan(self, path) -> None:
+        """My characters' last level and class from the whole Client.txt, once per tracking
+        start, on a worker thread at the lowest priority (character_scan.py): the first time
+        all of it, later only what it gained since the stored point. Never blocks."""
+        from .rebuild_job import CharacterScanThread
+        old = self.character_scan_job
+        if old is not None:
+            old.cancel()
+            self.character_scan_job = None
+        if not self.settings.my_characters:
+            return
+        job = CharacterScanThread(path, self.settings.my_characters, self.store.scan_point())
+        self.character_scan_job = job
+        if not self.threads.start(job, self._character_scan_finished,
+                                  QThread.Priority.LowestPriority):
+            self.character_scan_job = None   # the app is quitting
+
+    def _character_scan_finished(self, job) -> None:
+        if self.character_scan_job is not job:   # replaced by a newer start, or quitting
+            return
+        self.character_scan_job = None
+        if job.error:
+            print(f"character scan: {job.error}", file=sys.stderr)
+        if job.result is None:
+            return
+        self.character_scan_seconds = job.seconds
+        try:
+            self.store.save_character_scan(job.result.known, job.result.point)
+        except Exception:   # the scan is a help, never the tracking's problem
+            traceback.print_exc()
+        if self.live is not None:
+            self.live.add_known(job.result.known)
+        self._keep_current_character()
+        self.refresh_discord()
+        window = self.main_window
+        if window is not None:
+            window.session_page.show_playing()
+
+    def _fill_character_menu(self) -> None:
+        self.tray.set_characters(self.character_choices())
+
+    def stop_discord(self) -> None:
+        """Clear the presence and let go of Discord (the option off, the app quitting)."""
+        presence, self.discord = self.discord, None
+        if presence is not None:
+            presence.stop()
+
+    def discord_state(self) -> str:
+        """One sentence for Settings → Discord."""
+        from ..discord_presence.presence import NO_ID, OFF, Config
+        if not Config.load().ready:
+            return NO_ID
+        if not self.settings.discord_presence:
+            return OFF
+        return self.discord.state if self.discord is not None else OFF
+
+    def set_discord(self, **changes) -> None:
+        """Settings → Discord's switches (applied at once). The first turn-on ever ticks
+        FIRST_ON_PARTS first (`discord_defaults_given`), then the given changes apply."""
+        if changes.get("discord_presence") and not self.settings.discord_defaults_given:
+            for key in self.FIRST_ON_PARTS:
+                setattr(self.settings, key, True)
+            self.settings.discord_defaults_given = True
+        for key, value in changes.items():
+            setattr(self.settings, key, bool(value))
+        self.settings.save(self.settings_path)
+        self.refresh_discord()
+        if self.discord is not None:
+            self.discord.wait_idle(0.5)   # so Settings' line says how it went
 
     def set_catch_up_on_start(self, on: bool) -> None:
         """Settings → Tracking "Catch up on maps played while the app was closed" (v0.50.0):

@@ -807,6 +807,10 @@ class Tracker:
     def _is_own(self, name: str) -> bool:
         return name.casefold() in self.own_characters
 
+    def is_own(self, name: str) -> bool:
+        """One of My characters (any case): the same rule as deaths and level-ups."""
+        return self._is_own(name)
+
     def _flush_out(self) -> list[Update]:
         out, self._out = self._out, []
         return out

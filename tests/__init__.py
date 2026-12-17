@@ -13,6 +13,12 @@ from pathlib import Path
 # The app itself never starts a helper offscreen (ui/app.py).
 os.environ["WINDHOVER_KEY_HOOK_OFF"] = "1"
 
+# --- No test reaches the real Discord app (feature/discord-presence) ---------------------
+# windhover/discord_presence/ipc.py opens Discord's local pipes \\?\pipe\discord-ipc-N; the
+# suite points it at a prefix nobody serves, so a test's presence finds "Discord isn't
+# running" (tests/test_discord_presence.py serves its own pipe under another name).
+os.environ["WINDHOVER_DISCORD_PIPE"] = f"\\\\?\\pipe\\windhover-test-nobody-{os.getpid()}-"
+
 # --- The regex builder's cache never in the real userdata/ (v0.71.5) ---------------------
 # windhover/regex_engine/cache.py keeps computed pieces in userdata/cache/; the suite uses
 # a temporary folder of its own (one per test process, removed when it exits).

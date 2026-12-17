@@ -124,6 +124,11 @@ before the first save that adds them, settings.json and settings.full.json are c
 userdata/backups/. Main (v0.46.x) can read the new files: it ignores these keys, and
 settings.full.json keeps them for this version when main saves."""
 
+DISCORD_KEYS = ("discord_presence", "discord_show_time", "discord_show_character",
+                "discord_show_area", "discord_show_button", "discord_defaults_given",
+                "playing_as")
+"""Settings → Discord (feature/discord-presence): Rich Presence and its parts."""
+
 NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("v0.64.0", ("upgrade_show_worse",)), ("v0.74.0", ("first_notice_shown",)),
                  ("v0.75.0", ("update_check_daily", "update_last_check", "update_repository")),
@@ -136,7 +141,8 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("1.0.1.22", ("runeshape_read", "runeshape_save_crops")),
                  ("1.0.2.15", ("price_req_level_ticked",)),
                  ("1.0.4.5", ("update_check_periodic",)),
-                 ("1.0.4.6", ("update_notified_version",)))
+                 ("1.0.4.6", ("update_notified_version",)),
+                 ("1.0.5.2", DISCORD_KEYS))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -156,7 +162,10 @@ docs/remnant-ocr.md; main 1.0.1 ignores and keeps them, and never reads the scre
 it, and has no such chip). 1.0.4.5: `update_check_periodic` (the update check every 10
 minutes; main 1.0.4 ignores and keeps it, and checks only at start). 1.0.4.6:
 `update_notified_version` (the version the tray notification was last shown for; main
-1.0.4 ignores and keeps it)."""
+1.0.4 ignores and keeps it). 1.0.5.2 (`feature/discord-presence`, merged for 1.0.6;
+its label was `discord-presence`): the six `discord_` keys and `playing_as` (Settings →
+Discord and "Playing as", docs/discord-presence.md; main 1.0.5 ignores and keeps them,
+and never talks to Discord)."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -486,6 +495,26 @@ class Settings:
     hideout, a town or the Well of Souls and back) is left out of its time and of maps per
     hour, still counting in the session; off, the timer runs on through it. Only what is
     shown changes: the stored runs are the same either way."""
+    discord_presence: bool = False
+    """Settings → Discord "Show what I'm playing in Discord" (feature/discord-presence; off by
+    default: it shows things to the user's Discord friends; docs/discord-presence.md)."""
+    discord_show_time: bool = False
+    """Its part: how long the play session has run (Discord counts from the session's start)."""
+    discord_show_character: bool = False
+    """Its part: "Level 94 Spirit Walker", the current character's last level-up (one of My
+    characters)."""
+    discord_show_area: bool = False
+    """Its part: the area's name, as its loading screen says."""
+    discord_show_button: bool = True
+    """Its "Get <app>" link button (the user's choice: on once the presence is on)."""
+    discord_defaults_given: bool = False
+    """The presence was turned on once: its first turn-on ticks the area, the timer and the
+    button (FIRST_ON_PARTS in ui/app.py); from then on the parts stay as the user set them."""
+    playing_as: dict = field(default_factory=dict)
+    """The character being played, {"name", "at"} (live.CurrentCharacter): the pick in the
+    Session page's or the tray's "Playing as", or the last of My characters a level-up, death
+    or own local chat line named; kept across restarts and logins (docs/discord-presence.md
+    "The character"). Only stored and shown for now: runs aren't split by it (postponed)."""
     catch_up_on_start: bool = True
     """Settings → Tracking (v0.50.0): at start, add the runs played while the app was
     closed, from `log_point` on (catch_up.py)."""

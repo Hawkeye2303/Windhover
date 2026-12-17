@@ -25,7 +25,7 @@ ISSUES_URL = REPOSITORY_URL + "/issues"
 """The default contact from v0.61.1 to v0.71.1; a saved one follows PROFILE_CONTACT
 (migration.update_settings)."""
 
-APP_VERSION = "1.0.5"
+APP_VERSION = "1.0.6"
 """The one place for the version (pyproject.toml reads it). Bump it with each change: patch
 for fixes and small changes (0.7.1), minor for new features (0.8.0); never a new major
 (1.0.0) unless the user says so (CLAUDE.md section 6)."""

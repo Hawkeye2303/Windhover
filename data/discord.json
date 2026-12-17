@@ -1,0 +1,5 @@
+{
+  "_comment": "Discord Rich Presence (docs/discord-presence.md). application_id: the Application ID of the app made in the Discord Developer Portal (General Information; digits only). Until it is set, nothing is sent and Settings says so. large_image: the key of the picture uploaded in the Developer Portal under Rich Presence → Art Assets (the app's logo; never game art). Every picture key lives here and only here.",
+  "application_id": "1583170424307449978",
+  "large_image": "windhover_logo"
+}

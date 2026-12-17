@@ -68,6 +68,8 @@ The pictures use made-up runs, builds and prices.
 - A small overlay with the running map's timer and your session: maps, maps per hour, median time. It stays hidden until you press Ctrl+Alt+O.
 - The map timer pauses while you are in your hideout or a town (a switch in Settings); the session still counts that time.
 - Sessions and runs kept on your PC; maps played while the app was closed (up to 7 days) are added at the next start.
+- "Playing as" on the Session page and in the tray menu: the character you're playing, which follows your level-ups, deaths and your own local chat, or is picked by hand (add your characters in Settings → Tracking → My characters). Each character's level and class come from the whole game log.
+- Optional Discord status (Settings → Discord, off by default): your character's level and class, the area, your play time and a Get Windhover button on your Discord profile. It talks only to the Discord app on your PC, never over the internet.
 
 **Price checks**
 - Ctrl+D on any item: its stats as filters, one trade search, the 10 cheapest listings and an estimate; "Load 10 more" at the end of the list for the next 10. Gem, item, skill, area and an optional required level as filters too, each with a min and a max set in a small panel under its chip.
@@ -167,6 +169,7 @@ it. The details: [docs/rules.md](docs/rules.md).
 - **It never reads the game's memory or the game's files**, and injects nothing into the game. From the game it reads its log file.
 - **The screen only with the Runeshape option on** (Settings → Hotkeys, under the price key; off by default): once per press of the price key, one picture of the game window's left part, where the Runeshape panel is. The picture stays in memory and is dropped after the read.
 - **Price checks use the trade site's own search**, the way your browser does. It isn't an official, documented API. Windhover searches only when you press the price key or click, follows the limits the site sends in its answers and sends no login cookie.
+- **Discord only with its option on** (Settings → Discord; off by default): your character's level and class, the area's name and your play time, all from the game's log, sent only to the Discord app on your PC through its local connection, never over the internet. Cleared when the game or Windhover closes.
 - **Everything stays on your PC.** No account, no login, no telemetry.
 
 The in-app page "What this tool reads" lists everything it reads, sends and writes, and

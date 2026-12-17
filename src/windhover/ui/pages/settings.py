@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QSlider, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from ... import APP_NAME
 from ...config.settings import (
     COPY_RELEASE_CHOICES, POB_KEEP_CHOICES, Settings, pob_keep_minutes, price_key_alt_warning,
 )
@@ -26,9 +27,9 @@ from ..hotkey_lines import BUILD_COMPARE_LINE
 from ..widgets import DropDown
 from .common import page_column
 
-APPEARANCE, OVERLAY, HOTKEYS, LEAGUE, POB, TRACKING, GAME_DATA, BROWSER, DIAGNOSTICS = (
+APPEARANCE, OVERLAY, HOTKEYS, LEAGUE, POB, TRACKING, GAME_DATA, BROWSER, DISCORD, DIAGNOSTICS = (
     "Appearance", "Overlay", "Hotkeys", "League and price checks", "Path of Building",
-    "Tracking", "Game data", "Browser extension", "Diagnostics")
+    "Tracking", "Game data", "Browser extension", "Discord", "Diagnostics")
 SECTIONS = (   # name, what is in it, how it applies
     (APPEARANCE, "This window and the in-game windows", "Applies at once"),
     (OVERLAY, "Show, position, opacity, picker size", "Applies at once"),
@@ -39,6 +40,7 @@ SECTIONS = (   # name, what is in it, how it applies
      "Fields apply with Save; Start with Windows and Import at once"),
     (GAME_DATA, "Trade data and item names", "Updates only when you click"),
     (BROWSER, "Trade listings from Chrome, Edge or Brave", "Install and Remove apply at once"),
+    (DISCORD, "Your game in your Discord status", "Applies at once"),
     (DIAGNOSTICS, "Format check, unknown areas", "Applies at once"),
 )
 SAVE_SECTIONS = (HOTKEYS, TRACKING)
@@ -68,6 +70,32 @@ RANK_RULE = ("Whatever the choice, a slot whose item you couldn't wear (a requir
              "met) or that drops a resistance below its cap counts clearly against it and "
              "shows a warning, and a jewel socket PoB can't compare reliably is never "
              "suggested as best.")
+
+
+DISCORD_HINT = (
+    f"Off by default: your Discord friends see it. {APP_NAME} talks only to the Discord app "
+    "on this PC, through its local connection (never the internet), and shows only what it "
+    "already reads from Client.txt. It updates when you change area or level up, and is "
+    "cleared when you turn this off, when the game closes and when the app quits. Nothing is "
+    "ever sent to the game.")
+DISCORD_PARTS = (   # setting, box, hint
+    ("discord_show_character", "Character level and class",
+     "The character you play, with its last level-up, for example \"Level 94 Spirit "
+     "Walker\" (the ascendancy, or the base class before you have one). Only the names in "
+     "Tracking → My characters count, so put every character you play there. It switches "
+     "by itself when one of them levels up, dies or speaks in local chat; after switching "
+     "character, pick it in the tray icon's menu → Playing as (remembered across restarts)."),
+    ("discord_show_area", "The area you're in",
+     "Its name as the loading screen says it, for example \"Frozen Lake Hideout\"."),
+    ("discord_show_time", "How long you've been playing",
+     "Since this play session started. Discord counts the time itself: nothing is sent "
+     "while it runs."),
+    ("discord_show_button", f"A \"Get {APP_NAME}\" button",
+     "A link to the app's releases page on GitHub. Shown only with at least one part above."),
+)
+NO_CHARACTERS = ("My characters is empty (Settings → Tracking), so no level or class is "
+                 "shown.")
+"""Settings → Discord (feature/discord-presence, docs/discord-presence.md)."""
 
 
 def _hint(value: str = "") -> QLabel:
@@ -127,6 +155,8 @@ class _Form(QWidget):
         self.grid.setVerticalSpacing(18)
         self.grid.setColumnStretch(1, 1)
         self.pairs: list[tuple[QLabel, QWidget]] = []
+        self.peers: list["_Form"] = []
+        """Forms of the same section whose fields start at the same x (Settings → Discord)."""
 
     def add(self, name: str, field: QWidget, *hints: QWidget, anchor: QWidget | None = None,
             extra: QWidget | None = None) -> QLabel:
@@ -156,6 +186,11 @@ class _Form(QWidget):
                             QEvent.Type.FontChange):
             for label, anchor in self.pairs:
                 _match_baseline(label, anchor)
+            if self.peers:
+                width = max((label.sizeHint().width() for form in (self, *self.peers)
+                             for label, _anchor in form.pairs), default=0)
+                for form in (self, *self.peers):
+                    form.grid.setColumnMinimumWidth(0, width)
         return super().event(event)
 
 
@@ -357,6 +392,7 @@ class SettingsPage(QWidget):
         self._build_tracking()
         self._build_game_data()
         self._build_browser()
+        self._build_discord()
         self._build_diagnostics()
         for name, _sub, _how in SECTIONS:
             self.stack.addWidget(self.sections[name])
@@ -941,6 +977,55 @@ class SettingsPage(QWidget):
         self.browser_remove.setEnabled(bool(state.files or state.browsers))
         self.browser_note.setText(self.app.browser_extension_note(shown=self.isVisible()))
 
+    def _build_discord(self) -> None:
+        s = self.sections[DISCORD] = _Section()
+        self.discord_on = QCheckBox("Show what I'm playing in Discord")
+        kit.font_role(self.discord_on, "body")
+        self.discord_on.toggled.connect(lambda on: self._set_discord(discord_presence=on))
+        self.discord_status = _status()
+        form = _Form()
+        form.add("Rich Presence", self.discord_on, _hint(DISCORD_HINT), self.discord_status)
+        s.add(form)
+        s.part("What your Discord friends see",
+               "Area, timer and button are ticked when you first turn it on")
+        self.discord_boxes: dict[str, QCheckBox] = {}
+        self.discord_no_characters = _Line("warn")
+        parts = _Form()
+        for key, words, hint in DISCORD_PARTS:
+            box = self.discord_boxes[key] = QCheckBox(words)
+            kit.font_role(box, "body")
+            box.toggled.connect(lambda on, k=key: self._set_discord(**{k: on}))
+            extra = (self.discord_no_characters,) if key == "discord_show_character" else ()
+            parts.add({"discord_show_character": "First line", "discord_show_area": "Second line",
+                       "discord_show_time": "Timer", "discord_show_button": "Button"}[key],
+                      box, _hint(hint), *extra)
+        form.peers, parts.peers = [parts], [form]   # the two groups' boxes line up
+        s.add(parts)
+        s.finish()
+
+    def _set_discord(self, **changes) -> None:
+        self.app.set_discord(**changes)
+        self._sync_discord()
+
+    def _sync_discord(self) -> None:
+        from ...discord_presence.ipc import CLEARED, NOT_RUNNING, SHOWN
+        from ...discord_presence.presence import OFF
+        settings = self.app.settings
+        for box, value in ((self.discord_on, settings.discord_presence),
+                           *((b, getattr(settings, k)) for k, b in self.discord_boxes.items())):
+            box.blockSignals(True)
+            box.setChecked(bool(value))
+            box.blockSignals(False)
+        for box in self.discord_boxes.values():
+            box.setEnabled(settings.discord_presence)
+        self.discord_no_characters.setText(
+            NO_CHARACTERS if settings.discord_presence and settings.discord_show_character
+            and not settings.my_characters else "")
+        state = self.app.discord_state()
+        _set_status(self.discord_status, state,   # green shown, red a problem, else quiet
+                    True if state == SHOWN
+                    else None if state in (OFF, CLEARED, NOT_RUNNING) else False)
+
     def _build_diagnostics(self) -> None:
         s = self.sections[DIAGNOSTICS] = _Section()
         self.save_samples = QCheckBox("Save search results for checking the item format")
@@ -1160,6 +1245,7 @@ class SettingsPage(QWidget):
             box.setChecked(value)
             box.blockSignals(False)
         self.startup_note.setText(self._startup_text())
+        self._sync_discord()
         if self.app.settings.runeshape_read:   # on, but English removed from Windows since
             from ...screen import ocr
             self.runeshape_problem.setText("" if ocr.english_available()

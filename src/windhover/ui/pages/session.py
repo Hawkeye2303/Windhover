@@ -5,6 +5,12 @@ maps, maps per hour, median map), the map times chart beside time per location, 
 latest maps beside deaths and bosses & league. One layout in every theme: the theme only
 changes colours, fonts and panel style.
 
+Under the header, "Playing as" (feature/discord-presence, docs/discord-presence.md "The
+character"): a drop-down of My characters with their last known level and class, the same
+choice as the tray's; a pick sets the current character at once (only stored and shown, and
+sent to Discord when its presence is on; runs aren't split by it). With My characters empty,
+a link to Settings → Tracking instead.
+
 Refreshed once a second while visible (MainWindow._tick); widgets and charts are only
 touched when the view changed, so a chart redraws at most once a second and never while
 the page is hidden. When there is no session since the app started, the empty state can
@@ -16,13 +22,14 @@ from datetime import datetime
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QHBoxLayout, QMessageBox, QStackedLayout, QVBoxLayout, QWidget
 
-from .. import charts, kit
+from .. import charts, kit, theme
 from ..charts import MapBars
 from ..history_view import (
     SessionDetails, SessionView, TimeSlice, build_session_view, ended_session_view,
     last_session_line,
 )
 from ..view_model import format_duration
+from ..widgets import DropDown
 from .common import page_column
 
 Swatch = charts.SwatchChart   # the legend key (kept under its old name)
@@ -35,6 +42,12 @@ RESTART_QUESTION = ("Start a new session now?\n\nThis session stays in History a
                     "A map in progress moves into the new session.")
 RESTART_TIP = ("Ends this session and starts a new one from now. The old session stays in "
                "History unchanged; a map in progress moves whole into the new session.")
+PLAYING_AS = "Playing as"
+PLAYING_PICK = "Pick the character you play"
+NO_CHARACTERS = "Playing as: add your characters in Settings → Tracking"
+PLAYING_TIP = ("The character you play: the last of My characters a level-up, a death or your "
+               "own local chat names in the game's log, or your pick here or in the tray "
+               "menu. Remembered across restarts; Discord's status shows it when that is on.")
 MIDDLE_MAX = 440
 """The map times row grows with the window up to this height (a taller chart says nothing
 more, and the time panel beside it would only get emptier)."""
@@ -176,6 +189,20 @@ class SessionPage(QWidget):
         self.header.add_right(self.restart)
         self.header.add_right(self.back)
 
+        # ---- "Playing as": My characters, the current one chosen ----
+        self.playing = DropDown()
+        self.playing.setMinimumWidth(260)
+        self.playing.setSizeAdjustPolicy(DropDown.SizeAdjustPolicy.AdjustToContents)
+        self.playing.setPlaceholderText(PLAYING_PICK)
+        self.playing.setToolTip(PLAYING_TIP)
+        self.playing.activated.connect(self._character_picked)
+        self.playing_label = kit.text(PLAYING_AS, "muted", "label")
+        self.add_characters = kit.Link(NO_CHARACTERS, "tracking")
+        self.add_characters.linkActivated.connect(self._open_tracking)
+        self.playing_row = kit.BaselineRow(self.playing_label, self.playing,
+                                           self.add_characters, spacing=10, stretch_at=3)
+        self._choices: list | None = None
+
         # ---- four number tiles with small charts ----
         self.share = charts.ShareBar()
         self.spark_maps = charts.SparkBars()
@@ -282,6 +309,8 @@ class SessionPage(QWidget):
         # widget at once, and without a parent that would be a window of its own (v0.37.1)
         self.body = QStackedLayout()
         layout = page_column(self, self.header)
+        layout.addWidget(self.playing_row)
+        layout.addSpacing(theme.SPACE_L)
         layout.addLayout(self.body, 1)
         self.body.addWidget(content)
         self.body.addWidget(empty)
@@ -289,6 +318,7 @@ class SessionPage(QWidget):
     # ---- refresh ----
 
     def refresh(self) -> None:
+        self.show_playing()
         tracker = self.app.tracker
         if tracker is not None and tracker.session is not None:
             self._stored = None          # a live session always wins
@@ -321,6 +351,41 @@ class SessionPage(QWidget):
         more = f"and {d.deaths_more} more" if d.deaths_more else ""
         self.deaths.show_list(d.deaths, more)
         self.others.show_list(d.others, f"League: {d.league}" if d.league else "")
+
+    def show_playing(self) -> None:
+        """"Playing as": rebuilt only when the choices changed, never while its list is
+        open."""
+        choices = self.app.character_choices()
+        if choices == self._choices or self.playing.view().isVisible():
+            return
+        self._choices = choices
+        box = self.playing
+        box.blockSignals(True)
+        box.clear()
+        current = -1
+        for i, (name, label, chosen) in enumerate(choices):
+            box.addItem(label, name)
+            if chosen:
+                current = i
+        box.setCurrentIndex(current)
+        box.blockSignals(False)
+        self.playing_label.setVisible(bool(choices))
+        box.setVisible(bool(choices))
+        self.add_characters.setVisible(not choices)
+
+    def _character_picked(self, index: int) -> None:
+        name = self.playing.itemData(index)
+        if name:
+            self.app.pick_character(name)   # the tray and Discord follow at once
+        self.show_playing()
+
+    def _open_tracking(self, _link: str = "") -> None:
+        from .settings import TRACKING
+        window = self.window()
+        if hasattr(window, "show_page"):
+            window.show_page("Settings")
+            window.settings_page.show_section(TRACKING)
+            window.settings_page.characters.setFocus()
 
     def _show_charts(self, d: SessionDetails) -> None:
         self.share.set_data((d.playing, d.total) if d.total else None)

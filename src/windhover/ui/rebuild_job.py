@@ -1,5 +1,6 @@
-"""Runs Rebuild from Client.txt's read on a worker thread (the Runs page, v0.49.0), and the
-start's catch-up (v0.50.0, `CatchUpThread`).
+"""Runs Rebuild from Client.txt's read on a worker thread (the Runs page, v0.49.0), the
+start's catch-up (v0.50.0, `CatchUpThread`) and the start's character scan
+(feature/discord-presence, `CharacterScanThread`).
 
 Rebuild is started only by the user's click; the catch-up by the app's start (the switch in
 Settings → Tracking). The read runs at the lowest thread priority so it never
@@ -97,3 +98,37 @@ class CatchUpThread(QThread):
             self.cancelled = True
         except Exception as exc:   # the note says so; nothing is stored
             self.error = f"{type(exc).__name__}: {exc}"
+
+
+class CharacterScanThread(QThread):
+    """My characters' last level and class from the whole Client.txt (character_scan.py),
+    once per tracking start, from where the last scan stopped. Reads only; the result is
+    merged and stored on the main thread (`OverlayApp._character_scan_finished`)."""
+
+    def __init__(self, path: Path, names, saved):
+        super().__init__()
+        self._path = Path(path)
+        self._names = list(names)
+        self._saved = saved
+        self._cancel = threading.Event()
+        self.result = None        # character_scan.ScanResult, without error or cancel
+        self.seconds = 0.0
+        self.error: str = ""
+        self.cancelled = False
+
+    def cancel(self) -> None:
+        self._cancel.set()
+
+    def run(self) -> None:
+        import time
+        from ..character_scan import scan
+        started = time.perf_counter()
+        try:
+            result = scan(self._path, self._names, self._saved, self._cancel)
+            if self._cancel.is_set():
+                self.cancelled = True
+            else:
+                self.result = result
+        except Exception as exc:   # e.g. the log went away: nothing changes
+            self.error = f"{type(exc).__name__}: {exc}"
+        self.seconds = time.perf_counter() - started

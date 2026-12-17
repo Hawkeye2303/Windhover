@@ -173,6 +173,32 @@ or delete the loot (CASCADE); instead each row keeps its run's area, seed and st
 and after an import). Item text is the game's own copy of the item (no chat, no player
 names: a copied item has neither)."""
 LOOT_TABLES = ("loot_items", "run_costs")
+
+_CHARACTER_SCHEMA = """
+CREATE TABLE IF NOT EXISTS character_levels (
+    name_key    TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    char_class  TEXT,
+    level       INTEGER,
+    level_time  TEXT,
+    named_at    TEXT
+);
+CREATE TABLE IF NOT EXISTS log_scan (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    path        TEXT NOT NULL,
+    offset      INTEGER NOT NULL,
+    head        TEXT NOT NULL,
+    names       TEXT NOT NULL,
+    scanned_at  TEXT NOT NULL
+);
+"""
+"""The character scan (feature/discord-presence, character_scan.py,
+docs/discord-presence.md "The character"): each of My characters' latest level and class
+from the whole Client.txt and the last time a line named it, and where the scan stopped.
+Only My characters (never another player's name). Like the loot tables **not a schema
+step**: created on opening after a backup of an existing file, user_version stays 3, and
+the app on main (1.0.4) ignores tables it doesn't know."""
+CHARACTER_TABLES = ("character_levels", "log_scan")
 LOOT_FIELDS = ("kind", "name", "base_type", "rarity", "item_text", "amount", "price",
                "currency", "rates", "rate_hour", "value_div", "source")
 
@@ -257,6 +283,8 @@ class Store:
             self.loot_tables_added = self._ensure_loot(
                 None if str(path) == ":memory:" else Path(path))
             self.loot_reattached = self._reattach_loot()
+            self.character_tables_added = self._ensure_character_tables(
+                None if str(path) == ":memory:" else Path(path))
         except Exception:
             self.db.close()  # don't leave the file locked (Windows)
             raise
@@ -331,7 +359,22 @@ class Store:
             return False
         if path is not None and not self._was_new and not self._backed_up:
             self.backup(path.parent / "backups")   # before the first loot table is added
+            self._backed_up = True   # one backup for this opening (the character tables)
         self.db.executescript(f"BEGIN; {_LOOT_SCHEMA} COMMIT;")
+        return True
+
+    def _ensure_character_tables(self, path: Path | None) -> bool:
+        """The character scan's two tables, created once; an existing database file is
+        backed up first. Not a schema step (main still opens the file). True if made now."""
+        have = {r[0] for r in self.db.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?)",
+            CHARACTER_TABLES)}
+        if have == set(CHARACTER_TABLES):
+            return False
+        if path is not None and not self._was_new and not self._backed_up:
+            self.backup(path.parent / "backups")   # before the first character table
+            self._backed_up = True
+        self.db.executescript(f"BEGIN; {_CHARACTER_SCHEMA} COMMIT;")
         return True
 
     def _reattach_loot(self) -> int:
@@ -958,6 +1001,72 @@ class Store:
     def level_ups(self, session_id: int) -> list[sqlite3.Row]:
         return self.db.execute("SELECT * FROM level_ups WHERE session_id = ? ORDER BY time",
                                (session_id,)).fetchall()
+
+    def last_level_ups(self, characters: Iterable[str]) -> dict[str, LevelUpRecord]:
+        """Each of `characters`' latest stored level-up (names as in My characters, any case),
+        keyed by the casefolded name; a character without one is left out. Discord Rich
+        Presence's level and class per character (docs/discord-presence.md): history imported
+        or rebuilt from Client.txt counts too. Read-only."""
+        names = {name.casefold() for name in characters}
+        found: dict[str, LevelUpRecord] = {}
+        if not names:
+            return found
+        for row in self.db.execute("SELECT time, character, char_class, level FROM level_ups "
+                                   "ORDER BY time DESC, id DESC"):
+            key = row["character"].casefold()
+            if key in names and key not in found:
+                found[key] = LevelUpRecord(_dt(row["time"]), row["character"],
+                                           row["char_class"], row["level"], None)
+                if len(found) == len(names):
+                    break
+        return found
+
+    def known_characters(self, characters: Iterable[str]) -> dict:
+        """The character scan's stored result for `characters` (casefolded name →
+        character_scan.Known): each one's latest level-up anywhere in Client.txt and the
+        last time a line named it. Read-only."""
+        from ..character_scan import Known
+        names = {name.casefold() for name in characters}
+        out: dict = {}
+        for row in self.db.execute("SELECT * FROM character_levels"):
+            if row["name_key"] not in names:
+                continue
+            record = (LevelUpRecord(_dt(row["level_time"]), row["name"], row["char_class"],
+                                    row["level"], None) if row["level"] is not None else None)
+            out[row["name_key"]] = Known(row["name"], record, _dt(row["named_at"]))
+        return out
+
+    def scan_point(self):
+        """Where the last character scan stopped (character_scan.ScanPoint), or None."""
+        from ..character_scan import ScanPoint
+        row = self.db.execute("SELECT * FROM log_scan WHERE id = 1").fetchone()
+        if row is None:
+            return None
+        return ScanPoint(row["path"], row["offset"], row["head"],
+                         tuple(n for n in row["names"].split("\n") if n))
+
+    def save_character_scan(self, known: dict, point) -> None:
+        """Keep a scan's result: per character the newer level-up and naming of the stored
+        and the found ones, and the point where it stopped. One transaction; only My
+        characters ever reach here."""
+        with self.db:
+            for key, k in known.items():
+                old = self.known_characters([key]).get(key)
+                if old is not None:
+                    old.merge(k)
+                    k = old
+                up = k.level_up
+                self.db.execute(
+                    "INSERT OR REPLACE INTO character_levels (name_key, name, char_class, level,"
+                    " level_time, named_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (key, up.name if up else k.name, up.char_class if up else None,
+                     up.level if up else None, _ts(up.time) if up else None, _ts(k.named_at)))
+            if point is not None:
+                self.db.execute(
+                    "INSERT OR REPLACE INTO log_scan (id, path, offset, head, names, scanned_at)"
+                    " VALUES (1, ?, ?, ?, ?, ?)",
+                    (point.path, point.offset, point.head, "\n".join(point.names),
+                     _ts(datetime.now().replace(microsecond=0))))
 
 
 # league filter: "" matches runs without a league

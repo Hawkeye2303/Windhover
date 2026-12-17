@@ -73,6 +73,12 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "last 7 days) is read once in the background, to add the runs it missed. The "
               "app remembers where it stopped reading (the time of the last line and the "
               "file's size) in settings.json.")
+         + _p("At start, once, the whole file is searched in the background for the names in "
+              "<b>My characters</b>, to know each one's last level and class and which one "
+              "you played last (its level-ups, deaths and your own local chat lines; other "
+              "players' lines are skipped). Only that is kept, for your characters only, in "
+              "the app's database, with the point where the search stopped, so later starts "
+              "read only what was added since. Nothing else of those lines is kept.")
          + _p("<b>Finding it</b> (when no file is chosen in Settings → Tracking): Steam's "
               "folder is read from your user's registry (read-only, never changed), then the "
               "list of Steam libraries in Steam's <i>libraryfolders.vdf</i> and the game's "
@@ -514,6 +520,23 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
          "deletes both, and so "
          "does the uninstaller. With Start with Windows, these are the only registry entries "
          "this tool writes."),
+        ("Discord status", "Only if you turn it on", True,
+         _p("Off by default (Settings → Discord). Turned on, this tool shows your game in your "
+            "Discord status: the parts you tick: the level and class of the character you "
+            "play, from its last level-up line (only the names in My characters; which one "
+            "you play is the last of them a level-up, a death or your own local chat line "
+            "names, only the speaker's name is looked at, never the text; or your pick in the "
+            "tray menu's Playing as), the "
+            "area's name from its loading screen, how long the play session has run (Discord "
+            "counts the time itself from its start) and a link button to this tool's "
+            "releases page.")
+         + _p("It talks only to the Discord app on this PC, through Discord's local named pipe "
+              "(<i>discord-ipc</i>; no network, no account, no password), and uses only what "
+              "this tool already reads from Client.txt: nothing more is read for it, and "
+              "nothing is ever sent to the game. It is updated only when that changes (an "
+              "area change or a level-up), never on a timer, and cleared when you turn it "
+              "off, when the game closes and when this tool quits. If Discord isn't running "
+              "nothing happens: it is tried again at the next change, with no message.")),
         ("Only one copy", "This PC only", True,
          "A lock file in <i>userdata</i> and a local named pipe (this PC and your Windows user "
          "only, no network) make sure only one copy runs; starting it again opens this window "
@@ -566,6 +589,9 @@ SUMMARIES = {
     "Browser extension helper":
         "Two registry entries for your user (Chrome's, which Brave also reads, and Edge's), "
         "only after you click Install.",
+    "Discord status":
+        "Only if you turn it on: the level, class, area and play time you tick, to the Discord "
+        "app on this PC through its local connection, when they change; never to the game.",
     "Only one copy":
         "A lock file and a local named pipe keep a second copy from starting.",
 }

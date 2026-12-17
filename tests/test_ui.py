@@ -329,7 +329,8 @@ class OverlayTests(UiTestCase):
 
     def test_tray_menu_has_only_open_and_quit(self):
         app = self.make_app()
-        texts = [a.text() for a in app.tray.menu.actions() if not a.isSeparator()]
+        texts = [a.text() for a in app.tray.menu.actions()
+                 if not a.isSeparator() and a.isVisible()]   # "Playing as": only for Discord
         self.assertEqual(texts, ["Open main window", "Quit"])
 
     def test_opacity_fades_only_the_background(self):
@@ -2318,7 +2319,7 @@ class MainWindowTests(UiTestCase):
         self.assertEqual(list(page.section_buttons), [
             "Appearance", "Overlay", "Hotkeys", "League and price checks",
             "Path of Building", "Tracking", "Game data", "Browser extension",
-            "Diagnostics"])
+            "Discord", "Diagnostics"])   # Discord: feature/discord-presence
         self.assertEqual(page.current_section(), "Appearance")      # the default
         self.assertEqual(page.section_how.text(), "Applies at once")
         self.assertFalse(page.save_bar.isVisibleTo(page))           # nothing to save here
