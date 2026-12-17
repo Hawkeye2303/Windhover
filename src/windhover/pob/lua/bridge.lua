@@ -294,6 +294,29 @@ local function baseSlotName(name)
 	return (name:gsub(" Swap$", ""):gsub(" Set 3$", ""))
 end
 
+-- 1.0.2.12: whether the main skill's socket group is switched on for weapon set `set` (PoB 2's
+-- per-group "set1"/"set2"/"set3"; an older PoB has none: true). When it is off, PoB calculates
+-- the main skill in the first set it is on for (SkillsTab:GetSocketGroupWeaponSet), so that
+-- set's numbers are another set's.
+local function mainUsedIn(set)
+	local group = build.skillsTab.socketGroupList[build.mainSocketGroup]
+	return not group or group["set" .. set] ~= false
+end
+
+-- 1.0.2.12: how many weapons (main hand and off-hand) weapon set `set` holds in the build
+local function weaponsIn(set)
+	local items = build.itemsTab
+	local count = 0
+	for name, slot in pairs(items.slots) do
+		local base = baseSlotName(name)
+		if slot.weaponSet == set and (base == "Weapon 1" or base == "Weapon 2")
+				and (slot.selItemId or 0) ~= 0 and items.items[slot.selItemId] then
+			count = count + 1
+		end
+	end
+	return count
+end
+
 -- The slots PoB's tooltip compares: shown and active. `set` = 1 or 2 also takes that weapon
 -- set's weapon slots (their shown() follows the active set, so they are matched by name).
 local function slotsFor(set)
@@ -480,11 +503,12 @@ end
 
 -- One side calculation: the build with `item` in `slotName`; an off-hand that can't stay
 -- with it is emptied for this one calculation (its selection is put back at once)
-local function sideCalc(calcFunc, slotName, item, keepOffhand)
+local function sideCalc(calcFunc, slotName, item, keepOffhand, weaponSet)
 	local off = not keepOffhand and displacedOffhand(slotName, item)
 	local saved = off and off.selItemId
 	if off then off.selItemId = 0 end
-	local ok, result = pcall(calcFunc, { repSlotName = slotName, repItem = item })
+	local ok, result = pcall(calcFunc, { repSlotName = slotName, repItem = item,
+		weaponSet = weaponSet })
 	if off then off.selItemId = saved end
 	if not ok then error(result, 0) end
 	return result
@@ -709,13 +733,25 @@ handlers.compare = function(params)
 		end
 		limited = count >= item.limit
 	end
-	local results, bases = { }, { }
+	local bySet, bases = { }, { }
 	local calcBase0
 	for _, set in ipairs(sets) do
 		inSet(set)
+		local results = { }
+		bySet[set] = results
 		local calcFunc, calcBase = build.calcsTab:GetMiscCalculator()
+		-- 1.0.2.12: a set the main skill isn't used with is calculated by PoB in another set
+		-- (the set's items not worn at all); asked for in this set, so its defences are its
+		-- own (its DPS isn't shown: the app says the skill isn't used with it)
+		local mainUsed = mainUsedIn(set)
+		local forced
+		if not mainUsed then
+			local ok, out = pcall(calcFunc, { weaponSet = set })
+			if ok and type(out) == "table" then calcBase, forced = out, set end
+		end
 		if set == own then calcBase0 = calcBase end
-		bases[tostring(set)] = { metrics = metrics(calcBase), dps = dpsChange(calcBase, calcBase) }
+		bases[tostring(set)] = { metrics = metrics(calcBase), dps = dpsChange(calcBase, calcBase),
+			mainUsed = mainUsed, weapons = weaponsIn(set), skill = mainSkillName() }
 		for _, entry in ipairs(slotsFor(set)) do
 			local name = entry.name
 			local socket = entry.slot.nodeId
@@ -730,7 +766,7 @@ handlers.compare = function(params)
 				local current = items.items[entry.slot.selItemId]
 				local used, fair = fairItem(item, params.raw, name, params.fill)
 				-- keepOffhand (the tooltip check only): as PoB's tooltip, which keeps the off-hand
-				local output = sideCalc(calcFunc, name, used, params.keepOffhand)
+				local output = sideCalc(calcFunc, name, used, params.keepOffhand, forced)
 				local res = { slot = name, label = entry.slot.label or name, socket = socket,
 					set = weaponSlot and set or nil, base = tostring(set),
 					replaces = current and { name = current.name, base = current.baseName,
@@ -745,6 +781,18 @@ handlers.compare = function(params)
 				results[#results + 1] = res
 			end
 		end
+	end
+	-- 1.0.3: the answer in one order whatever set the worker was left in (the calculation
+	-- starts in that set, to save a recalculation): the build's own set, then the others
+	local results = { }
+	local order = { }
+	for set in pairs(bySet) do order[#order + 1] = set end
+	table.sort(order, function(a, b)
+		if (a == own) ~= (b == own) then return a == own end
+		return a < b
+	end)
+	for _, set in ipairs(order) do
+		for _, res in ipairs(bySet[set]) do results[#results + 1] = res end
 	end
 	return {
 		known = true, name = item.name, base = item.baseName, type = item.type,

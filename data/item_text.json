@@ -34,7 +34,9 @@
     "stack_size": "Stack Size: ",
     "grants_skill": "Grants Skill: ",
     "quality": "Quality",
-    "gem_level": "Level: "
+    "gem_level": "Level: ",
+    "area_level": "Area Level",
+    "skill_level": "Level "
   },
   "attributes": {
     "Str": "strength", "Strength": "strength",
@@ -91,6 +93,7 @@
               "Fire Damage", "Cold Damage", "Lightning Damage", "Elemental Damage",
               "Chaos Damage", "Critical Hit Chance", "Attacks per Second", "Block chance",
               "Reload Time", "Limited to", "Radius", "Revives Available", "Item Rarity",
-              "Pack Size", "Monster Rarity", "Monster Effectiveness", "Waystone Drop Chance"]
+              "Pack Size", "Monster Rarity", "Monster Effectiveness", "Waystone Drop Chance",
+              "Area Level", "Number of Trials"]
   }
 }

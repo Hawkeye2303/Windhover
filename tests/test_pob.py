@@ -704,6 +704,73 @@ class ViewTests(unittest.TestCase):
                 "stats": stats, "dps": {"stat": "CombinedDPS", "before": self.BASE["CombinedDPS"],
                                         "after": after["CombinedDPS"]}}
 
+    def staff(self, set2_weapons=0, main_in_set2=True, full=False, extra_bases=True):
+        """The user's case of 2026-12-17 (a staff, Essence Drain played with weapon set I):
+        the compared staff is −52.9 % DPS in set I and +128.9 % in set II, whose "before"
+        holds no weapon (or where Essence Drain isn't used)."""
+        set1 = dict(self.slot("Weapon 1", CombinedDPS=471.0, Life=2010), set=1, base="1")
+        set2 = dict(self.slot("Weapon 1 Swap", CombinedDPS=2289.0, Life=2010), set=2, base="2")
+        set2["replaces"] = {"name": "Old staff"} if set2_weapons else None
+        bases = {"1": {"metrics": self.BASE, "mainUsed": True, "weapons": 1,
+                       "skill": "Essence Drain"},
+                 "2": {"metrics": self.BASE, "mainUsed": main_in_set2, "weapons": set2_weapons,
+                       "skill": "Essence Drain"}}
+        if not extra_bases:   # an answer from before 1.0.2.12
+            bases = {k: {"metrics": v["metrics"]} for k, v in bases.items()}
+        from windhover.pob import view
+        return view.from_raw(self.raw(set1, set2, base="Ashen Staff", bases=bases, active_set=1,
+                                      dps_skill="Essence Drain",
+                                      dps_mode="full" if full else "main"))
+
+    def test_an_empty_weapon_set_shows_no_dps_and_never_gets_the_star(self):
+        """1.0.2.12, the user's build: set II is empty in Path of Building, so its +128.9 %
+        is the staff against no weapon at all: DPS "—" with the reason, no ★."""
+        from windhover.pob import view
+        result = self.staff()
+        by_set = {s.weapon_set: s for s in result.slots}
+        off = by_set[2]
+        self.assertEqual(off.dps_off, "Weapon set II is empty in your Path of Building build: "
+                                      "Essence Drain is played with set I")
+        self.assertIs(result.best, by_set[1])               # the ★: set I, though worse
+        self.assertEqual(result.slots[0], by_set[1])
+        dps, ehp, life, _es = view.tiles(off, result)
+        self.assertEqual((dps.caption, dps.value, dps.tone, dps.tip),
+                         ("DPS", "—", "", off.dps_off))
+        self.assertEqual((life.value, life.tone), ("+10", "good"))   # defences stay
+        self.assertEqual(view.headline(off), "no DPS · set II is empty")   # 1.0.2.13
+        self.assertEqual(view.headline(by_set[1]), "−52.9 % DPS")
+        self.assertIsNone(off.pct_of("dps"))
+        self.assertEqual(view.verdict(result)[0], view.NO_UPGRADE)   # only set I counts
+        self.assertEqual(view.summary_line(off), "DPS doesn't apply, +10 life")
+        groups = {r.group for r in view.rows_for(off)}   # no offence lines of the unused skill
+        self.assertNotIn("offence", groups)
+        self.assertIn("defence", groups)
+        self.assertIn("offence", {r.group for r in view.rows_for(by_set[1])})
+
+    def test_a_set_the_main_skill_isnt_used_with_shows_no_dps(self):
+        """1.0.2.12: as in the game, set II holds a staff but Essence Drain's group is
+        switched off for it in Path of Building (only curses there)."""
+        from windhover.pob import view
+        result = self.staff(set2_weapons=1, main_in_set2=False)
+        off = next(s for s in result.slots if s.weapon_set == 2)
+        self.assertEqual(off.dps_off, "Essence Drain isn't used with this weapon set")
+        self.assertEqual(view.headline(off), "no DPS · skill not used here")   # 1.0.2.13
+        self.assertEqual(result.best.weapon_set, 1)
+        self.assertEqual(view.tiles(off, result)[0].value, "—")
+        for mode in ("balanced", "dps", "ehp"):
+            view.rank(result, mode)
+            self.assertEqual(result.best.weapon_set, 1, mode)
+
+    def test_weapon_sets_that_apply_rank_as_before(self):
+        from windhover.pob import view
+        result = self.staff(set2_weapons=1)                  # used with both, both hold one
+        self.assertEqual([s.dps_off for s in result.slots], ["", ""])
+        self.assertEqual(result.best.weapon_set, 2)          # +128.9 %: the ★ as before
+        self.assertEqual(self.staff(extra_bases=False).best.weapon_set, 2)   # older answer
+        # Full DPS isn't one skill: only the empty set counts
+        full = self.staff(set2_weapons=1, main_in_set2=False, full=True)
+        self.assertEqual([s.dps_off for s in full.slots], ["", ""])
+
     def test_rune_lines_pob_dropped_are_not_counted_instead_of_lost(self):
         """1.0.0.33: PoB 0.26.0 rebuilds rune lines from its own data and drops a rune it
         can't trace; such lines join "Not counted by PoB". A line PoB kept with another value
@@ -747,6 +814,27 @@ class ViewTests(unittest.TestCase):
         self.assertEqual(regen.pob_text(), "+12.3 Life Regen")
         res = StatChange("ColdResistOverCap", "Cold Res. Over Max", 0, 18, "d%%")
         self.assertEqual(res.pob_text(), "+18% Cold Res. Over Max")
+
+    def test_a_change_takes_the_short_format_of_its_values(self):
+        """1.0.2.13, the user's report: "1.00M → 471.0k   −529,000.0   −52.9 %". A row whose
+        values are shown short shows its change short too; small rows keep PoB's decimals."""
+        def row(change):
+            return next(r for r in rows_for(type("S", (), {"changes": [change]})()))
+        dps = StatChange("CombinedDPS", "Combined DPS", 1_000_000.0, 471_000.0, ".1f",
+                         comp_percent=True)
+        self.assertEqual((row(dps).values, row(dps).delta, row(dps).pct),
+                         ("1.00M → 471.0k", "−529.0k", "−52.9 %"))
+        up = StatChange("CombinedDPS", "Combined DPS", 300_000.0, 1_500_000.0, ".1f")
+        self.assertEqual(up.short_delta_text(), "+1.20M")
+        near = StatChange("CombinedDPS", "Combined DPS", 1_000_000.0, 999_160.0, ".1f")
+        self.assertEqual(near.short_delta_text(), "−840")
+        self.assertEqual(StatChange("Life", "Total Life", 2079, 1959).short_delta_text(),
+                         "−120")
+        regen = StatChange("LifeRegenRecovery", "Life Regen", 10.0, 22.3, ".1f")
+        self.assertEqual(row(regen).delta, "+12.3")            # small: PoB's decimals
+        from windhover.pob import view
+        self.assertEqual((view.signed_amount(152_300), view.signed_amount(-1_234),
+                          view.signed_amount(-2_500_000)), ("+152.3k", "−1,234", "−2.50M"))
 
     def test_rows_are_grouped_biggest_first_and_small_ones_go_under_more(self):
         res = from_raw(self.raw(self.slot("Ring 1", Life=2100, TotalEHP=12000.0,
@@ -1636,6 +1724,65 @@ class RealWeaponRuleTests(unittest.TestCase):
                 self.assert_kept(self.compare(item_class, base), "Weapon 1 Swap", 20)
         self.assert_removed(self.compare("Crossbows", "Makeshift Crossbow"),
                             "Weapon 1 Swap", "Test Focus")
+
+
+STAFF_CURSE_BUILD = tests.FIXTURES / "pob" / "staff_curse_build.xml"
+
+
+@unittest.skipUnless(HAVE_POB_ENGINE, "Path of Building (PoE2) isn't installed")
+class RealWeaponSetDpsTests(unittest.TestCase):
+    """1.0.2.12, the user's report of 2026-12-17: with a staff, weapon set II showed "+128.9 %
+    DPS" and the ★ though the main skill is never cast from set II. On a made-up build like
+    theirs (tests/fixtures/pob/staff_curse_build.xml: Essence Drain on set 1 only, a curse on
+    set 2 only), with the installed PoB: the bridge says per set whether the main skill is
+    used and how many weapons the set holds; such a set's DPS is "—" and never gets the ★."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.worker = PobWorker(REAL_POB)
+        cls.worker.start()
+        cls.xml = STAFF_CURSE_BUILD.read_text(encoding="utf-8")
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.worker.close()
+
+    def compare(self, xml):
+        from windhover.pob.view import from_raw
+        self.worker.request("load_build", {"xml": xml, "name": "staff"})
+        text = ("Item Class: Staves\nRarity: Rare\nProbe\nAshen Staff\n--------\n"
+                "Item Level: 80\n--------\n+30 to maximum Life\n80% increased Spell Damage\n")
+        raw = self.worker.request("compare", {"raw": to_pob_text(text), "sets": [1, 2],
+                                              "slots": WEAPON_SLOTS})
+        self.assertTrue(raw["known"], raw.get("error"))
+        return raw, from_raw(raw)
+
+    def test_a_set_used_only_for_curses_shows_no_dps(self):
+        raw, result = self.compare(self.xml)
+        one, two = raw["bases"]["1"], raw["bases"]["2"]
+        self.assertEqual((one["mainUsed"], one["weapons"], one["skill"]),
+                         (True, 1, "Essence Drain"))
+        self.assertEqual((two["mainUsed"], two["weapons"]), (False, 1))
+        by_set = {s.weapon_set: s for s in result.slots}
+        self.assertEqual(by_set[2].dps_off, "Essence Drain isn't used with this weapon set")
+        self.assertEqual(by_set[1].dps_off, "")
+        self.assertIs(result.best, by_set[1])
+        self.assertGreater(by_set[1].dps.pct, 0)          # 80 % spell damage against 40 %
+        self.assertGreater(by_set[2].delta_of("Life"), 0)  # set II's defences still shown
+
+    def test_an_empty_set_two_with_the_main_skill_on_every_set(self):
+        """As the user's build file: set II empty, every group switched on for every set."""
+        xml = (self.xml.replace('<Slot name="Weapon 1 Swap" itemId="2"/>', "")
+               .replace('set1="true" set2="false" set3="false"',
+                        'set1="true" set2="true" set3="true"'))
+        raw, result = self.compare(xml)
+        self.assertEqual((raw["bases"]["2"]["mainUsed"], raw["bases"]["2"]["weapons"]),
+                         (True, 0))
+        by_set = {s.weapon_set: s for s in result.slots}
+        self.assertEqual(by_set[2].dps_off, "Weapon set II is empty in your Path of Building "
+                                            "build: Essence Drain is played with set I")
+        self.assertGreater(by_set[2].dps.pct or 0, by_set[1].dps.pct)   # what misled before
+        self.assertIs(result.best, by_set[1])
 
 
 @unittest.skipUnless(HAVE_POB, "Path of Building (PoE2) and a saved build aren't installed")

@@ -44,7 +44,7 @@ def fixture_build(workers: int = 1) -> dict[str, str]:
 
 
 def load_built(folder: Path) -> dict:
-    """The files the generator wrote into a folder, as the mods the regex engine makes of
+    """The files the generator wrote into a folder, as the mods the regex builder makes of
     them (its mod classes, without the catalogues' line indexes: the collision check needs
     only the mods)."""
     from types import SimpleNamespace

@@ -41,7 +41,7 @@ STATE_NAMES = {NEUTRAL: "", WANT: "want", EXCLUDE: "exclude"}
 
 
 def credit_text() -> str:
-    """The builders' footer: the regex engine and data in use."""
+    """The builders' footer: the regex builder and data in use."""
     from .reads import builder_footer   # the reads page names the community hosts
     return builder_footer()
 

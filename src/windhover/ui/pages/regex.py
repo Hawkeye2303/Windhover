@@ -52,7 +52,7 @@ per step, none once all four are built."""
 
 
 class PrepareJob(QThread):
-    """Warms the regex engine's caches for every builder tab (1.0.0.40): the pieces kept on
+    """Warms the regex builder's caches for every builder tab (1.0.0.40): the pieces kept on
     disk (regex_engine/cache.py) and the shared other text, so a tab's first open only
     reads them. Pure Python, no Qt objects touched, nothing kept here: each tab still
     loads its own catalogue when it is built. Started once, when the Regex page is first

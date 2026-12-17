@@ -7,6 +7,16 @@
   `rare_expedition_tablet_gold.txt`, `_vaal_relic.txt`, `_sentries.txt`: the maintainer's three
   tablets with lines the price window couldn't search (2026-12-06, from
   `samples/items/NotFoundLines/`).
+- `from_tooltip/`: **not a game copy** (1.0.2.15). Rebuilt line by line from what the game
+  shows, for the price window's Area Level and Skill Level filters, until real copies
+  replace them (`docs/pending-tests.md` 1.0.2.15). `djinn_barya.txt`: the Djinn Barya's
+  tooltip in the user's screenshot of 2026-12-17 (Area Level 76, Number of Trials 4, its
+  lines and flavour text as shown); its `Item Class` and `Rarity` lines are **assumed**
+  ("Trial Coins", "Currency": the screenshot's price window showed no "Normal only" chip,
+  so not Normal). `rending_staff_soulrend.txt`: a made-up rare Rending Staff (RePoE-fork's
+  base list: the base that grants Soulrend) with the user's two lines "Grants Skill: Level 16
+  Soulrend" and "Requires: Level 44"; its name, level and mods are invented (the mods in the
+  advanced copies' format). No player names.
 - `trade_export_unverified/`: **not game output.** Items exported from the trade site by
   a browser extension, i.e. reconstructed text. They look like a plain copy (Ctrl+C: no
   `{ … }` headers, `(implicit)` after lines), but no real plain copy exists to compare

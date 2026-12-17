@@ -147,6 +147,21 @@ class UniquePickerTests(UiTestCase):
             self.assertFalse(tiles[name].has_picture)
         self.assertEqual(transport.requests, [])                # pictures aren't trade requests
 
+    def test_a_click_during_a_block_sends_nothing(self):
+        """1.0.2.4: a tile's click while the trade site's block lasts shows the picked
+        unique, sends nothing, and Search waits, disabled, for the block's end."""
+        app, transport, _ = self.open_picker()
+        w = app.price_window
+        limiter, _ = app.trade_limiter()
+        limiter.update("search", 429, {"retry-after": "600"})
+        QTest.mouseClick(self.tiles(app)["Megalomaniac"], Qt.MouseButton.LeftButton)
+        self.wait_jobs(app)
+        self.assertEqual(transport.requests, [])
+        self.assertEqual(w.title.text(), "Megalomaniac")
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertIn("will wait 10 minutes", w.budget.text())
+        self.assertFalse(app._pick_search)
+
     def test_a_click_makes_one_name_search_and_shows_the_normal_result(self):
         app, transport, _ = self.open_picker()
         w = app.price_window
@@ -154,6 +169,8 @@ class UniquePickerTests(UiTestCase):
         self.wait_jobs(app)
         # one search and its one fetch; no second page though the limit had room
         self.assertEqual((transport.count("/search/"), transport.count("/fetch/")), (1, 1))
+        log = (self.settings_path.parent / "trade_rate_limits.log").read_text(encoding="utf-8")
+        self.assertEqual(log.count('"by":"price check: picker"'), 2)   # 1.0.2.5
         self.assertEqual(transport.bodies[0]["query"], {
             "status": {"option": "securable"},
             "name": "Megalomaniac", "type": "Diamond",

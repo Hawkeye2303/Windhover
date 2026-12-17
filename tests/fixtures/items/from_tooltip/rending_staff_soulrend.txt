@@ -1,0 +1,15 @@
+Item Class: Staves
+Rarity: Rare
+Doom Chant
+Rending Staff
+--------
+Requires: Level 44, 79 Int
+--------
+Item Level: 58
+--------
+Grants Skill: Level 16 Soulrend
+--------
+{ Prefix Modifier "Opalescent" (Tier: 5) — Mana }
++87(80-89) to maximum Mana
+{ Suffix Modifier "of the Savant" (Tier: 2) — Attribute }
++30(28-30) to Intelligence

@@ -478,7 +478,8 @@ class LootFlow:
         app = self.app
         stats = app.trade_stats()
         view = build_price_view(item, None, stats, mods_ticked=app.settings.price_mods_ticked,
-                                site=app.site_lists())
+                                site=app.site_lists(),
+                                req_level_ticked=app.settings.price_req_level_ticked)
         rules = stats.rules if stats else MatchingRules.from_file()
         return build_query(item, view, rules)
 
@@ -499,7 +500,7 @@ class LootFlow:
         def work(report):
             def wait(seconds):
                 report(f"Waiting {math.ceil(seconds)} s for the trade site's limit…")
-            check = trade.price_check(query, league, on_wait=wait)
+            check = trade.price_check(query, league, on_wait=wait, by="loot mode")
             return price_from_listings(check.listings, tables, config, names)
 
         def progress(_gen, text):

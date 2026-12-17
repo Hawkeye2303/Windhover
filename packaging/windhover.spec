@@ -39,7 +39,7 @@ datas = [
     (str(ROOT / "data"), "data"),                                   # the shipped game data
     (str(SRC / "windhover" / "ui" / "assets"), "windhover/ui/assets"),   # our own logo
     (str(SRC / "windhover" / "pob" / "lua"), "windhover/pob/lua"),       # the PoB bridge
-    # the item copies and trade texts beside the tests: the regex engine reads them
+    # the item copies and trade texts beside the tests: the regex builder reads them
     # (regex_engine/lines.py), so the exe writes the same regexes as the source tree
     (str(ROOT / "tests" / "fixtures" / "items"), "tests/fixtures/items"),
     (str(ROOT / "tests" / "fixtures" / "regex" / "trade_texts.json"), "tests/fixtures/regex"),

@@ -186,6 +186,14 @@ class StatChange:
     def delta_text(self) -> str:
         return _minus(num_sep(_c_format(self.fmt, self.delta * self.scale, True)))
 
+    def short_delta_text(self) -> str:
+        """The change as the window shows it (1.0.2.13): in the short format of its row's
+        before and after values ('−529.0k', '+1.20M', '−840') when they are big (BIG_VALUE),
+        else PoB's own format with its decimals ('+12.5', '−3 %')."""
+        if max(abs(self.before), abs(self.after), abs(self.delta)) * self.scale >= BIG_VALUE:
+            return signed_big(self.delta * self.scale)
+        return self.delta_text()
+
     def pct_text(self) -> str:
         pct = self.pct
         return "" if pct is None else _minus(f"{pct:+.1f} %")
@@ -290,6 +298,18 @@ class SlotResult:
     """The jewel now in the socket (sockets only)."""
     unreliable: str = ""
     """Why PoB can't compare this slot reliably ('' = it can)."""
+    dps_off: str = ""
+    """Why this weapon set's DPS doesn't show how the build is played (1.0.2.12, '' = it
+    does): the DPS skill isn't used with the set, or the set holds no weapon in PoB while
+    the build's own set does. Its DPS shows "—", counts for nothing and never gets the ★."""
+    dps_off_short: str = ""
+    """The same reason short enough for the slot's button (1.0.2.13): 'set II is empty',
+    'skill not used here'."""
+
+    @property
+    def rankable(self) -> bool:
+        """May be the best slot (★): PoB compares it reliably and its numbers apply."""
+        return not self.unreliable and not self.dps_off
 
     @property
     def unchanged(self) -> bool:
@@ -305,7 +325,7 @@ class SlotResult:
 
     def pct_of(self, key: str) -> float | None:
         if key == "dps":
-            return self.dps.pct
+            return None if self.dps_off else self.dps.pct
         b, a = self.before.get(key), self.after.get(key)
         if b is None or a is None or abs(b) < MIN_CHANGE:
             return None
@@ -340,7 +360,7 @@ class CompareResult:
     @property
     def best(self) -> SlotResult | None:
         for slot in self.slots:
-            if not slot.unreliable:
+            if slot.rankable:
                 return slot
         return None
 
@@ -425,10 +445,14 @@ def _resist_rows(changes: list[StatChange]) -> list[Row]:
     return rows
 
 
+BIG_VALUE = 100_000
+"""From here a row's values are shown short ('1.05M', '312.4k'), and so is its change."""
+
+
 def _compact(change: StatChange, value: float) -> str:
     """A row's before/after value: PoB's format, big numbers short ('1.05M', '312.4k') so
-    the row fits the window; the change itself keeps PoB's exact format."""
-    if abs(value * change.scale) >= 100_000:
+    the row fits the window; its change follows (StatChange.short_delta_text, 1.0.2.13)."""
+    if abs(value * change.scale) >= BIG_VALUE:
         return fmt_big(value * change.scale)
     return change.value_text(value)
 
@@ -455,7 +479,7 @@ def rows_for(slot: SlotResult) -> list[Row]:
         label = ("Minion " + c.label[0].lower() + c.label[1:]) if c.minion and c.group != "minion" \
             else c.label
         rows.append(Row(label, f"{_compact(c, c.before)} → {_compact(c, c.after)}",
-                        c.delta_text(), c.pct_text(), c.good, c.group, c.minor, c.magnitude,
+                        c.short_delta_text(), c.pct_text(), c.good, c.group, c.minor, c.magnitude,
                         (c.key,), _position(c, rules)))
     rows += _resist_rows([c for c in slot.changes if not c.minion])
     order = {g: i for i, g in enumerate(GROUP_ORDER)}
@@ -475,6 +499,18 @@ def _signed(value: float, digits: int = 0, unit: str = "") -> str:
     return _minus(f"{value:+,.{digits}f}{unit}")
 
 
+def signed_big(value: float) -> str:
+    """A change in fmt_big's short format with its sign: '−529.0k', '+1.20M', '−840'."""
+    text = fmt_big(value)
+    return "+" + text if value > 0 and not text.startswith("0") else text
+
+
+def signed_amount(value: float) -> str:
+    """A whole-number change (Life, ES) for a tile or a cell: '+1,234', short from
+    BIG_VALUE on ('+152.3k'), like the rows (1.0.2.13)."""
+    return signed_big(value) if abs(value) >= BIG_VALUE else _signed(value)
+
+
 def tiles(slot: SlotResult | None, result: CompareResult) -> list[Tile]:
     """DPS, EHP, Life, ES: each coloured by its own change ('' = no change)."""
     if slot is None:
@@ -488,6 +524,8 @@ def tiles(slot: SlotResult | None, result: CompareResult) -> list[Tile]:
         return "good" if v > 0 else "bad"
 
     dps = slot.dps
+    if slot.dps_off:   # 1.0.2.12: not how the build is played; never a gain or a loss
+        return [Tile("DPS", "—", "", note, tip=slot.dps_off)] + _defence_tiles(slot, tone)
     if dps.changed and dps.pct is not None:
         dps_tile = Tile("DPS", _signed(dps.pct, 1, " %"), tone(dps.pct), note)
     elif dps.changed:
@@ -500,13 +538,17 @@ def tiles(slot: SlotResult | None, result: CompareResult) -> list[Tile]:
             "DPS on the Build page."), hint=True)
     else:
         dps_tile = Tile("DPS", "—", "", note)
+    return [dps_tile] + _defence_tiles(slot, tone)
+
+
+def _defence_tiles(slot: SlotResult, tone) -> list[Tile]:
+    """EHP, Life, ES: each coloured by its own change."""
     ehp = slot.pct_of("TotalEHP")
-    ehp_tile = Tile("EHP", _signed(ehp, 1, " %") if ehp is not None and abs(ehp) >= 0.05
-                    else "—", tone(ehp))
-    out = [dps_tile, ehp_tile]
+    out = [Tile("EHP", _signed(ehp, 1, " %") if ehp is not None and abs(ehp) >= 0.05
+                else "—", tone(ehp))]
     for key, caption in (("Life", "Life"), ("EnergyShield", "ES")):
         d = slot.delta_of(key)
-        out.append(Tile(caption, _signed(d) if abs(d) >= 0.5 else "—",
+        out.append(Tile(caption, signed_amount(d) if abs(d) >= 0.5 else "—",
                         "" if abs(d) < 0.5 else ("good" if d > 0 else "bad")))
     return out
 
@@ -554,7 +596,7 @@ def score(slot: SlotResult, mode: str = "balanced", rules: ViewRules | None = No
     """The ranking score; `requirements` False leaves the unmet requirements' penalty out
     (the numbers alone: the verdict and the slot's colour)."""
     rules = rules or view_rules()
-    dps = slot.dps.pct or 0.0
+    dps = slot.pct_of("dps") or 0.0   # 1.0.2.12: none where it doesn't apply (dps_off)
     ehp = slot.pct_of("TotalEHP") or 0.0
     if mode == "dps":
         value = dps + rules.tie_weight * ehp
@@ -616,13 +658,14 @@ def rank(result: CompareResult, mode: str = "balanced") -> None:
     for slot in result.slots:
         slot.score = score(slot, result.rank_mode)
         slot.numbers = score(slot, result.rank_mode, requirements=False)
-    result.slots.sort(key=lambda s: (bool(s.unreliable), -s.score, socket_kind(s)))
+    result.slots.sort(key=lambda s: (bool(s.unreliable), bool(s.dps_off), -s.score,
+                                     socket_kind(s)))
     best = result.best
     if best is None:
         return
 
     def key(slot: SlotResult) -> float:
-        value = slot.dps.pct if result.rank_mode == "dps" else slot.pct_of("TotalEHP")
+        value = slot.pct_of("dps") if result.rank_mode == "dps" else slot.pct_of("TotalEHP")
         return value or 0.0
 
     def to_front(slot: SlotResult) -> None:
@@ -632,12 +675,12 @@ def rank(result: CompareResult, mode: str = "balanced") -> None:
     # a unique jewel's socket only with a clear lead over the best other socket
     if holds_unique_jewel(best):
         other = next((s for s in result.slots
-                      if not s.unreliable and not holds_unique_jewel(s)), None)
+                      if s.rankable and not holds_unique_jewel(s)), None)
         if other is not None and key(best) <= key(other) + rules.radius_margin:
             to_front(other)
             best = other
     # a tie: the plainest slot
-    tied = [s for s in result.slots if not s.unreliable and s.score >= best.score - TIE
+    tied = [s for s in result.slots if s.rankable and s.score >= best.score - TIE
             and (s is best or not holds_unique_jewel(s))]
     plainest = min(tied, key=socket_kind)
     if socket_kind(plainest) < socket_kind(best):
@@ -646,7 +689,7 @@ def rank(result: CompareResult, mode: str = "balanced") -> None:
     if not replaces_radius_jewel(best):
         return
     for slot in result.slots:
-        if slot is best or slot.unreliable or replaces_radius_jewel(slot) \
+        if slot is best or not slot.rankable or replaces_radius_jewel(slot) \
                 or holds_unique_jewel(slot):
             continue
         if key(slot) >= key(best) - rules.radius_margin and slot.score > -MIN_CHANGE \
@@ -656,8 +699,12 @@ def rank(result: CompareResult, mode: str = "balanced") -> None:
 
 
 def headline(slot: SlotResult, mode: str = "balanced") -> str:
-    """The slot's short result for its button: '−31.6 % EHP', '+4.1 % DPS', 'no change'."""
-    dps, ehp = slot.dps.pct, slot.pct_of("TotalEHP")
+    """The slot's short result for its button: '−31.6 % EHP', '+4.1 % DPS', 'no change'
+    (1.0.2.12: never DPS where it doesn't apply; 1.0.2.13: such a weapon set says so,
+    'no DPS · set II is empty', instead of a defence change or "small changes")."""
+    if slot.dps_off:
+        return f"no DPS · {slot.dps_off_short}" if slot.dps_off_short else "no DPS"
+    dps, ehp = slot.pct_of("dps"), slot.pct_of("TotalEHP")
     dps = dps if dps is not None and abs(dps) >= 0.05 else None
     ehp = ehp if ehp is not None and abs(ehp) >= 0.05 else None
     if mode == "dps":
@@ -686,14 +733,14 @@ def verdict(result: CompareResult) -> tuple[str, str]:
     - "Mirrorworthy" when the best slot is better in DPS, EHP, life and energy shield at
       once (each at least the shown precision) with no warning;
     - ("", "") otherwise."""
-    reliable = [s for s in result.slots if not s.unreliable]
+    reliable = [s for s in result.slots if s.rankable]   # 1.0.2.12: only what applies
     if not reliable:
         return "", ""
     if all(s.numbers < -TIE for s in reliable):
         return NO_UPGRADE, no_upgrade_note(reliable, result.rank_mode)
     best = result.best
     if best is not None and not slot_warnings(best):
-        dps, ehp = best.dps.pct, best.pct_of("TotalEHP")
+        dps, ehp = best.pct_of("dps"), best.pct_of("TotalEHP")
         if (dps is not None and dps >= TIE and ehp is not None and ehp >= TIE
                 and best.delta_of("Life") >= 0.5 and best.delta_of("EnergyShield") >= 0.5):
             return MIRRORWORTHY, "Better in DPS, EHP, life and energy shield."
@@ -718,7 +765,8 @@ def no_upgrade_note(slots: list[SlotResult], mode: str = "balanced") -> str:
     parts = []
     for key in order:
         name = "DPS" if key == "dps" else "EHP"
-        trends = {_trend(s.dps.pct if key == "dps" else s.pct_of("TotalEHP")) for s in slots}
+        trends = {_trend(s.pct_of("dps") if key == "dps" else s.pct_of("TotalEHP"))
+                  for s in slots}
         if trends == {-1}:
             parts.append(f"{name} drops{every}")
         elif trends == {0}:
@@ -822,6 +870,35 @@ def dropped_rune_lines(sent: str, lines) -> list[str]:
     return out
 
 
+def dps_off_reason(weapon_set, base: dict, own: dict | None, own_set,
+                   result: CompareResult) -> str:
+    return dps_off_reasons(weapon_set, base, own, own_set, result)[0]
+
+
+def dps_off_reasons(weapon_set, base: dict, own: dict | None, own_set,
+                    result: CompareResult) -> tuple[str, str]:
+    """Why weapon set `weapon_set`'s DPS doesn't show how the build is played (1.0.2.12, ''
+    = it does), from the bridge's per-set base (`mainUsed`, `weapons`, `skill`; an older
+    answer without them: '').
+    - The DPS skill's socket group is switched off for the set in Path of Building: PoB then
+      calculates it in another set, so the set's DPS is that set's.
+    - The set holds no weapon in PoB while the build's own set does: the comparison would
+      be against no weapon at all, which isn't how the build is played (the player uses the
+      skill with the own set's weapon).
+    -> (the reason for the tile's tip and the panel, the short one for the slot's button)."""
+    from .builds import set_numeral
+    skill = base.get("skill") or result.dps_skill or "The DPS skill"
+    if not result.dps_full and base.get("mainUsed") is False:
+        return f"{skill} isn't used with this weapon set", "skill not used here"
+    own = own or {}
+    if (own_set is not None and weapon_set != own_set and base.get("weapons") == 0
+            and (own.get("weapons") or 0) > 0):
+        return (f"Weapon set {set_numeral(weapon_set)} is empty in your Path of Building "
+                f"build: {skill} is played with set {set_numeral(own_set)}",
+                f"set {set_numeral(weapon_set)} is empty")
+    return "", ""
+
+
 def from_raw(raw: dict, not_mods: frozenset[str] = frozenset(),
              mode: str = "balanced", sent: str = "") -> CompareResult:
     """The view of the worker's `compare` answer. `sent`: the item text PoB got; its rune
@@ -843,6 +920,7 @@ def from_raw(raw: dict, not_mods: frozenset[str] = frozenset(),
     if need and have and need > have:
         result.level_warning = f"Requires level {need:.0f}; the build is level {have:.0f}"
     bases = raw.get("bases") or {}
+    own_set = raw.get("active_set")
     default_before = raw.get("base_metrics") or {}
     rules = view_rules()
     for res in raw.get("results") or []:
@@ -869,6 +947,11 @@ def from_raw(raw: dict, not_mods: frozenset[str] = frozenset(),
         slot.unreliable = _unreliable(slot.jewel, result.jewel, slot.socket)
         if res.get("set"):
             result.weapon = True
+            slot.dps_off, slot.dps_off_short = dps_off_reasons(
+                res.get("set"), base, bases.get(str(own_set)), own_set, result)
+            if slot.dps_off:   # its offence lines are the unused skill's: not shown either
+                hidden = {"offence", "minion"} if slot.dps.minion else {"offence"}
+                slot.changes = [c for c in slot.changes if c.group not in hidden]
         for words in ((res.get("fair") or {}).get("assumed") or []):
             if words not in result.assumed:
                 result.assumed.append(str(words))
@@ -904,8 +987,8 @@ def jewel_cells(slot: SlotResult) -> tuple[str, str, str, str]:
     ehp = slot.pct_of("TotalEHP")
     life, es = slot.delta_of("Life"), slot.delta_of("EnergyShield")
     return (_signed(dps, 1, "%") if dps is not None and abs(dps) >= 0.05 else "—",
-            _signed(life) if abs(life) >= 0.5 else "—",
-            _signed(es) if abs(es) >= 0.5 else "—",
+            signed_amount(life) if abs(life) >= 0.5 else "—",
+            signed_amount(es) if abs(es) >= 0.5 else "—",
             _signed(ehp, 1, "%") if ehp is not None and abs(ehp) >= 0.05 else "—")
 
 
@@ -919,7 +1002,9 @@ def change_texts(change: StatChange) -> tuple[str, str]:
 def summary_line(slot: SlotResult, limit: int = 4) -> str:
     """'−8.0 % EHP, +91 Total Life, …' for the tool's output."""
     parts = []
-    if slot.dps.changed and slot.dps.pct is not None:
+    if slot.dps_off:   # 1.0.2.12
+        parts.append("DPS doesn't apply")
+    elif slot.dps.changed and slot.dps.pct is not None:
         parts.append(f"{_signed(slot.dps.pct, 1, ' %')} DPS")
     ehp = slot.pct_of("TotalEHP")
     if ehp is not None and abs(ehp) >= 0.05:
@@ -927,6 +1012,6 @@ def summary_line(slot: SlotResult, limit: int = 4) -> str:
     for key, label in (("Life", "life"), ("EnergyShield", "energy shield"), ("Mana", "mana")):
         d = slot.delta_of(key)
         if abs(d) >= 0.5:
-            parts.append(f"{_signed(d)} {label}")
+            parts.append(f"{signed_amount(d)} {label}")
     parts += [w.lower() for w in slot_warnings(slot)]
     return ", ".join(parts[:limit]) if parts else "No change"

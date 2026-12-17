@@ -7,7 +7,7 @@ folder holds anything that must never be packed:
 - picture files other than our own logo (src/windhover/ui/assets): never GGG artwork,
   item icons or anything from the icon cache;
 - data/ files that aren't the repository's data/, or test files other than the item copies
-  and trade texts the regex engine reads;
+  and trade texts the regex builder reads;
 - extension files that aren't the repository's extension/ (v1.0.0.5), and it fails when
   the extension isn't there at all or doesn't carry the app's version (1.0.1.13: two copies,
   <program folder>/browser-extension, the one Settings → Browser extension shows, and

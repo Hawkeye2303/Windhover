@@ -137,7 +137,6 @@ if sys.platform == "win32":
     _user32.GetAsyncKeyState.restype = ctypes.c_short
     _user32.PostThreadMessageW.argtypes = (wintypes.DWORD, wintypes.UINT, wintypes.WPARAM,
                                            wintypes.LPARAM)
-    _user32.AllowSetForegroundWindow.argtypes = (wintypes.DWORD,)
 
 WH_KEYBOARD_LL = 13
 WM_QUIT = 0x0012
@@ -206,7 +205,7 @@ def held_modifiers() -> int:
             | (MOD_SHIFT if down(VK_SHIFT) else 0))
 
 
-def make_hook_proc(matcher_ref: list, hits: "queue.SimpleQueue", parent_pid: int):
+def make_hook_proc(matcher_ref: list, hits: "queue.SimpleQueue"):
     """The hook callback. matcher_ref[0] is the current HotkeyMatcher (swapped whole when
     the keys change). Only compares and returns; a hit is put on `hits` (never blocks)."""
 
@@ -218,8 +217,6 @@ def make_hook_proc(matcher_ref: list, hits: "queue.SimpleQueue", parent_pid: int
                 not_a_real_press(info.flags, info.dwExtraInfo), held_modifiers)
             if swallow:
                 if action is not None:
-                    if parent_pid:   # lets the app bring its price window to the front
-                        _user32.AllowSetForegroundWindow(parent_pid)
                     hits.put(action)
                 return 1
         return _user32.CallNextHookEx(None, code, wparam, lparam)
@@ -242,7 +239,7 @@ def main(argv: list[str]) -> int:
     matcher_ref = [HotkeyMatcher()]
     pending: list[HotkeyMatcher] = []
     hits: queue.SimpleQueue = queue.SimpleQueue()
-    proc = make_hook_proc(matcher_ref, hits, parent_pid)
+    proc = make_hook_proc(matcher_ref, hits)
     thread_id = _kernel32.GetCurrentThreadId()
     msg = wintypes.MSG()
     _user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)   # create this thread's queue

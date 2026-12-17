@@ -181,6 +181,12 @@ class MatchingRules:
     manual_fit: dict = field(default_factory=dict)
     """Which trade stats the manual match offers for a line (pricing/manual_matches.fits;
     1.0.1.19): stop words, negation words, kind words, the two shares."""
+    number_filters: dict[str, tuple[str, str]] = field(default_factory=dict)
+    """The price window's number chip -> (filter group, filter id) of the site's /data/filters
+    (1.0.2.15: 'area_level', 'req_level')."""
+    granted_skill: dict[str, str] = field(default_factory=dict)
+    """'group' and 'text' ('Grants Skill: Level # {skill}') of a granted skill's level stat
+    (1.0.2.15)."""
 
     @classmethod
     def from_file(cls, path: Path = MATCHING_FILE,
@@ -213,7 +219,9 @@ class MatchingRules:
                    int(family.get("max_ids", 4)),
                    frozenset(plain(family.get("not_grouped", {}))),
                    frozenset(plain(general.get("count_literals", {})).get("ids", ())),
-                   plain(d.get("manual_fit", {})))
+                   plain(d.get("manual_fit", {})),
+                   {k: tuple(v) for k, v in plain(d.get("number_filters", {})).items()},
+                   plain(d.get("granted_skill", {})))
 
     def prefers_local(self, text: str, item_class: str | None) -> bool:
         """Use 'text (Local)' before 'text' on this class: attack stats on weapons only,
@@ -422,6 +430,17 @@ class TradeStats:
 
     def has_id(self, stat_id: str) -> bool:
         return stat_id in self.texts_by_id
+
+    def granted_skill_id(self, skill: str) -> str | None:
+        """The site's stat for 'Grants Skill: Level # <skill>' (1.0.2.15, rules.granted_skill):
+        its id when exactly one has that text, else None (none listed, or several: never a
+        guess)."""
+        rule = self.rules.granted_skill
+        if not rule.get("text") or not skill:
+            return None
+        ids = self.all_ids(rule.get("group", "skill")).get(
+            _clean(rule["text"].replace("{skill}", skill)), [])
+        return ids[0] if len(ids) == 1 else None
 
     def fractured_id(self, stat_id: str) -> str | None:
         """'explicit.stat_X' -> 'fractured.stat_X' if the site lists it, else None."""

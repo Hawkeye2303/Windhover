@@ -1,5 +1,5 @@
 {
-  "_comment": "How items read in the game's advanced copy (Ctrl+Alt+C): the fixed lines a regex search can meet besides mod lines. Ours, from the copies in tests/fixtures/items/advanced/ and RePoE-fork's base items (bases, tablet implicits). Read by the Windhover regex engine (regex_engine/) and by the semantic tests (tests/regex_semantics.py); docs/regex-engine-spec.md section 2.",
+  "_comment": "How items read in the game's advanced copy (Ctrl+Alt+C): the fixed lines a regex search can meet besides mod lines. Ours, from the copies in tests/fixtures/items/advanced/ and RePoE-fork's base items (bases, tablet implicits). Read by the Windhover regex builder (regex_engine/) and by the semantic tests (tests/regex_semantics.py); docs/regex-engine-spec.md section 2.",
   "common": {
     "class_line": "Item Class: {item_class}",
     "rarity_line": "Rarity: {rarity}",

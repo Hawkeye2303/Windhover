@@ -235,7 +235,7 @@ class UpgradeService:
             early = uq.needs_rates(search)
             rates = table() if early else None
             sent, note = uq.query_to_send(search, rates)
-            check = trade.price_check(sent, league, on_wait=wait)
+            check = trade.price_check(sent, league, on_wait=wait, by="Find upgrades: Search")
             if not early:   # asked once per search, never twice
                 rates = table()
             return check, rates, note, sent
@@ -326,7 +326,7 @@ class UpgradeService:
         trade = app.trade_client()
 
         def work(report):
-            return trade.fetch(ids, check.search.id)
+            return trade.fetch(ids, check.search.id, by="Find upgrades: Load more")
 
         def done(_gen, listings) -> None:
             self.search_job = None

@@ -8,7 +8,8 @@ request is a Lua-style error), orphan (like hang, and ignores stdin closing: onl
 it), slow (answers after 0.3 s), build (answers load_build and compare like the real bridge,
 with made-up numbers: the second slot is the best), slowbuild (build, after 0.3 s), unknown
 (compare: an unknown base), weapon (build, the item compared in both weapon sets' main hand
-and off-hand: set II's main hand is best), jewel (build, a jewel compared in seven sockets:
+and off-hand: set II's main hand is best), staff (1.0.2.12: a staff, set II empty in PoB),
+jewel (build, a jewel compared in seven sockets:
 six normal ones and a Timeless jewel's, which PoB can't compare reliably), varied (build,
 each item's numbers made up from its text, so listings differ), keep / bare / worn (the
 upgrade search's probe with the current item's lines, its numbers without runes, and each
@@ -87,6 +88,25 @@ def weapon_answer():
         results.append(result(slot, f"Old {slot}", after, base, set=set_, **{"base": set_}))
     return answer_with(results, name="Test Wand", base="Withered Wand", type="Wand",
                        bases=bases, active_set=2)
+
+
+def staff_answer():
+    """1.0.2.12, the user's case: a staff, the main skill played with weapon set I; set II
+    is empty in PoB, so there the staff is compared with no weapon at all (+128.9 %)."""
+    set_two = dict(BASE, CombinedDPS=BASE["CombinedDPS"] / 9)   # Essence Drain without a staff
+    results = [
+        result("Weapon 1", "Old Staff, Rending Staff",
+               dict(BASE, CombinedDPS=BASE["CombinedDPS"] * 0.471, Life=BASE["Life"] + 28),
+               set=1, **{"base": 1}),
+        result("Weapon 1 Swap", None,
+               dict(set_two, CombinedDPS=set_two["CombinedDPS"] * 2.289, Life=BASE["Life"] + 28),
+               set_two, set=2, **{"base": 2}),
+    ]
+    results[1]["replaces"] = None
+    bases = {"1": {"metrics": BASE, "mainUsed": True, "weapons": 1, "skill": "Essence Drain"},
+             "2": {"metrics": set_two, "mainUsed": True, "weapons": 0, "skill": "Essence Drain"}}
+    return answer_with(results, name="Test Staff", base="Ashen Staff", type="Staff",
+                       bases=bases, active_set=1, dps_skill="Essence Drain")
 
 
 def bow_answer():
@@ -350,6 +370,8 @@ def answer(method, params):
             return weapon_answer()
         if mode == "jewel":
             return jewel_answer()
+        if mode == "staff":
+            return staff_answer()
         if mode == "bow":
             return bow_answer()
         if mode == "radius":
@@ -403,6 +425,7 @@ for line in sys.stdin:
         if mode in ("slow", "slowbuild"):
             time.sleep(0.3)
         if mode in ("build", "slowbuild", "varied", "unknown", "weapon", "jewel", "bow", "radius",
+                    "staff",
                     "unique_tie", "unique_lead", "keep", "bare", "worn"):
             say({"id": ident, "ok": True,
                  "result": answer(request.get("method"), request.get("params") or {})})

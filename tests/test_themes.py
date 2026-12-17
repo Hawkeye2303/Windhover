@@ -310,7 +310,7 @@ class ThemeSwitchTests(UiTestCase):
                 if key != "saved":
                     builder = page.builders[key]
                     self.assertEqual(builder.load_error, "", key)
-                    self.assertIn(f"{APP_NAME}'s own regex engine", builder.credit.text())
+                    self.assertIn(f"{APP_NAME}'s own regex builder", builder.credit.text())
                     self.assertTrue(type(builder.data).__module__.startswith(
                         "windhover.regex_engine"), key)
                     self.assertEqual(builder.regex(), "", key)

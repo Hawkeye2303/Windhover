@@ -13,6 +13,9 @@ What goes in:
   v0.79.27; an unidentified rare: "rare", 1.0.1.1); gems: name;
 - chips: item level / quality (type_filters), sockets (equipment_filters.rune_sockets),
   gem level (misc_filters), waystone tier (map_filters, exact), flags (misc_filters);
+  1.0.2.15: required level (req_filters.lvl), area level (misc_filters.area_level), both
+  min (trade_matching.json "number_filters"), and a granted skill's level as its stat's min
+  ("Grants Skill: Level # Soulrend" = skill.soulrend, "granted_skill");
 - an identified magic, rare or unique item: misc_filters.identified true (1.0.1.3;
   uniques since 1.0.1.11, so a unique's name search no longer mixes in unidentified copies
   with unknown rolls; an unidentified one has the Unidentified chip, which sends false);
@@ -130,6 +133,11 @@ def build_query(item: Item, view: PriceView, rules: MatchingRules,
             query.set_range("misc_filters", "gem_level", min=chip.value)
         elif chip.key == "tier":
             query.set_range("map_filters", "map_tier", min=chip.value, max=chip.value)
+        elif chip.key in rules.number_filters:   # 1.0.2.15: area_level, req_level
+            group, key = rules.number_filters[chip.key]
+            query.set_range(group, key, min=chip.value)
+        elif chip.key.startswith("skill:"):   # 1.0.2.15: a granted skill's level, a stat
+            query.add_stat(_stat_filter(chip.key[6:], chip.value, None))
 
     for row in view.rows:
         if not row.enabled or not row.searchable:

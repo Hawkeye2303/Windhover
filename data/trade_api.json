@@ -20,8 +20,7 @@
   "browser_search_path": "/trade2/search/poe2/{league}",
   "browser_exchange_path": "/trade2/exchange/poe2/{league}",
   "fetch_batch": 10,
-  "listings_per_search": 20,
-  "_listings_per_search": "v0.77.0: a price check's Search brings this many listings: the first fetch_batch at once, the next right after in the same press only while the rate limit has room. Scrolling to the end of the list fetches fetch_batch more, up to all ids the search returned.",
+  "_fetch_batch": "A price check's Search brings fetch_batch listings: one search and one fetch. Since 1.0.2.7 the next fetch_batch come only from the user's click on Load 10 more (v0.77.0 to 1.0.2.6 a second fetch followed by itself when the limit had room; docs/ee2-trade-study.md).",
   "cache_seconds": 300,
   "cache_entries": 50,
   "max_wait_seconds": 8,
@@ -42,6 +41,18 @@
     "slow_from": 0.5,
     "stop_at": 0.8,
     "spacing_max_seconds": 6
+  },
+  "request_window": {
+    "_comment": [
+      "1.0.2.8 (docs/ee2-trade-study.md): one window over every trade request (search, fetch, ",
+      "the /data/ lists) on top of the site's own rules: its 10-minute blocks without rate-limit ",
+      "headers all came at about 33-36 requests in 10 minutes. At most cap requests in ",
+      "period_seconds; from space_from a Search waits period/cap seconds per request it needs ",
+      "after the last one (40 s for its search and fetch). Our own requests only."
+    ],
+    "period_seconds": 600,
+    "space_from": 25,
+    "cap": 30
   },
   "default_limits": {
     "_comment": "Used until the server's X-Rate-Limit-* headers are seen (EE2 starts with 1 per 5 s).",

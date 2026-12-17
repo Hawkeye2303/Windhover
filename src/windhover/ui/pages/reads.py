@@ -31,7 +31,7 @@ def regex_credit() -> str:
     """Where the Regex builders' mod regexes come from, as rich text. Links open in your
     browser only when you click them."""
     from ...regex_builder import sources
-    return ("The Regex builders use this tool's own regex engine and mod regexes, built by "
+    return ("The Regex builders are this tool's own, with its own mod regexes, built by "
             "tools/build_regex_data.py from "
             '<a href="https://github.com/repoe-fork/repoe">RePoE-fork</a>\'s export of '
             f"the game's mod list ({sources.version() or 'version unknown'}, "
@@ -43,7 +43,7 @@ def builder_footer() -> str:
     """The Regex builders' footer."""
     from ... import APP_NAME
     from ...regex_builder import sources
-    return (f"{APP_NAME}'s own regex engine; mod data from "
+    return (f"{APP_NAME}'s own regex builder; mod data from "
             '<a href="https://github.com/repoe-fork/repoe">RePoE-fork</a> '
             f"({sources.version() or 'version unknown'}, {sources.data_date()}). See About.")
 
@@ -320,9 +320,8 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
          + _p("<b>www.pathofexile.com</b> (the official trade site). " + TRADE_SITE_NOTE
               + " The trade site's search isn't one of GGG's documented APIs; searches send "
               "no login cookie.")
-         + _ul("<b>Search:</b> one search and one fetch of the 10 cheapest listings, then one "
-               "more fetch of the next 10 right away only if the trade site's limit has room at "
-               "that moment (the same search within 5 minutes is answered from memory); the "
+         + _ul("<b>Search:</b> one search and one fetch of the 10 cheapest listings, nothing "
+               "more (the same search within 5 minutes is answered from memory); the "
                "prices are converted with the saved exchange hour, downloading it only if it "
                "isn't saved yet. Clicking <b>Load 10 more</b> at the end of the listings fetches "
                "the next 10 of the same search, one fetch per click, waiting for the limit "
@@ -332,8 +331,8 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "<b>An unidentified unique</b> whose base has several uniques (a Diamond has "
                "eight) shows the possible uniques first, from the item list Update trade data "
                "saved: opening that list sends nothing to the trade site. A click on one is one "
-               "search and one fetch for that unique's unidentified copies (no second page by "
-               "itself); <b>Choose another</b> and a second click is a second search.",
+               "search and one fetch for that unique's unidentified copies; <b>Choose "
+               "another</b> and a second click is a second search.",
                "<b>Loot mode:</b> a unique you log with Ctrl+Alt+C is priced by one search and "
                "one fetch for its name, right after that press, only when no other search or "
                "update is running, and not again for the same name within an hour; another "
@@ -398,7 +397,10 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "starts it again. Nothing else is sent to GitHub.")
          + _p("<b>Every request</b> names this tool, its version and the contact set in "
               "Settings (the project owner's GitHub profile unless you set another), and follows the sites' rate limits (when limited, the window says when "
-              "to try again). Every connection is encrypted (HTTPS), and the site's "
+              "to try again). On the trade site it sends <b>at most 30 requests in any 10 "
+              "minutes</b> (searches, listing fetches and data lists together, and recent "
+              "requests from other tools on your connection, as the site's answers count "
+              "them), and from 25 it spaces searches out. Every connection is encrypted (HTTPS), and the site's "
               "certificate is checked by <b>Windows itself</b>, as your browser's is: what "
               "Windows trusts, this tool trusts, nothing more and nothing less (while checking, "
               "Windows may fetch a missing certificate authority from Microsoft, as it does for "
@@ -444,10 +446,14 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "item data); RePoE-fork's picture paths in <i>userdata/item_pictures.json</i> "
                "(written by Update item names);",
                "<i>trade_rate_limits.log</i> (the trade site's rate-limit answers of the last "
-               "200 requests: limits, hit counts and wait times, whether the connection used "
-               "IPv4 or IPv6 (never the address) and, for a refused request, which server "
-               "answered and the site's whole error answer (its code and message), and how many "
-               "filters a search had; no queries, items, prices or sellers);",
+               "2000 requests, and those from 2 minutes around a refusal, at most 3000: when, which kind of request (search, fetch or list, without its "
+               "league, ids or query) and which of your clicks or key presses sent it, "
+               "whether it got an answer, limits, hit counts and wait times, whether the "
+               "connection used IPv4 or IPv6 (never the address) and, for a refused request, "
+               "which server answered, the names of the headers it sent (never their values "
+               "or any cookie), the site's whole error answer (its code and message) and how "
+               "long the site made this tool wait, and how many filters a search had; no "
+               "queries, items, prices or sellers);",
                "<i>trade_rate_state.json</i> (when this tool's last trade requests went out and "
                "any wait the site imposed, so a restart keeps to the limits; times only);",
                "the trade site's lists in <i>userdata/trade_data</i> when you click Update "

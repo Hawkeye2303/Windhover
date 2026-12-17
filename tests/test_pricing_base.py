@@ -267,11 +267,118 @@ class RateLimiterTests(unittest.TestCase):
         self.assertGreaterEqual(self.limiter.wait_time("search"), 60)
         self.assertTrue(self.limiter.refusal("search", 60).unknown_scope)
 
-    def test_a_429_with_rule_headers_blocks_only_its_kind(self):
-        self.limiter.update("fetch", 429, dict(SEARCH_HEADERS, **{"retry-after": "30"}))
-        self.assertAlmostEqual(self.limiter.wait_time("fetch"), 30)
+    def test_a_429_with_rule_headers_blocks_every_kind(self):
+        # 1.0.2.3: GGG counts every 4xx toward a threshold, so a block on one kind stops all
+        # (before, a fetch's 429 with rule headers left searches free)
+        block = self.limiter.update("fetch", 429, dict(SEARCH_HEADERS, **{"retry-after": "30"}))
+        self.assertEqual((block.seconds, block.source), (30, "retry-after"))
+        for kind in ("fetch", "search", "data"):
+            self.assertAlmostEqual(self.limiter.wait_time(kind), 30)
+            self.assertEqual(self.limiter.hold(kind)[1], "restricted")
+        refusal = self.limiter.refusal("search", 30)
+        self.assertFalse(refusal.unknown_scope)
+        self.assertTrue(refusal.restricted)
+
+    def test_the_block_keeps_its_whole_length(self):
+        """1.0.2.4: one source for the message (its length) and the countdown (what's left)."""
+        self.assertEqual(self.limiter.block(), (0.0, 0.0))
+        self.limiter.update("search", 429, {"retry-after": "600"})
+        self.assertEqual(self.limiter.block(), (600, 600))
+        self.clock.t += 15
+        self.assertEqual(self.limiter.block(), (585, 600))
+        refusal = self.limiter.refusal("search", self.limiter.wait_time("search"))
+        self.assertEqual((refusal.retry_in, refusal.block_for), (585, 600))
+        self.clock.t += 585
+        self.assertEqual(self.limiter.block(), (0.0, 0.0))
         self.assertEqual(self.limiter.wait_time("search"), 0)
-        self.assertFalse(self.limiter.refusal("fetch", 30).unknown_scope)
+
+    def test_where_a_blocks_length_came_from(self):
+        self.assertEqual(self.limiter.update("fetch", 429, {}).source, "default")
+        block = self.limiter.update("search", 200, dict(SEARCH_HEADERS, **{
+            "x-rate-limit-ip-state": "1:10:0,1:60:0,1:300:120"}))
+        self.assertEqual((block.seconds, block.source), (120, "state"))
+        self.assertIsNone(self.limiter.update("search", 200, SEARCH_HEADERS))
+        # a shorter block never shortens a longer one
+        self.limiter.update("fetch", 429, {"retry-after": "5"})
+        self.assertAlmostEqual(self.limiter.block()[0], 120)
+
+
+class ServerCountTests(unittest.TestCase):
+    """1.0.2.6: the server's last reported count is the truth for each rule, with a margin of
+    1 under every maximum, and its window taken to clear one full period (+1 s) after the
+    answer that reported it. Built from the user's trade log of 2026-12-17 00:20 (search
+    answers at :13, :16, :21, :24; the search at :30 got a 429, state 6:10:60)."""
+    RULE = "5:10:60,15:60:300,30:300:1800,600:21600:3600"
+    LOG = [(13, "1:10:0,1:60:0,5:300:0,53:21600:0"), (16, "2:10:0,2:60:0,6:300:0,54:21600:0"),
+           (21, "2:10:0,3:60:0,7:300:0,55:21600:0"), (24, "4:10:0,5:60:0,9:300:0,57:21600:0")]
+
+    def setUp(self, pacing=None):
+        from windhover.pricing.ratelimit import Pacing, parse_limit_text
+        self.clock = Clock(0.0)
+        # our own pacing off (no spacing, no 80 % stop), so this rule is tested alone; the
+        # log's replay uses the real pacing
+        self.lim = RateLimiter({"search": parse_limit_text(self.RULE)}, clock=self.clock,
+                               pacing=pacing or Pacing(slow_from=1.0, stop_at=1.0))
+
+    def answer(self, at, state, kind="search", rule=None):
+        self.clock.t = at
+        self.lim.record_request(kind)
+        self.clock.t = at + 0.4            # the answer arrives a little later
+        self.lim.update(kind, 200, {"x-rate-limit-rules": "Ip",
+                                    "x-rate-limit-ip": rule or self.RULE,
+                                    "x-rate-limit-ip-state": state})
+
+    def test_the_logs_00_20_answers_hold_the_search_at_00_20_30(self):
+        from windhover.pricing.ratelimit import Pacing
+        self.setUp(Pacing())                # the app's real pacing
+        for at, state in self.LOG:
+            self.answer(at, state)
+        self.clock.t = 30.0                # 6 s after "4 of 5 in 10 s"
+        wait, reason = self.lim.hold("search")
+        self.assertEqual(reason, "shared")
+        self.assertAlmostEqual(wait, 24.4 + 10 + 1 - 30)   # one full window after the answer
+        with self.assertRaises(RateLimited) as caught:
+            self.lim.acquire("search", max_wait=0)
+        self.assertFalse(caught.exception.restricted)        # our hold, not the site's
+        self.assertEqual(self.lim.usage("search")[0].used, 3)   # our own history said 3 of 5
+        self.clock.t = 35.5                # the window is taken to have cleared
+        self.assertEqual(self.lim.hold("search"), (0.0, None))
+
+    def test_one_under_each_maximum(self):
+        self.answer(0, "3:10:0,1:60:0,1:300:0,1:21600:0")
+        self.assertEqual(self.lim.hold("search"), (0.0, None))   # 3 + 1 < 5
+        self.answer(1, "4:10:0,2:60:0,2:300:0,2:21600:0")
+        self.assertEqual(self.lim.hold("search")[1], "shared")   # 4 + 1 would reach 5
+        self.answer(100, "1:10:0,1:60:0,1:300:0,598:21600:0")
+        self.assertEqual(self.lim.hold("search"), (0.0, None))   # 598 + 1 < 600
+        self.answer(200, "1:10:0,1:60:0,1:300:0,599:21600:0")
+        wait, reason = self.lim.hold("search")
+        self.assertEqual(reason, "shared")
+        self.assertAlmostEqual(wait, 21601)                      # a full 6 h window
+
+    def test_our_requests_since_the_answer_count_too(self):
+        self.answer(0, "3:10:0,1:60:0,1:300:0,1:21600:0")
+        self.clock.t = 2
+        self.lim.record_request("search")    # sent, its answer not here yet
+        self.assertEqual(self.lim.hold("search")[1], "shared")
+
+    def test_searches_and_fetches_are_counted_apart(self):
+        self.answer(0, "4:10:0,1:60:0,1:300:0,1:21600:0")
+        self.answer(0.5, "1:4:0,1:12:0,1:300:0,1:21600:0", kind="fetch",
+                    rule="12:4:10,16:12:300,50:300:300,1000:21600:1800")
+        self.assertEqual(self.lim.hold("search")[1], "shared")
+        self.assertEqual(self.lim.hold("fetch"), (0.0, None))
+
+    def test_a_restart_keeps_the_reported_counts(self):
+        self.answer(24, "4:10:0,5:60:0,9:300:0,57:21600:0")
+        wall = Clock(1_796_430_000.0)
+        saved = self.lim.snapshot(wall.t)
+        wall.t += 3
+        again = RateLimiter(clock=Clock(500.0))
+        again.restore(saved, wall.t)
+        wait, reason = again.hold("search")
+        self.assertEqual(reason, "shared")
+        self.assertAlmostEqual(wait, 24.4 + 11 - 24.4 - 3)   # 11 s window, 3 s gone
 
 
 # Real headers, recorded by tools/trade_probe.py on 2026-12-05 (rate-limit part only).
@@ -313,14 +420,19 @@ class RealHeaderTests(unittest.TestCase):
         self.lim.update("search", 200, dict(
             REAL_SEARCH, **{"x-rate-limit-ip-state": "4:10:0,14:60:0,29:300:0,29:21600:0"}))
         self.assertEqual(self.lim.restricted_for("search"), 0)
-        # 15 of the 29 hits are older than the 60 s window: they leave the 300 s window
-        # within 240 s, not 300 s (the old code placed every unknown hit at "now": 301 s)
-        self.assertAlmostEqual(self.lim.wait_time("search"), 240.0)
+        # our own estimate of the hits: 15 of the 29 are older than the 60 s window, so they
+        # leave the 300 s window within 240 s; but since 1.0.2.6 the server's count wins:
+        # 29 of 30 reported, so one more would reach the maximum, and the window is taken to
+        # clear no sooner than a full 300 s (+1) after that answer (v0.23.0 to 1.0.2.5: 240 s)
+        self.assertAlmostEqual(self.lim.wait_time("search"), 301.0)
+        self.assertEqual(self.lim.hold("search")[1], "shared")
         with self.assertRaises(RateLimited) as caught:
             self.lim.acquire("search", max_wait=8)
         self.assertFalse(caught.exception.restricted)
-        self.assertEqual(str(caught.exception), "near the rate limit, next request in 240s")
+        self.assertEqual(str(caught.exception), "near the rate limit, next request in 301s")
         self.clock.t += 240
+        self.assertAlmostEqual(self.lim.wait_time("search"), 61.0)   # our own hold is over
+        self.clock.t += 61
         self.assertEqual(self.lim.wait_time("search"), 0)
 
     def test_only_state_retry_after_or_429_restrict(self):
@@ -445,6 +557,7 @@ class PacingTests(unittest.TestCase):
             self.assertAlmostEqual(again.wait_time("search"), 500.0)
             self.assertAlmostEqual(again.wait_time("fetch"), 500.0)
             self.assertTrue(again.refusal("search", 500).unknown_scope)
+            self.assertEqual(again.block(), (500.0, 600.0))   # its whole length came back
             used = {u.period: u.used for u in again.usage("search")}
             self.assertEqual(used[300], 3)       # the hits came back
             self.assertEqual(used[10], 0)        # older than 10 s by now
@@ -454,6 +567,252 @@ class PacingTests(unittest.TestCase):
             LimiterStateFile(path, wall).attach(fresh)
             self.assertEqual(fresh.wait_time("search"), 0)
             json.dumps(fresh.snapshot(wall.t))
+
+
+
+class RequestWindowTests(unittest.TestCase):
+    """1.0.2.8 (docs/ee2-trade-study.md): one window over every request of the trade
+    limiter: at most 30 in 10 minutes, Searches spaced from 25, our own requests only."""
+
+    def setUp(self):
+        from windhover.pricing.ratelimit import Pacing, RequestWindow
+        self.clock = Clock(0.0)
+        # the per-rule pacing off and wide rules (like the site's 6 h ones, which keep the
+        # times in the saved state), so the window is tested alone
+        wide = (Limit(1000, 21600, 0),)
+        self.lim = RateLimiter({"search": wide, "fetch": wide, "data": wide}, clock=self.clock,
+                               pacing=Pacing(slow_from=1.0, stop_at=1.0),
+                               window=RequestWindow(600.0, 25, 30))
+
+    def send(self, n, kinds=("search", "fetch", "data"), every=1.0):
+        for i in range(n):
+            self.lim.record_request(kinds[i % len(kinds)])
+            self.clock.t += every
+
+    def test_the_data_file_says_600_s_25_and_30(self):
+        from windhover.pricing.trade import TradeConfig, new_limiter
+        config = TradeConfig.from_file()
+        w = config.request_window
+        self.assertEqual((w.period, w.space_from, w.cap), (600.0, 25, 30))
+        self.assertIs(new_limiter(config).window, w)
+
+    def test_every_kind_counts_in_one_window(self):
+        self.send(12)
+        usage = self.lim.window_usage()
+        self.assertEqual((usage.kind, usage.used, usage.hits, usage.period), ("all", 12, 30, 600))
+        self.assertEqual(self.lim.window_hold(2, spaced=True), (0.0, None))   # under 25
+
+    def test_from_25_a_search_waits_40_s_after_the_last_request(self):
+        self.send(25)                      # the last at t=24
+        wait, reason = self.lim.window_hold(2, spaced=True)
+        self.assertEqual(reason, "spaced")
+        self.assertAlmostEqual(wait, 24 + 40 - self.clock.t)
+        self.assertEqual(self.lim.hold("fetch"), (0.0, None))   # a Search's own fetch: never
+        self.clock.t = 24 + 40                                   # spaced, only capped
+        self.assertEqual(self.lim.window_hold(2, spaced=True), (0.0, None))
+
+    def test_never_more_than_30_in_any_10_minutes(self):
+        self.send(30)                      # t = 0 .. 29
+        wait, reason = self.lim.hold("search")
+        self.assertEqual(reason, "window")
+        self.assertAlmostEqual(wait, 0 + 600 + 1 - self.clock.t)   # the oldest leaves
+        self.assertEqual(self.lim.window_hold(2)[1], "window")
+        self.assertAlmostEqual(self.lim.window_hold(2)[0], 1 + 600 + 1 - self.clock.t)
+        self.clock.t = 601.5
+        self.assertEqual(self.lim.hold("data"), (0.0, None))
+        self.assertEqual(self.lim.window_usage().used, 29)
+
+    def test_a_long_run_of_presses_never_passes_30(self):
+        """A press every 3 s for 40 minutes, each a search and its fetch when allowed."""
+        sent = []
+        for _ in range(800):
+            if self.lim.window_hold(2, spaced=True)[0] <= 0 and self.lim.hold("search")[0] <= 0:
+                for kind in ("search", "fetch"):
+                    self.lim.record_request(kind)
+                    sent.append(self.clock.t)
+            self.clock.t += 3
+        busiest = max(sum(1 for u in sent if t - 600 < u <= t) for t in sent)
+        self.assertEqual(busiest, 30)
+        self.assertGreater(len(sent), 100)   # spaced, never stopped for good
+
+    def test_other_hits_the_server_counts_are_not_ours(self):
+        # 1.0.2.9: the first answer after a start has no earlier 6-hour count to compare
+        # with, so nothing is taken as another tool's (OtherToolsWindowTests)
+        self.lim.record_request("search")
+        self.lim.update("search", 200, dict(REAL_SEARCH, **{
+            "x-rate-limit-ip-state": "9:10:0,14:60:0,29:300:0,500:21600:0"}))
+        self.assertEqual(self.lim.window_usage().used, 1)
+
+    def test_a_limiter_without_one_is_unchanged(self):
+        lim = RateLimiter(clock=Clock(0.0))
+        for _ in range(40):
+            lim.record_request("cx")
+        self.assertIsNone(lim.window_usage())
+        self.assertEqual(lim.window_hold(2, spaced=True), (0.0, None))
+        self.assertNotIn("all", lim.snapshot(1_796_430_000.0))
+
+    def test_a_restart_keeps_the_count_also_from_an_older_file(self):
+        from windhover.pricing.ratelimit import RequestWindow
+        wall = 1_796_430_000.0
+        self.send(26, every=2.0)
+        snap = self.lim.snapshot(wall)
+        self.assertEqual(len(snap["all"]), 26)
+        again = RateLimiter(clock=Clock(9.0), window=RequestWindow())
+        again.restore(snap, wall + 10)     # 10 s later: still spaced (the last 12 s ago)
+        self.assertEqual(again.window_usage().used, 26)
+        wait, reason = again.window_hold(2, spaced=True)
+        self.assertEqual(reason, "spaced")
+        self.assertAlmostEqual(wait, 40 - 12)
+        older = {k: v for k, v in snap.items() if k != "all"}   # 1.0.2.7 wrote no "all"
+        seeded = RateLimiter(clock=Clock(9.0), window=RequestWindow())
+        seeded.restore(older, wall + 100)
+        self.assertEqual(seeded.window_usage().used, 26)        # from every kind's times
+        later = RateLimiter(clock=Clock(9.0), window=RequestWindow())
+        later.restore(snap, wall + 700)    # past the window: nothing left
+        self.assertEqual(later.window_usage().used, 0)
+
+    def test_bad_settings_are_refused(self):
+        from windhover.pricing.ratelimit import RequestWindow
+        for bad in ({"cap": 20, "space_from": 25}, {"period_seconds": 0}, {"space_from": 0}):
+            with self.assertRaises(ValueError):
+                RequestWindow.from_mapping(bad)
+
+
+class OtherToolsWindowTests(unittest.TestCase):
+    """1.0.2.9: other tools' requests on this connection in the 10-minute window, from the
+    rise of the server's 6-hour count between two of our answers of one kind, split into
+    recent and old by its 300 s count."""
+
+    def setUp(self):
+        from windhover.pricing.ratelimit import Pacing, RequestWindow
+        self.clock = Clock(0.0)
+        self.lim = RateLimiter(clock=self.clock, pacing=Pacing(slow_from=1.0, stop_at=1.0),
+                               window=RequestWindow(600.0, 25, 30))
+
+    def answer(self, kind, s300, s21600, s60=1, s10=1):
+        """Our request of `kind` now and the server's answer with these counts."""
+        headers = REAL_SEARCH if kind == "search" else REAL_FETCH
+        short = "10" if kind == "search" else "4"
+        middle = "60" if kind == "search" else "12"
+        self.lim.record_request(kind)
+        self.lim.update(kind, 200, dict(headers, **{"x-rate-limit-ip-state":
+            f"{s10}:{short}:0,{s60}:{middle}:0,{s300}:300:0,{s21600}:21600:0"}))
+
+    def test_16_recent_searches_from_elsewhere_count_and_hold_the_next_search(self):
+        from windhover.ui.result_view import budget_view, usage_text
+        from windhover.pricing.ratelimit import Pacing
+        self.answer("search", 1, 40)            # t=0, the 6-hour count's first value
+        self.clock.t = 0.5
+        self.answer("fetch", 1, 90)
+        self.assertEqual(self.lim.window_usage().others, 0)   # nothing to compare yet
+        # another tool searches 16 times; our next search at t=200 reveals them: the 6-hour
+        # count rose by 17 (16 + ours), the 300 s count holds ours (2) and theirs (16)
+        self.clock.t = 200.0
+        self.answer("search", 18, 57)
+        self.assertEqual(self.lim.others_seen("search"), (16, 0))
+        usage = self.lim.window_usage()
+        self.assertEqual((usage.used, usage.others), (19, 16))   # 3 ours: 2 searches, 1 fetch
+        self.assertEqual(usage_text(usage), "19 of 30 requests in 10 min (16 from other tools)")
+        self.clock.t = 200.5
+        self.answer("fetch", 2, 91)             # ours only: the fetch count rose by 1
+        self.assertEqual(self.lim.others_seen("fetch"), (0, 0))
+        for i in range(10):                     # e.g. data lists, until the window is full
+            self.clock.t = 201.0 + i
+            self.lim.record_request("data")
+        self.assertEqual(self.lim.window_usage().used, 30)
+        wait, reason = self.lim.window_hold(2, spaced=True)
+        self.assertEqual(reason, "window")      # until our two oldest (t=0, 0.5) leave
+        self.assertAlmostEqual(wait, 0.5 + 601 - self.clock.t)
+        self.assertEqual(self.lim.hold("search")[1], "window")
+        # the budget line: the total and the others, calm
+        view = budget_view(None, (wait, reason), Pacing(), 8, 0.0,
+                           self.lim.window_usage(), 25)
+        self.assertTrue(view.text.endswith(
+            "30 of 30 requests in 10 min (16 from other tools)."), view.text)
+        # without the others the same requests leave room: no hold
+        self.assertEqual(self.lim.window_usage().used - 16, 14)
+
+    def test_the_friend_comes_back_after_16_older_searches_elsewhere(self):
+        self.answer("search", 1, 5)             # t=0
+        # 16 searches in another tool between t=60 and t=200; back at t=900 the 300 s count
+        # holds only our new search
+        self.clock.t = 900.0
+        self.answer("search", 1, 22)
+        self.assertEqual(self.lim.others_seen("search"), (0, 16))
+        usage = self.lim.window_usage()
+        self.assertEqual((usage.used, usage.others), (1, 0))
+        self.assertEqual(self.lim.window_hold(2, spaced=True), (0.0, None))
+        self.assertEqual(self.lim.hold("search"), (0.0, None))
+        # marked "other" in the saved state, one window (+1 s) before the answer
+        snap = self.lim.snapshot(1_796_430_000.0)
+        self.assertEqual(len(snap["others"]), 16)
+        self.assertEqual(snap["others"][0], round(1_796_430_000.0 - 601.0, 3))
+        self.assertEqual(len(snap["all"]), 1)   # ours stay apart
+
+    def test_a_fall_or_a_smaller_rise_adds_nothing(self):
+        self.answer("search", 1, 30)
+        self.clock.t = 100.0
+        self.answer("search", 2, 25)            # old requests left the 6-hour window
+        self.assertEqual(self.lim.others_seen("search"), (0, 0))
+        self.clock.t = 120.0
+        self.lim.record_request("search")       # one went out without an answer
+        self.clock.t = 130.0
+        self.answer("search", 4, 26)            # ours: 2 since, the count rose by 1
+        self.assertEqual(self.lim.others_seen("search"), (0, 0))
+        self.assertEqual(self.lim.window_usage().others, 0)
+
+    def test_recent_never_more_than_the_extra_rise(self):
+        self.answer("search", 1, 10)
+        self.clock.t = 60.0
+        self.answer("search", 12, 14)           # rise 4, ours 1: 3 extra, though 300 s says 10
+        self.assertEqual(self.lim.others_seen("search"), (3, 0))
+        self.clock.t = 90.0
+        self.answer("search", 20, 25)           # rise 11, ours 1: 10 extra; 300 s: 20 - 3 ours
+        self.assertEqual(self.lim.others_seen("search"), (10, 0))
+        self.assertEqual(self.lim.window_usage().others, 13)
+
+    def test_one_answer_adds_at_most_30(self):
+        self.answer("search", 1, 10)
+        self.clock.t = 30.0
+        self.answer("search", 600, 5000)        # a reset or an odd value
+        self.assertEqual(self.lim.others_seen("search"), (30, 0))
+        wait, reason = self.lim.window_hold(2, spaced=True)
+        self.assertEqual(reason, "window")
+        self.assertLessEqual(wait, 601.0)       # never longer than one window
+
+    def test_the_first_answer_after_a_start_adds_nothing_and_the_others_are_kept(self):
+        from windhover.pricing.ratelimit import Pacing, RequestWindow
+        wall = 1_796_430_000.0
+        self.answer("search", 1, 10)
+        self.clock.t = 50.0
+        self.answer("search", 10, 19)           # 8 recent others
+        snap = self.lim.snapshot(wall)
+        clock = Clock(0.0)
+        again = RateLimiter(clock=clock, pacing=Pacing(slow_from=1.0, stop_at=1.0),
+                            window=RequestWindow(600.0, 25, 30))
+        again.restore(snap, wall + 20)          # 20 s later
+        self.assertEqual(again.window_usage().others, 8)   # kept across the restart
+        self.assertEqual(again.window_usage().used, 10)
+        again.record_request("search")          # the first answer: a rise of 40 adds nothing
+        again.update("search", 200, dict(REAL_SEARCH, **{
+            "x-rate-limit-ip-state": "1:10:0,1:60:0,40:300:0,60:21600:0"}))
+        self.assertEqual(again.others_seen("search"), (0, 0))
+        self.assertEqual(again.window_usage().others, 8)
+        clock.t = 30.0                          # the next one compares with it
+        again.record_request("search")
+        again.update("search", 200, dict(REAL_SEARCH, **{
+            "x-rate-limit-ip-state": "1:10:0,1:60:0,42:300:0,62:21600:0"}))
+        self.assertEqual(again.others_seen("search"), (1, 0))
+
+    def test_only_the_trade_limiter_looks(self):
+        lim = RateLimiter(clock=Clock(0.0))
+        for t in (0.0, 10.0):
+            lim._clock = Clock(t)
+            lim.record_request("search")
+            lim.update("search", 200, dict(REAL_SEARCH, **{
+                "x-rate-limit-ip-state": f"1:10:0,1:60:0,20:300:0,{int(t) + 5}:21600:0"}))
+        self.assertEqual(lim.others_seen("search"), (0, 0))
+        self.assertIsNone(lim.window_usage())
 
 
 if __name__ == "__main__":

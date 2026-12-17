@@ -92,7 +92,8 @@ UNRECOGNISED_NOTE = ("Some of this item's text isn't recognised (new game text?)
 class Chip:
     key: str
     """'class', 'flag:corrupted', 'rarity', 'ilvl', 'sockets', 'quality', 'gem_level',
-    'tier'."""
+    'tier'; 1.0.2.15: 'req_level', 'area_level', 'skill:<stat id>' (a granted skill's
+    level)."""
     mode: str
     """'cycle' (click switches between options), 'toggle' (click turns it on/off), 'static'."""
     options: tuple[str, ...]
@@ -455,8 +456,47 @@ def item_category(item: Item, rules, site=None) -> str | None:
     return category
 
 
+def granted_skill_levels(item: Item) -> list[tuple[int, str]]:
+    """(level, skill) of each 'Grants Skill: Level 16 Soulrend' line (1.0.2.15); a granted
+    skill without a level ('Grants Skill: Heart of Ice') has none."""
+    word = default_rules().labels.get("skill_level", "Level ")
+    out = []
+    for text in item.granted_skills:
+        if text.startswith(word):
+            level, _, skill = text[len(word):].partition(" ")
+            if level.isdigit() and skill.strip():
+                out.append((int(level), skill.strip()))
+    return out
+
+
+def _number_chips(item: Item, stats: TradeStats | None, req_level_ticked: bool) -> list[Chip]:
+    """1.0.2.15, beside Item Level: Required Level (unticked unless Settings ticks it), each
+    granted skill's level and the Area Level (both ticked), each a minimum the trade site
+    has a filter or stat for (data/trade_matching.json "number_filters", "granted_skill")."""
+    chips = []
+    level = item.requirements.level
+    if level is not None:
+        chips.append(Chip("req_level", "toggle", ("Required Level",), value=level,
+                          enabled=req_level_ticked,
+                          tooltip="On: only items that need at least this character level "
+                                  "(Settings → League and price checks can tick it by default)."))
+    skills = granted_skill_levels(item)
+    for skill_level, skill in skills:
+        stat_id = stats.granted_skill_id(skill) if stats else None
+        if stat_id is None:
+            continue   # not on the site's list (or under several ids): never a guess
+        label = "Skill Level" if len(skills) == 1 else f"{skill} Level"
+        chips.append(Chip(f"skill:{stat_id}", "toggle", (label,), value=skill_level,
+                          tooltip=f"Grants Skill: {skill}, at least this level."))
+    area = item.property(default_rules().labels.get("area_level", "Area Level"))
+    if area is not None and area.values:
+        chips.append(Chip("area_level", "toggle", ("Area Level",), value=area.values[0],
+                          tooltip="On: only items of at least this area level."))
+    return chips
+
+
 def _chips(item: Item, stats: TradeStats | None, category: str | None = None,
-           base_unknown: bool = False) -> list[Chip]:
+           base_unknown: bool = False, req_level_ticked: bool = False) -> list[Chip]:
     chips: list[Chip] = []
     rules = stats.rules if stats is not None else None
     if item.rarity == "Unique" or item.rarity == "Gem":
@@ -508,6 +548,7 @@ def _chips(item: Item, stats: TradeStats | None, category: str | None = None,
         # unique's rolls); unidentified rares and magic items keep it, on
         chips.append(Chip("ilvl", "toggle", ("Item Level",), value=item.item_level,
                           enabled=item.rarity == "Normal" or "unidentified" in item.flags))
+    chips += _number_chips(item, stats, req_level_ticked)
     if item.gem_level is not None and item.rarity == "Gem":
         chips.append(Chip("gem_level", "toggle", ("Gem Level",), value=item.gem_level))
     if item.sockets:
@@ -726,7 +767,7 @@ def _drop_unique_notes(view: PriceView) -> None:
 
 def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
                      stats: TradeStats | None = None, *, mods_ticked: bool = True,
-                     site=None) -> PriceView:
+                     site=None, req_level_ticked: bool = False) -> PriceView:
     """The window's content for one item. `stats` = the trade site's stat lists (None if
     not downloaded: rows are shown but can't be searched); `site` = pricing.site_lists.
     SiteLists (the downloaded base types and categories) or None."""
@@ -768,7 +809,7 @@ def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
             and item.rarity != "Unique" and not view.base_unknown):
         view.notes.append(f"Item class “{item.item_class}” isn't in our data or the trade "
                           f"site's categories: searched by its base type only.")
-    view.chips = _chips(item, stats, view.category, view.base_unknown)
+    view.chips = _chips(item, stats, view.category, view.base_unknown, req_level_ticked)
     view.base = item.base_type or ""
     if item.rarity == "Unique" and "unidentified" in item.flags:
         _unidentified_unique(view, item, site)

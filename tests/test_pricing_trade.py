@@ -164,6 +164,60 @@ class ClientTests(unittest.TestCase):
         self.assertEqual(caught.exception.retry_in, 50)
         self.assertEqual(len(transport.requests), 1)
 
+    def test_a_search_429_stops_fetches_and_data_lists_too(self):
+        """1.0.2.3: the site's block on one kind holds every trade request until it ends:
+        Load more's fetch and Update trade data send nothing (before, only a 429 without
+        rule headers did that)."""
+        first = ok(fixture("trade_search.json"), SEARCH_LIMITS)
+        fetched = ok(fixture("trade_fetch.json"), FETCH_LIMITS)
+        limited = HttpResponse(429, {k.lower(): v for k, v in {
+            **SEARCH_LIMITS, "X-Rate-Limit-Ip-State": "6:10:60,6:60:0,6:300:0",
+            "Retry-After": "60"}.items()}, b'{"error":{"code":3}}')
+        c, transport, clock = client(first, fetched, limited)
+        check = c.price_check(base_type_query("Corsair Cap"), LEAGUE, count=1)
+        with self.assertRaises(RateLimited):
+            c.price_check(base_type_query("Ruby Ring"), LEAGUE)
+        self.assertEqual(len(transport.requests), 3)
+        self.assertGreater(c.limiter.hold("fetch")[0], 0)
+        with self.assertRaises(RateLimited) as caught:
+            c.fetch_more(check)
+        self.assertTrue(caught.exception.restricted)
+        with self.assertRaises(RateLimited):
+            c.download_data("stats")
+        self.assertEqual(len(transport.requests), 3)         # nothing more went out
+        clock.t += 60                                          # the block is over
+        self.assertEqual(c.limiter.hold("fetch")[0], 0)
+
+    def test_the_logs_4_of_5_holds_a_search_6_s_later(self):
+        """1.0.2.6, the user's trade log of 2026-12-17: the search answer at 00:20:24 said
+        4 of 5 in 10 s (other programs on the connection had searched too); the search at
+        00:20:30 went out and got a 429. Now it isn't sent at :30: a click waits until the
+        window is taken to have cleared (one full window after that answer), and nothing at
+        all is sent when the wait is longer than the click may wait."""
+        rule = REAL_SEARCH_LIMITS["X-Rate-Limit-Ip"]
+        log = [(13, "1:10:0,1:60:0,5:300:0,53:21600:0"), (16, "2:10:0,2:60:0,6:300:0,54:21600:0"),
+               (21, "2:10:0,3:60:0,7:300:0,55:21600:0"), (24, "4:10:0,5:60:0,9:300:0,57:21600:0")]
+        answers = [ok(fixture("trade_search.json"),
+                      dict(REAL_SEARCH_LIMITS, **{"X-Rate-Limit-Ip-State": state}))
+                   for _, state in log]
+        answers.append(ok(fixture("trade_search.json"), REAL_SEARCH_LIMITS))
+        c, transport, clock = client(*answers, clock=Clock(0.0))
+        sent_at = []
+        send = transport.send
+        transport.send = lambda *a: (sent_at.append(clock.t), send(*a))[1]
+        for at, _ in log:
+            clock.t = at
+            c.search(base_type_query("Corsair Cap"), LEAGUE)
+        clock.t = 30.0
+        self.assertEqual(c.search_hold()[1:], ("shared", "search"))
+        waits = []
+        with self.assertRaises(RateLimited):            # no waiting allowed: nothing sent
+            c.limiter.acquire("search", max_wait=0)
+        c.search(base_type_query("Ruby Ring"), LEAGUE, on_wait=waits.append)
+        self.assertEqual(len(waits), 1)
+        self.assertAlmostEqual(waits[0], 5.0)           # until 24 + 10 + 1 = 35
+        self.assertEqual(sent_at, [13, 16, 21, 24, 35])  # never at 00:20:30
+
     def test_waits_briefly_within_the_limit_and_tells_the_ui(self):
         c, transport, clock = client(*[ok(fixture("trade_search.json"), SEARCH_LIMITS)] * 2)
         waits = []
@@ -388,17 +442,24 @@ class ClientTests(unittest.TestCase):
 
 
 class MoreListingsTests(unittest.TestCase):
-    """v0.77.0: a Search brings 20 listings (10 at once, 10 more only with room), and the
-    user's scroll to the end fetches 10 more of the same search, up to all its ids."""
+    """A Search brings 10 listings, one search and one fetch, never more by itself (1.0.2.7;
+    v0.77.0 to 1.0.2.6 a second fetch followed when the limit had room); the user's click
+    on "Load 10 more" fetches 10 more of the same search, up to all its ids."""
 
     def first(self, *more):
         c, transport, clock = client(ok(fixture("trade_search.json"), SEARCH_LIMITS),
                                      ok(fixture("trade_fetch.json"), FETCH_LIMITS), *more)
         return c, transport, clock, c.price_check(base_type_query("Corsair Cap"), LEAGUE)
 
-    def test_twenty_by_default(self):
-        self.assertEqual(TradeConfig.from_file().listings_per_search, 20)
-        self.assertEqual(TradeConfig.from_file().fetch_batch, 10)
+    def test_a_search_is_one_search_and_one_fetch_of_10_even_with_room(self):
+        config = TradeConfig.from_file()
+        self.assertEqual(config.fetch_batch, 10)
+        self.assertFalse(hasattr(config, "listings_per_search"))   # the second page is gone
+        c, transport, clock, check = self.first(ok(fixture("trade_fetch.json"), FETCH_LIMITS))
+        self.assertEqual([m for m, *_ in transport.requests], ["POST", "GET"])
+        self.assertEqual((check.fetched, check.more), (10, 2))     # 12 ids, 10 fetched
+        self.assertEqual(c.limiter.hold("fetch")[0], 0)            # room, and still nothing
+        self.assertEqual(len(transport.requests), 2)
 
     def test_the_next_ids_of_the_same_search(self):
         c, transport, clock, check = self.first(ok({"result": []}, FETCH_LIMITS))
@@ -425,14 +486,6 @@ class MoreListingsTests(unittest.TestCase):
                          (12, len(check.listings) + len(new)))
         self.assertEqual(len(transport.requests), 3)
 
-    def test_only_now_sends_nothing_without_room(self):
-        c, transport, clock, check = self.first()
-        busy = dict(FETCH_LIMITS, **{"X-Rate-Limit-Ip-State": "12:4:0,12:12:0"})
-        c.limiter.update("fetch", 200, {k.lower(): v for k, v in busy.items()})
-        self.assertFalse(c.fetch_room())
-        self.assertEqual(c.fetch_more(check, only_now=True), (check, []))
-        self.assertEqual(len(transport.requests), 2)
-
     def test_a_429_while_loading_more_is_reported_not_retried(self):
         limited = HttpResponse(429, {k.lower(): v for k, v in {
             **FETCH_LIMITS, "Retry-After": "30"}.items()}, b'{"error":{"code":3}}')
@@ -457,9 +510,197 @@ class MoreListingsTests(unittest.TestCase):
         self.assertEqual(len(transport.requests), 3)
 
 
+
+class EndlessTransport(FakeTransport):
+    """Answers every search, fetch and data list alike, with the site's real rules and a
+    State that always says 1 (the server's count never holds anything here); notes the
+    clock's time of every request."""
+
+    def __init__(self, clock):
+        super().__init__()
+        self.clock, self.times = clock, []
+        self.search = ok(fixture("trade_search.json"), REAL_SEARCH_LIMITS)
+        self.fetch = ok(fixture("trade_fetch.json"), REAL_FETCH_LIMITS)
+        self.data = ok({"result": []})   # the /data/ lists: the cautious default rule
+
+    def send(self, method, url, headers, body):
+        self.times.append(self.clock.t)
+        self.responses = [self.search if "/search/" in url
+                          else self.fetch if "/fetch/" in url else self.data]
+        return super().send(method, url, headers, body)
+
+
+class RequestWindowTradeTests(unittest.TestCase):
+    """1.0.2.8 (docs/ee2-trade-study.md): every trade request in one 10-minute window, at most
+    30, Searches spaced from 25; the site's own rules and blocks are unchanged."""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.transport = EndlessTransport(self.clock)
+        self.c = TradeClient(self.transport, lambda: UA, clock=self.clock,
+                             sleep=self.clock.sleep)
+        self.refusals, self.waits = [], []
+
+    def press(self, n):
+        """One Search for a new base (never from the cache); True if it went."""
+        before = len(self.transport.requests)
+        try:
+            self.c.price_check(base_type_query(f"Base {n}"), LEAGUE,
+                               on_wait=self.waits.append)
+            return True
+        except RateLimited as exc:
+            self.assertEqual(len(self.transport.requests), before)   # nothing sent
+            self.refusals.append(exc)
+            return False
+
+    def busiest(self):
+        stamps = self.transport.times
+        return max(sum(1 for u in stamps if t - 600 < u <= t) for t in stamps)
+
+    def test_presses_every_4_s_for_40_minutes_never_pass_30_in_10_minutes(self):
+        from windhover.pricing.ratelimit import WINDOW_REASONS
+        went = 0
+        for n in range(600):
+            went += self.press(n)
+            self.clock.t += 4
+        self.assertEqual(self.busiest(), 30)
+        self.assertGreater(went, 50)                       # spaced, never stopped for good
+        self.assertEqual(len(self.transport.times), 2 * went)   # a search and one fetch each
+        self.assertTrue(any(e.hold in WINDOW_REASONS and not e.restricted
+                            for e in self.refusals))
+
+    def test_from_25_a_search_waits_40_s_after_the_last_request(self):
+        from windhover.pricing.ratelimit import RequestWindow
+        for n in range(13):                                # 26 requests, 30 s apart
+            self.assertTrue(self.press(n))
+            self.clock.t += 30
+        last = self.transport.times[-1]
+        self.assertEqual(self.c.limiter.window_usage().used, 26)
+        self.clock.t = last + 10
+        self.assertFalse(self.press(100))                  # 30 s left: refused, nothing sent
+        self.assertEqual(self.refusals[-1].hold, "spaced")
+        self.assertAlmostEqual(self.refusals[-1].retry_in, 30)
+        self.assertEqual(self.c.search_hold()[1:], ("spaced", "all"))
+        self.clock.t = last + 35                           # 5 s left: waited out, then sent
+        self.assertTrue(self.press(101))
+        self.assertAlmostEqual(self.waits[-1], 5)
+        self.assertAlmostEqual(self.transport.times[-2], last + RequestWindow().gap(2))
+        self.assertLess(self.transport.times[-1] - self.transport.times[-2], 2)   # its fetch
+        # follows at once: the spacing is before a Search, never between its two requests
+
+    def test_load_more_and_data_lists_count_and_stop_at_30(self):
+        for n in range(30):
+            self.c.download_data("stats")
+            self.clock.t += 6
+        self.assertEqual(self.c.limiter.window_usage().used, 30)
+        with self.assertRaises(RateLimited) as caught:
+            self.c.download_data("leagues")
+        self.assertEqual((caught.exception.hold, caught.exception.restricted), ("window", False))
+        self.assertFalse(self.press(1))
+        self.assertEqual(self.refusals[-1].hold, "window")
+        self.assertEqual(len(self.transport.times), 30)
+        self.clock.t = self.transport.times[1] + 601.5     # two have left: a Search fits
+        self.assertTrue(self.press(2))
+        self.assertEqual(self.busiest(), 30)
+
+    def test_the_sites_block_still_comes_first(self):
+        self.c.limiter.update("search", 429, {"retry-after": "600"})
+        self.assertFalse(self.press(1))
+        self.assertTrue(self.refusals[-1].restricted)
+        self.assertIn(self.c.search_hold()[1], ("unknown", "restricted"))
+
 class RateLimitLogTests(unittest.TestCase):
     """userdata/trade_rate_limits.log: the rate-limit headers of each response and every
     request held back; never URLs, queries, items, prices or seller names."""
+
+    def test_other_tools_requests_are_counted_and_marked_in_the_log(self):
+        """1.0.2.9: the second Search's answer shows 16 searches from elsewhere (the 6-hour
+        count rose by 17, the 300 s count holds them); they join the 10-minute window, and
+        that answer's log line says so."""
+        import tempfile
+        from pathlib import Path
+        from windhover.pricing.ratelog import RateLimitLog
+        from tests.test_pricing_base import REAL_FETCH, REAL_SEARCH
+
+        def state(headers, text):
+            return dict(headers, **{"x-rate-limit-ip-state": text})
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "trade_rate_limits.log"
+            clock = Clock()
+            transport = FakeTransport(
+                ok(fixture("trade_search.json"), state(REAL_SEARCH, "1:10:0,1:60:0,1:300:0,40:21600:0")),
+                ok(fixture("trade_fetch.json"), state(REAL_FETCH, "1:4:0,1:12:0,1:300:0,90:21600:0")),
+                ok(fixture("trade_search.json"), state(REAL_SEARCH, "1:10:0,1:60:0,18:300:0,57:21600:0")),
+                ok(fixture("trade_fetch.json"), state(REAL_FETCH, "1:4:0,1:12:0,2:300:0,91:21600:0")))
+            c = TradeClient(transport, lambda: UA, clock=clock, sleep=clock.sleep,
+                            log=RateLimitLog(path, clock=clock))
+            c.price_check(base_type_query("Corsair Cap"), LEAGUE)
+            self.assertEqual(c.limiter.window_usage().others, 0)   # the first answers
+            clock.t += 120
+            c.price_check(base_type_query("Ruby Ring"), LEAGUE)
+            usage = c.limiter.window_usage()
+            self.assertEqual((usage.used, usage.others), (20, 16))
+            entries = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            self.assertEqual([e.get("other") for e in entries],
+                             [None, None, {"recent": 16, "old": 0}, None])
+
+    def write(self, log, clock, n, every=5.0, refused=()):
+        """n lines `every` s apart; the indexes in `refused` are 429 answers."""
+        from tests.test_pricing_base import REAL_SEARCH
+        for i in range(n):
+            log.response("search", 429 if i in refused else 200, REAL_SEARCH,
+                         endpoint="POST /api/trade2/search/{league}", by="price check: Search")
+            clock.t += every
+
+    def test_2000_lines_and_every_line_near_a_429_are_kept(self):
+        """1.0.2.11: a block's lines scrolled away with 200; now the newest 2000, and every
+        line from 2 minutes before to 2 minutes after a 429, however old."""
+        import tempfile
+        from pathlib import Path
+        from windhover.pricing.ratelog import KEEP, RateLimitLog, _line_time
+        self.assertEqual(KEEP, 2000)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "trade_rate_limits.log"
+            clock = Clock(1_796_430_000.0)
+            log = RateLimitLog(path, clock=clock)
+            self.write(log, clock, 3500, refused={1000})
+            lines = path.read_text(encoding="utf-8").splitlines()
+            entries = [json.loads(line) for line in lines]
+            times = [_line_time(line) for line in lines]
+            start, block = 1_796_430_000.0, 1_796_430_000.0 + 1000 * 5
+            self.assertEqual(sum(1 for t in times if abs(t - block) <= 120), 49)  # 24, the
+            self.assertEqual(sum(1 for e in entries if e["status"] == 429), 1)    # 429, 24
+            self.assertEqual(times[-1], start + 3499 * 5)          # the newest is there
+            self.assertTrue(2049 <= len(lines) <= 2049 + 100, len(lines))
+            newest = [t for t in times if abs(t - block) > 120]
+            self.assertEqual(newest, sorted(newest))
+            self.assertLessEqual(newest[0], start + 1500 * 5)      # at least the newest 2000
+            self.assertEqual(newest, [start + i * 5 for i in range(3500)][-len(newest):])
+            # a new run counts the file once and goes on appending
+            again = RateLimitLog(path, clock=clock)
+            self.write(again, clock, 200)
+            lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(sum(1 for l in lines if '"status":429' in l), 1)
+            self.assertLessEqual(len(lines), 2049 + 100)
+
+    def test_never_more_than_3000_lines(self):
+        """1.0.2.11: with a 429 every minute every line is near one: at most 3000 in all,
+        the oldest go first."""
+        import tempfile
+        from pathlib import Path
+        from windhover.pricing.ratelog import RateLimitLog
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "trade_rate_limits.log"
+            clock = Clock(1_796_430_000.0)
+            log = RateLimitLog(path, clock=clock)
+            sizes = []
+            for chunk in range(8):
+                self.write(log, clock, 500, refused=set(range(0, 500, 12)))
+                sizes.append(len(path.read_text(encoding="utf-8").splitlines()))
+            self.assertLessEqual(max(sizes), 3000)
+            self.assertGreaterEqual(sizes[-1], 2900)
+            last = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(last["status"], 200)   # the newest line is there
 
     def test_logs_headers_only_and_held_back_requests(self):
         import tempfile
@@ -483,14 +724,24 @@ class RateLimitLogTests(unittest.TestCase):
                 c.price_check(base_type_query("Ruby Ring"), LEAGUE)
             with self.assertRaises(RateLimited):        # held back: nothing sent
                 c.price_check(base_type_query("Amethyst Ring"), LEAGUE)
+            with self.assertRaises(RateLimited):        # held back again: nothing sent
+                c.price_check(base_type_query("Amethyst Ring"), LEAGUE)
             self.assertEqual(len(transport.requests), 3)
             text = path.read_text(encoding="utf-8")
             entries = [json.loads(line) for line in text.splitlines()]
-            self.assertEqual(len(entries), 4)            # keep=4: the oldest dropped
-            self.assertEqual([e["kind"] for e in entries], ["fetch", "search", "search", "search"])
+            # keep=4, but since 1.0.2.11 the first search, 20 s before the 429, stays too
+            self.assertEqual(len(entries), 5)
+            self.assertEqual([e["kind"] for e in entries],
+                             ["search", "fetch", "search", "search", "search"])
+            entries = entries[1:]
             self.assertEqual(entries[0]["headers"], REAL_FETCH)
+            self.assertEqual(entries[0]["endpoint"], "GET /api/trade2/fetch/{ids}")
             self.assertEqual(entries[1]["status"], 429)
+            self.assertEqual(entries[1]["endpoint"], "POST /api/trade2/search/{league}")
             self.assertEqual(entries[1]["headers"]["retry-after"], "300")
+            self.assertEqual((entries[1]["block_s"], entries[1]["block_from"]),
+                             (300, "retry-after"))
+            self.assertNotIn("not_sent", entries[1])     # the 429 was sent: logged once
             self.assertEqual(entries[2], {"time": entries[2]["time"], "kind": "search",
                                           "not_sent": True, "restricted": True, "wait_s": 300.0})
             self.assertTrue(entries[3]["not_sent"])
@@ -519,15 +770,96 @@ class RateLimitLogTests(unittest.TestCase):
             with self.assertRaises(RateLimited):
                 c.price_check(base_type_query("Corsair Cap"), LEAGUE)
             text = path.read_text(encoding="utf-8")
-            first, second, held = [json.loads(line) for line in text.splitlines()]
+            first, second = [json.loads(line) for line in text.splitlines()]
             self.assertEqual((first["ip"], first["complexity"]), ("IPv6", 6))
             self.assertEqual({k: second[k] for k in ("status", "ip", "server", "cf_ray",
                                                      "cf_mitigated", "content_type", "body")},
                              {"status": 429, "ip": "IPv4", "server": "cloudflare",
                               "cf_ray": True, "cf_mitigated": "challenge",
                               "content_type": "text/html", "body": "html"})
-            self.assertTrue(held["unknown_scope"])
+            self.assertTrue(c.limiter.refusal("search", 1).unknown_scope)
             for banned in ("0123456789abcdef", "Ruby", "ExampleSeller", "Corsair", "http"):
+                self.assertNotIn(banned, text)
+
+    def test_a_headerless_429_logs_when_where_what_came_back_and_how_long(self):
+        """1.0.2.3, a friend's 429 of 2026-12-17 (no X-Rate-Limit headers, a 600 s block):
+        the time with its UTC offset, the endpoint as a template, every header's name (never
+        a value, never a cookie), the block's length, its source and its end."""
+        import re
+        import tempfile
+        from pathlib import Path
+        from windhover.pricing.ratelog import RateLimitLog
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "trade_rate_limits.log"
+            clock = Clock(1_796_430_000.0)   # a wall-clock time: the log stamps it
+            refused = HttpResponse(429, {"retry-after": "600", "server": "cloudflare",
+                                         "content-type": "application/json",
+                                         "set-cookie": "POESESSID=secret-cookie-value",
+                                         "x-auth-token": "tok-123", "cf-ray": "abc-SOF"},
+                                   b'{"error":{"code":3,"message":"Rate limit exceeded"}}')
+            c = TradeClient(FakeTransport(refused), lambda: UA, clock=clock,
+                            sleep=clock.sleep, log=RateLimitLog(path, clock=clock))
+            with self.assertRaises(RateLimited) as caught:
+                c.price_check(base_type_query("Corsair Cap"), LEAGUE)
+            self.assertEqual((caught.exception.retry_in, caught.exception.block_for),
+                             (600, 600))
+            text = path.read_text(encoding="utf-8")
+            (entry,) = [json.loads(line) for line in text.splitlines()]
+            self.assertRegex(entry["time"],
+                             r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3} [+-]\d{4}$")
+            self.assertEqual(entry["endpoint"], "POST /api/trade2/search/{league}")
+            self.assertEqual(entry["status"], 429)
+            self.assertEqual(entry["headers"], {"retry-after": "600"})
+            self.assertEqual(entry["header_names"], ["cf-ray", "content-type", "retry-after",
+                                                     "server", "x-auth-token"])
+            self.assertEqual((entry["block_s"], entry["block_from"]), (600, "retry-after"))
+            start = re.match(r"(.*) [+-]\d{4}$", entry["time"]).group(1)
+            end = re.match(r"(.*) [+-]\d{4}$", entry["blocked_until"]).group(1)
+            from datetime import datetime
+            fmt = "%Y-%m-%d %H:%M:%S.%f"
+            self.assertEqual((datetime.strptime(end, fmt)
+                              - datetime.strptime(start, fmt)).total_seconds(), 600)
+            for banned in ("secret-cookie", "POESESSID", "set-cookie", "tok-123", "abc-SOF",
+                           "Corsair", "http"):
+                self.assertNotIn(banned, text)
+
+    def test_every_request_is_logged_with_what_sent_it_even_without_an_answer(self):
+        """1.0.2.5 (to tell whether anything went out in a burst before a 429): times to
+        the millisecond, the user's action that sent each request, and a line for a request
+        that went out but got no answer (never a URL)."""
+        import tempfile
+        from pathlib import Path
+        from windhover.pricing.ratelog import RateLimitLog
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "trade_rate_limits.log"
+            clock = Clock(1_796_430_000.25)
+            timeout = HttpError("network error: timed out (https://www.pathofexile.com/x)")
+            c = TradeClient(FakeTransport(ok(fixture("trade_search.json"), SEARCH_LIMITS),
+                                          ok(fixture("trade_fetch.json"), FETCH_LIMITS),
+                                          HttpError("network error: timed out"), timeout),
+                            lambda: UA, clock=clock, sleep=clock.sleep,
+                            log=RateLimitLog(path, clock=clock))
+            check = c.price_check(base_type_query("Corsair Cap"), LEAGUE, count=1,
+                                  by="price check: Search")
+            with self.assertRaises(TradeError):
+                c.fetch_more(check, by="price check: Load more")
+            with self.assertRaises(TradeError):
+                c.download_data("stats")
+            self.assertEqual(len(c.transport.requests), 4)
+            text = path.read_text(encoding="utf-8")
+            entries = [json.loads(line) for line in text.splitlines()]
+            self.assertEqual([(e["kind"], e.get("status"), e.get("no_answer"), e["by"])
+                              for e in entries],
+                             [("search", 200, None, "price check: Search"),
+                              ("fetch", 200, None, "price check: Search"),
+                              ("fetch", None, True, "price check: Load more"),
+                              ("data", None, True, "Update trade data")])
+            self.assertEqual(entries[2]["endpoint"], "GET /api/trade2/fetch/{ids}")
+            self.assertEqual(entries[2]["error"], "network error: timed out")
+            self.assertEqual(entries[3]["error"], "network error")   # it named an address
+            self.assertRegex(entries[0]["time"],
+                             r"^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.250 [+-]\d{4}$")
+            for banned in ("http", "Corsair", "pathofexile"):
                 self.assertNotIn(banned, text)
 
     def test_the_trade_sites_error_code_is_logged(self):

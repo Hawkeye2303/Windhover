@@ -161,7 +161,7 @@ class PobWindowTests(PobWindowBase):
         t = panel.window_theme   # the in-game theme's own good and bad
         cells = {w.text(): w.styleSheet() for w in panel.body.findChildren(type(panel.heading))
                  if w.objectName() == "figure"}
-        self.assertIn(t.good, cells["+50,000.0"])
+        self.assertIn(t.good, cells["+50.0k"])   # 1.00M → 1.05M: short, like its values
         self.assertIn(t.bad, cells["−40"])
         self.assertIn("75% → 70%", cells)
         self.assertIn(t.bad, cells["−5%"])
@@ -532,6 +532,27 @@ class PobWindowTests(PobWindowBase):
         next(b for b in panel.body.findChildren(type(panel.button))
              if b.text() == "Equip").click()
         self.assertEqual(sent, ["Weapon 2"])
+
+    def test_an_empty_weapon_set_shows_no_dps_and_no_star(self):
+        """1.0.2.12, the user's report: with a staff, set II (empty in their PoB build) showed
+        "★ II · Main hand +128.9 % DPS"; Essence Drain is never cast from it. Now its DPS is
+        "—" with the reason, the ★ is on set I, and set II keeps its defence numbers."""
+        from windhover.ui.build_panel import SlotButton
+        app = self.make("staff")
+        panel = self.check(app, "rare_wand")
+        self.wait_result(app, panel)
+        buttons = self.slot_buttons(panel)
+        self.assertEqual([b for b in buttons if b.startswith("★")], ["★ I · Main hand  −52.9 % DPS"])
+        self.assertFalse(any("128.9" in b for b in buttons), buttons)
+        next(b for b in panel.body.findChildren(SlotButton)
+             if b.slot.slot == "Weapon 1 Swap").click()
+        texts = self.texts(panel)
+        reason = ("Weapon set II is empty in your Path of Building build: Essence Drain is "
+                  "played with set I")
+        self.assertIn(reason, texts)
+        self.assertIn("—", texts)
+        self.assertIn("+28", texts)                     # Life stays
+        self.assertFalse(any("128.9" in t for t in texts), texts)
 
     def test_a_removed_off_hand_is_named(self):
         """Part 1 of 2026-12-08: when the new main hand can't be held with the off-hand (PoB's

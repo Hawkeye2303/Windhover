@@ -151,6 +151,16 @@ class HookCodeRulesTests(unittest.TestCase):
         self.assertEqual(code.count("SetWindowsHookExW(WH_KEYBOARD_LL"), 1)
         self.assertNotIn("WH_MOUSE", code)
 
+    def test_no_foreground_permission_on_a_press(self):
+        """1.0.2.14: the helper no longer lets the app take the front on a hotkey press
+        (nothing used it; the windows a press opens never activate), and no code of ours
+        gives or takes the front through Windows' foreground calls."""
+        from tests.test_hotkeys import SRC, IsolationTests
+        for path in SRC.rglob("*.py"):
+            code = IsolationTests.code_only(path)
+            for word in ("AllowSetForegroundWindow", "SetForegroundWindow"):
+                self.assertNotIn(word, code, path)
+
     def test_hits_carry_only_configured_action_names(self):
         """What the callback reports comes from the matcher's own key table."""
         m = matcher()
@@ -246,7 +256,7 @@ class HookCallbackTimingTests(unittest.TestCase):
         self.addCleanup(patcher.stop)
         hits = queue.SimpleQueue()
         ref = [matcher()]
-        proc = kh.make_hook_proc(ref, hits, parent_pid=0)
+        proc = kh.make_hook_proc(ref, hits)
         info = kh.KBDLLHOOKSTRUCT(vkCode=ord("W"), scanCode=0x11, flags=0, time=0, dwExtraInfo=0)
         ptr = ctypes.addressof(info)
         times = {}

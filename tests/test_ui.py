@@ -2819,6 +2819,10 @@ class MainWindowTests(UiTestCase):
         page = w.settings_page
         self.assertEqual(page.hotkey_text(page.price_key), "Ctrl+D")
         self.assertTrue(page.price_key_warning.isHidden())   # no Alt in it
+        # 1.0.2.14: other apps' keys (a friend's Discord clip shortcut on the price key)
+        self.assertIn("Discord's clip shortcut", page.other_apps_note.text())
+        self.assertIn("Alt+C", page.other_apps_note.text())
+        self.assertFalse(page.other_apps_note.isHidden())
         self.assertFalse(hasattr(page, "auto_close"))       # removed (decided 2026-12-05)
         page.price_key.setKeySequence(QKeySequence("Ctrl+Shift+D"))
         self.assertFalse(page.save())
@@ -2882,6 +2886,37 @@ class MainWindowTests(UiTestCase):
         app.show_price_check(item_text("rare_ring"))
         self.assertTrue(app.price_window.isVisible())
         self.assertEqual(app.price_window.view.counts()[0], 0)
+
+    def test_required_level_option_applies_at_once(self):
+        """1.0.2.15: Settings → League and price checks ticks the Required Level chip by
+        default; off by default, saved at once, used by the next price check."""
+        app, w = self.open("Settings")
+        page = w.settings_page
+        self.assertFalse(page.req_level_ticked.isChecked())
+        staff = (ITEM_FIXTURES.parent / "from_tooltip" / "rending_staff_soulrend.txt"
+                 ).read_text(encoding="utf-8")
+        app.show_price_check(staff)
+        self.assertFalse(app.price_window.view.chip("req_level").enabled)
+        page.req_level_ticked.setChecked(True)
+        self.assertTrue(self.saved().price_req_level_ticked)
+        app.show_price_check(staff)
+        self.assertTrue(app.price_window.view.chip("req_level").enabled)
+        self.assertEqual(app.price_window.view.chip("req_level").value, 44)
+
+    def test_an_item_without_stats_but_with_area_level_says_the_filters_narrow_it(self):
+        """1.0.2.15, the user's Djinn Barya: "Nothing to filter on this item besides its
+        name and base" while its Area Level chip filters."""
+        from PySide6.QtWidgets import QLabel
+        from windhover.ui.price_window import NO_STATS_WITH_FILTERS, NOTHING_TO_FILTER
+        app = self.make_app()
+        barya = (ITEM_FIXTURES.parent / "from_tooltip" / "djinn_barya.txt"
+                 ).read_text(encoding="utf-8")
+        app.show_price_check(barya)
+        w = app.price_window
+        texts = [l.text() for l in w.scroll.widget().findChildren(QLabel)]
+        self.assertIn(NO_STATS_WITH_FILTERS, texts)
+        self.assertNotIn(NOTHING_TO_FILTER, texts)
+        self.assertEqual(w.view.chip("area_level").value, 76)
 
     def test_price_window_position_is_remembered(self):
         app = self.make_app()
@@ -3439,8 +3474,10 @@ class PriceResultsTests(UiTestCase):
         self.qt.processEvents()
         self.assertEqual(len(transport.requests), 3)
 
-    def test_a_search_with_room_brings_the_second_page_in_the_same_press(self):
-        """v0.77.0: 10 at once, the next 10 right after, only because the limit has room."""
+    def test_a_search_with_room_still_brings_only_the_first_page(self):
+        """1.0.2.7 (docs/ee2-trade-study.md): one search and one fetch, even when the limit
+        has room; v0.77.0 to 1.0.2.6 the next 10 followed by themselves. The next page comes
+        from the user's click on "Load 10 more"."""
         from tests.pricing_fakes import fixture, ok
         from tests.test_pricing_base import REAL_FETCH, REAL_SEARCH
         transport = RoutingTransport(ok(fixture("trade_search.json"), REAL_SEARCH),
@@ -3451,17 +3488,24 @@ class PriceResultsTests(UiTestCase):
         w = app.price_window
         w.search_button.click()
         self.wait_jobs(app)
-        self.assertEqual((transport.count("/search/"), transport.count("/fetch/")), (1, 2))
+        self.qt.processEvents()
+        self.assertEqual((transport.count("/search/"), transport.count("/fetch/")), (1, 1))
+        self.assertEqual(len(w.results.result_rows), 5)    # 5 per page in the fixture
+        self.assertTrue(w.results.more_available)
+        # 1.0.2.10: only what a click loads (the fixture's search has 12 ids, 10 fetched)
+        self.assertEqual(w.results.more_button.text(), "Load 2 more")
+        w.results.more_button.click()                      # the user's click
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/fetch/"), 2)
         self.assertTrue(any("/fetch/a11,a12?" in u for u in transport.requests))
-        self.assertEqual(len(w.results.result_rows), 10)   # 5 per page in the fixture
+        self.assertEqual(len(w.results.result_rows), 10)
         self.assertFalse(w.results.more_available)         # all 12 ids fetched
         self.assertIn("only the first 12 of 37", w.results.more_line.text())
 
     @tests.needs_item_names
     def test_without_room_the_rest_waits_for_the_users_click(self):
-        """Default (cautious) limits leave no room right after the first fetch: nothing more
-        is sent until the user clicks "Load 10 more" at the end of the list (v0.79.16; a
-        scroll to the end before)."""
+        """Nothing more is sent until the user clicks "Load 10 more" at the end of the list
+        (v0.79.16; a scroll to the end before; since 1.0.2.7 also when the limit has room)."""
         from tests.pricing_fakes import fixture, ok
         transport = RoutingTransport(ok(fixture("trade_search.json")),
                                      ok(fixture("trade_fetch.json")), ok(self.digest()))
@@ -3473,7 +3517,7 @@ class PriceResultsTests(UiTestCase):
         self.assertEqual(transport.count("/fetch/"), 1)
         self.assertTrue(w.results.more_available)
         self.assertEqual(w.results.more_line.text(), "Showing 5 of 37")
-        self.assertEqual(w.results.more_button.text(), "Load 2 more · 2 left, up to 12")
+        self.assertEqual(w.results.more_button.text(), "Load 2 more")
         self.assertTrue(w.results.more_button.isVisibleTo(w))
         self.qt.processEvents()
         self.assertEqual(transport.count("/fetch/"), 1)   # nothing by itself
@@ -3519,9 +3563,12 @@ class PriceResultsTests(UiTestCase):
         w.results._want_more()
         self.wait_jobs(app)
         self.assertEqual(transport.count("/fetch/"), 2)
-        self.assertIn("Couldn't load more", w.results.more_line.text())
-        self.assertIn("60 s", w.results.more_line.text())
+        # 1.0.2.4: the label under Search says why; the line just counts, no button
+        self.assertIn("will wait 1 minute", w.budget.text())
+        self.assertNotIn("Couldn't load more", w.results.more_line.text())
+        self.assertFalse(w.results.more_available)
         w.results._want_more()                             # the user tries again at once
+        self.assertFalse(app.load_more_listings())
         self.wait_jobs(app)
         self.assertEqual(transport.count("/fetch/"), 2)    # refused here, nothing sent
 
@@ -3563,7 +3610,7 @@ class PriceResultsTests(UiTestCase):
                            80, None, False)
         panel.show_results(300, [ResultRow("5 ex", "80", "now", listing(i), primary=5.0)
                                  for i in range(30)])
-        panel.set_more("Showing 30 of 300", True, "Load 10 more · 70 left, up to 100")
+        panel.set_more("Showing 30 of 300", True, "Load 10 more")
         panel.list.setFixedHeight(80)
         panel.resize(400, 300)
         panel.show()
@@ -3575,7 +3622,7 @@ class PriceResultsTests(UiTestCase):
         bar.triggerAction(QAbstractSlider.SliderAction.SliderToMaximum)   # the user's scroll
         self.assertEqual(wanted, [])
         self.assertTrue(panel.more_button.isVisibleTo(panel))
-        self.assertEqual(panel.more_button.text(), "Load 10 more · 70 left, up to 100")
+        self.assertEqual(panel.more_button.text(), "Load 10 more")
         self.assertIs(panel.more_bar.parentWidget(), panel.list_body)   # at the list's end
         rows_end = max(w.geometry().bottom() for w in panel.row_widgets())
         self.assertGreater(panel.more_bar.geometry().top(), rows_end)
@@ -3638,16 +3685,254 @@ class PriceResultsTests(UiTestCase):
         w = app.price_window
         w.search_button.click()
         self.wait_jobs(app)
-        self.assertEqual(w.results.notice.text(), "The trade site has rate-limited this IP "
-                         "(also counts your browser use): retry in 60 s.")
-        self.assertEqual(w.results.placeholder.text(), "Press Search to try again.")
+        # 1.0.2.4: one message (the label under Search) and one countdown (the button)
+        self.assertIn("will wait 1 minute before searching again", w.budget.text())
+        self.assertEqual(w.budget.property("level"), "red")
+        self.assertEqual(w.results.notice.text(), "")
+        self.assertEqual(w.results.placeholder.text(), "")   # not "try again" yet
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertRegex(w.search_button.text(), r"^Wait (1:00|5\d s)$")
         self.assertEqual(transport.count("/search/"), 1)
-        w.search_button.click()                            # pressed again at once
+        w.search_button.click()                            # pressed again at once: disabled
+        app.run_search()                                   # and even if it were called
         self.wait_jobs(app)
-        self.assertEqual(transport.count("/search/"), 1)  # refused locally, nothing sent
-        self.assertIn("The trade site has rate-limited this IP", w.results.notice.text())
+        self.assertEqual(transport.count("/search/"), 1)  # nothing sent
         log = (self.settings_path.parent / "trade_rate_limits.log").read_text(encoding="utf-8")
         self.assertIn('"retry-after":"60"', log)       # the headers are kept for checking
+        self.assertIn('"by":"price check: Search"', log)   # what sent it (1.0.2.5)
+        # the block ends: Search is back, and only now "Press Search to try again."
+        self.end_block(app, 61)
+        self.assertTrue(w.search_button.isEnabled())
+        self.assertEqual(w.search_button.text(), "Search")
+        self.assertEqual(w.results.placeholder.text(), "Press Search to try again.")
+        # 1.0.2.8: the label shows the 10-minute count (the refused search counts too)
+        self.assertEqual(w.budget.text(), "1 of 30 requests in 10 min")
+        self.assertEqual(w.budget.property("level"), "neutral")
+        self.assertEqual(transport.count("/search/"), 1)  # nothing sent by itself
+
+    @staticmethod
+    def end_block(app, seconds):
+        """Moves the trade limiter's clock past a block set on the real monotonic clock
+        and runs what the 1 s timer does."""
+        import time
+        limiter, _ = app.trade_limiter()
+        limiter._clock = lambda: time.monotonic() + seconds
+        app.update_budget()
+
+    def test_the_friends_429_one_message_one_countdown(self):
+        """1.0.2.4, the friend's screen of 2026-12-17: a 429 without rate-limit headers and a
+        600 s block showed "next search in 585 s" in the label and "no search is sent for
+        597 s" below it, the latter frozen. Now one calm message without numbers, the
+        countdown on the disabled button only, and it moves."""
+        import re
+        import time
+        from tests.pricing_fakes import ok
+        from windhover.ui.result_view import block_text
+        limited = ok({"error": {"code": 3, "message": "Rate limit exceeded"}},
+                     {"Retry-After": "600"}, status=429)
+        transport = RoutingTransport(search=limited)
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(w.budget.text(), block_text(600))
+        self.assertIn("Other trade tools running at the same time share this limit.",
+                      w.budget.text())
+        shown = " ".join(t for t in (w.budget.text(), w.results.notice.text(),
+                                     w.results.placeholder.text()) if t)
+        self.assertIsNone(re.search(r"\d+ ?s\b|\d+:\d\d", shown))   # no other countdown
+        self.assertRegex(w.search_button.text(), r"^Wait (10:00|9:5\d)$")
+        limiter, _ = app.trade_limiter()
+        limiter._clock = lambda: time.monotonic() + 15
+        app.update_budget()                                  # the 1 s timer
+        self.assertRegex(w.search_button.text(), r"^Wait 9:4\d$")
+        self.assertEqual(w.budget.text(), block_text(600))  # the message stays the same
+        self.assertTrue(app._pace_timer.isActive())
+        # another price check during the block: the same message, Search disabled
+        app.show_price_check(item_text("rare_helmet"))
+        self.assertEqual(w.budget.text(), block_text(600))
+        self.assertFalse(w.search_button.isEnabled())
+        app.run_search()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 1)
+        # closed and reopened during the block: the same
+        w.close_window()
+        self.assertFalse(app._pace_timer.isActive())
+        app.show_price_check(item_text("rare_ring"))
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertEqual(transport.count("/search/"), 1)
+        # no "try again" under an item that was never refused
+        self.end_block(app, 601)
+        self.assertTrue(w.search_button.isEnabled())
+        self.assertEqual(w.results.placeholder.text(), "")
+
+    def test_the_servers_count_holds_search_with_the_calm_countdown(self):
+        """1.0.2.6: the search answer said 4 of 5 in 10 s (other programs on the connection
+        search too): Search is disabled with its countdown, the label says why without a
+        number, and nothing is sent until the window is taken to have cleared."""
+        import re
+        from tests.test_pricing_base import REAL_SEARCH
+        from windhover.ui.result_view import PAUSE_TEXT
+        transport = RoutingTransport()
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        limiter, _ = app.trade_limiter()
+        limiter.update("search", 200, dict(REAL_SEARCH, **{
+            "x-rate-limit-ip-state": "4:10:0,5:60:0,9:300:0,57:21600:0"}))
+        app.update_budget()
+        self.assertEqual(w.budget.text(), PAUSE_TEXT)
+        self.assertIn("Other trade tools running at the same time share this limit.",
+                      w.budget.text())
+        self.assertIsNone(re.search(r"\d", w.budget.text()))
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertRegex(w.search_button.text(), r"^Wait (10|11) s$")
+        self.assertTrue(app._pace_timer.isActive())
+        app.run_search()
+        self.wait_jobs(app)
+        self.assertEqual(transport.requests, [])
+        self.end_block(app, 12)                         # the window is taken to be clear
+        self.assertTrue(w.search_button.isEnabled())
+        self.assertEqual(w.search_button.text(), "Search")
+        self.assertEqual(transport.requests, [])        # nothing by itself
+
+    def test_the_10_minute_window_spaces_searches_with_the_calm_countdown(self):
+        """1.0.2.8: 27 trade requests in the last 10 minutes, the last 5 s ago: Search waits
+        40 s after our last request (30 per 10 min at most), disabled with its countdown;
+        the label says why and shows the count; nothing is sent until the wait is over."""
+        import time
+        from windhover.ui.result_view import SPACING_TEXT
+        transport = RoutingTransport()
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        limiter, _ = app.trade_limiter()
+        now = time.monotonic()
+        limiter._all.extend(now - 395 + i * 15 for i in range(27))   # the last 5 s ago
+        app.update_budget()
+        self.assertEqual(w.budget.text(), SPACING_TEXT + " 27 of 30 requests in 10 min.")
+        self.assertEqual(w.budget.property("level"), "amber")
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertRegex(w.search_button.text(), r"^Wait 3[45] s$")
+        self.assertTrue(app._pace_timer.isActive())
+        app.run_search()
+        self.wait_jobs(app)
+        self.assertEqual(transport.requests, [])
+        self.end_block(app, 36)                         # 40 s after the last request
+        self.assertTrue(w.search_button.isEnabled())
+        self.assertEqual(w.search_button.text(), "Search")
+        self.assertEqual(w.budget.text(), "27 of 30 requests in 10 min")
+        self.assertEqual(w.budget.property("level"), "amber")
+        self.assertEqual(transport.requests, [])        # nothing by itself
+
+    def test_the_10_minute_count_in_the_budget_line_and_the_cap(self):
+        """1.0.2.8: the count shows from the first request; at 30, "Load N more" leaves and
+        Search waits until the oldest request is 10 minutes old; a refusal names the
+        spacing, not the server's count."""
+        import time
+        from tests.pricing_fakes import fixture, ok
+        from windhover.pricing.ratelimit import RateLimited
+        from windhover.ui.result_view import SPACING_TEXT
+        transport = RoutingTransport(ok(fixture("trade_search.json")),
+                                     ok(fixture("trade_fetch.json")), ok(self.digest()))
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(w.budget.text(), "1 of 2 searches in 5 s")   # the busier rule
+        self.end_block(app, 6)                          # that rule's 5 s are over
+        self.assertEqual(w.budget.text(), "2 of 30 requests in 10 min")   # search + fetch
+        self.assertEqual(w.budget.property("level"), "neutral")
+        self.assertTrue(w.results.more_available)
+        limiter, _ = app.trade_limiter()
+        now = limiter._clock()
+        limiter._all.extendleft(now - 500 + i * 10 for i in range(28))  # 30 in all
+        limiter._all = type(limiter._all)(sorted(limiter._all))
+        app.update_budget()
+        self.assertEqual(w.budget.text(), SPACING_TEXT + " 30 of 30 requests in 10 min.")
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertRegex(w.search_button.text(), r"^Wait 1:5\d$")   # the oldest two leave (2 requests)
+        self.assertFalse(w.results.more_available)      # no Load more at the cap
+        self.assertFalse(app.load_more_listings())
+        self.wait_jobs(app)
+        self.assertEqual((transport.count("/search/"), transport.count("/fetch/")), (1, 1))
+        # a Search refused by the window (e.g. Find upgrades' or a loot search's notice)
+        text = app._problem_text(RateLimited(35, restricted=False, hold="spaced"))
+        self.assertTrue(text.startswith(SPACING_TEXT + " Nothing was sent"), text)
+
+    def test_other_tools_requests_show_in_the_budget_line(self):
+        """1.0.2.9: a Search's answer shows 16 searches from elsewhere on the connection
+        (the 6-hour count rose by 17 since our last search, the 300 s count holds them):
+        the label counts them and says how many came from other tools; Search is spaced."""
+        import time
+        from tests.pricing_fakes import fixture, ok
+        from tests.test_pricing_base import REAL_FETCH, REAL_SEARCH
+        from windhover.ui.result_view import SPACING_TEXT
+        search = ok(fixture("trade_search.json"), dict(REAL_SEARCH, **{
+            "x-rate-limit-ip-state": "1:10:0,1:60:0,18:300:0,57:21600:0"}))
+        fetch = ok(fixture("trade_fetch.json"), dict(REAL_FETCH, **{
+            "x-rate-limit-ip-state": "1:4:0,1:12:0,2:300:0,91:21600:0"}))
+        transport = RoutingTransport(search, fetch, ok(self.digest()))
+        app = self.app_with(transport)
+        limiter, _ = app.trade_limiter()
+        now = time.monotonic()
+        for kind, at, long_count in (("search", now - 120, 40), ("fetch", now - 119.5, 90)):
+            limiter._all.append(at)            # our Search two minutes ago and its answer
+            limiter._bucket(kind).own.append(at)
+            limiter._bucket(kind).long_seen = (long_count, at)
+        for i in range(6):                     # and a few more requests of ours
+            limiter._all.append(now - 100 + i)
+        limiter._all = type(limiter._all)(sorted(limiter._all))
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(limiter.window_usage().others, 16)
+        self.assertEqual(w.budget.text(), SPACING_TEXT + " 26 of 30 requests in 10 min (16 "
+                                                         "from other tools).")
+        self.assertEqual(w.budget.property("level"), "amber")
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertRegex(w.search_button.text(), r"^Wait (39|40) s$")
+
+    def test_another_hosts_limit_keeps_its_own_notice(self):
+        """1.0.2.4: only the trade site's block moves the message to the label; a short
+        wait refused by another limiter (e.g. the exchange host's) still says why at once."""
+        from windhover.pricing.ratelimit import RateLimited
+        app = self.app_with(RoutingTransport())
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        app._search_failed(app._price_generation, RateLimited(3, restricted=False))
+        self.assertIn("nearly used up", w.results.notice.text())   # 1.0.2.6 wording
+        self.assertEqual(w.results.placeholder.text(), "Press Search to try again.")
+        self.assertTrue(w.search_button.isEnabled())
+
+    def test_load_more_sends_nothing_during_a_block(self):
+        """1.0.2.4: a search's block also holds "Load N more": the button leaves and a
+        click sends nothing; it comes back when the block is over."""
+        from tests.pricing_fakes import fixture, ok
+        transport = RoutingTransport(ok(fixture("trade_search.json")),
+                                     ok(fixture("trade_fetch.json")), ok(self.digest()))
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertTrue(w.results.more_available)
+        limiter, _ = app.trade_limiter()
+        limiter.update("search", 429, {"retry-after": "300"})   # e.g. another tool's 429
+        app.update_budget()
+        self.assertFalse(w.results.more_available)
+        self.assertFalse(w.results.more_button.isVisibleTo(w))
+        self.assertFalse(app.load_more_listings())
+        w.results._want_more()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/fetch/"), 1)
+        self.assertEqual(len(w.results.result_rows), 5)     # the listings stay
+        self.end_block(app, 301)
+        self.assertTrue(w.results.more_available)
+        self.assertEqual(transport.count("/fetch/"), 1)     # nothing by itself
 
     def test_a_429_without_rate_limit_headers_says_so(self):
         """v0.22.1: the refusal of 2026-12-07 (no X-Rate-Limit headers, Retry-After 600)."""
@@ -3660,10 +3945,10 @@ class PriceResultsTests(UiTestCase):
         w = app.price_window
         w.search_button.click()
         self.wait_jobs(app)
-        self.assertIn("HTTP 429 without its usual rate-limit details",
-                      w.results.notice.text())
-        self.assertIn("Your browser may still work", w.results.notice.text())
-        w.search_button.click()
+        self.assertIn("will wait 10 minutes", w.budget.text())
+        self.assertIn("Your browser may still work", w.budget.text())
+        self.assertEqual(w.results.notice.text(), "")
+        app.run_search()
         self.wait_jobs(app)
         self.assertEqual(transport.count("/search/"), 1)   # nothing more sent
 
@@ -3850,22 +4135,27 @@ class PriceResultsTests(UiTestCase):
         self.assertEqual(w.budget.text(), "18 of 30 searches in 5 min")
         self.assertEqual(w.budget.property("level"), "neutral")
         self.assertTrue(app._pace_timer.isActive())
-        # held back by our stop at 80 %: red, with a countdown
+        # held back by our stop at 80 %: red, the countdown on the disabled button
+        from windhover.ui.result_view import PAUSE_TEXT
         limiter.update("search", 200, dict(REAL_SEARCH, **{
             "x-rate-limit-ip-state": "1:10:0,1:60:0,24:300:0,24:21600:0"}))
         app.update_budget()
         self.assertEqual(w.budget.property("level"), "red")
+        self.assertEqual(w.budget.text(), PAUSE_TEXT)
         # (hits the 60 s window didn't count are at least 61 s old: they leave in 240 s)
-        self.assertEqual(w.budget.text(),
-                         "Pausing to avoid a trade site lockout: next search in 240 s")
+        self.assertEqual(w.search_button.text(), "Wait 4:00")
+        self.assertFalse(w.search_button.isEnabled())
         clock.t += 100
         app.update_budget()                             # what the 1 s timer does
-        self.assertIn("next search in 140 s", w.budget.text())
+        self.assertEqual(w.search_button.text(), "Wait 2:20")
         # closed: the timer stops
         w.close_window()
         self.assertFalse(app._pace_timer.isActive())
-        # reopened after the pause: nothing was sent by itself
-        clock.t += 300
+        # 1.0.2.9: the second answer's 6-hour count rose by 6 without a request of ours:
+        # 6 from other tools, recent by its 300 s count, in the 10-minute window
+        self.assertEqual(limiter.window_usage().others, 6)
+        # reopened after the pause and the 10 minutes: nothing was sent by itself
+        clock.t += 600
         app.show_price_check(item_text("rare_ring"))
         self.assertFalse(w.budget.isVisible())
         self.assertFalse(app._pace_timer.isActive())    # nothing to count: stopped
@@ -3898,8 +4188,9 @@ class PriceResultsTests(UiTestCase):
         again = self.app_with(transport)
         again.show_price_check(item_text("rare_ring"))
         self.assertEqual(again.price_window.budget.property("level"), "red")
-        self.assertIn("refused our requests", again.price_window.budget.text())
-        again.price_window.search_button.click()
+        self.assertIn("will wait 10 minutes", again.price_window.budget.text())
+        self.assertFalse(again.price_window.search_button.isEnabled())
+        again.run_search()
         self.wait_jobs(again)
         self.assertEqual(transport.requests, [])        # held back after the restart too
 
@@ -3908,8 +4199,9 @@ class PriceResultsTests(UiTestCase):
         from windhover.ui.app import OverlayApp
         text = OverlayApp._problem_text(RateLimited(240, restricted=False))
         self.assertNotIn("rate-limited", text)
-        self.assertIn("Pausing to avoid a trade site lockout", text)
-        self.assertIn("nothing was sent", text)
+        self.assertIn("limit for this connection is nearly used up", text)   # 1.0.2.6
+        self.assertIn("Other trade tools running at the same time share this limit.", text)
+        self.assertIn("Nothing was sent", text)
         self.assertIn("at most 240 s", text)
 
     def test_a_result_for_an_earlier_item_is_dropped(self):

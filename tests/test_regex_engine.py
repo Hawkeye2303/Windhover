@@ -1,4 +1,4 @@
-"""Fast checks of the regex engine (windhover.regex_engine), written from
+"""Fast checks of the regex builder (windhover.regex_engine), written from
 docs/regex-engine-spec.md: the number patterns (every "n or more" from 0 to 999, sets of
 tiers and revives) and each builder's special cases, read with the search model of
 regex_builder.search (terms, quotes, "!", "|", line by line, case ignored).

@@ -298,6 +298,42 @@ class ChipTests(unittest.TestCase):
         self.assertFalse(chips(view("magic_charm"))["ilvl"].enabled)
         self.assertEqual(chips(view("rare_ring"))["ilvl"].value, 80)   # exact, not lowered
 
+    def test_area_level_skill_level_and_required_level_beside_item_level(self):
+        """1.0.2.15, the user's Djinn Barya ("Nothing to filter on this item besides its name
+        and base") and a staff granting "Level 16 Soulrend": Area Level and Skill Level
+        ticked at the item's number, Required Level unticked unless Settings ticks it."""
+        tip = ITEMS / "from_tooltip"
+        barya = chips(view("djinn_barya", tip))
+        self.assertEqual((barya["area_level"].label, barya["area_level"].value,
+                          barya["area_level"].enabled), ("Area Level", 76, True))
+        self.assertNotIn("ilvl", barya)
+        self.assertFalse(any("trial" in k for k in barya))   # no filter for the count
+        staff = view("rending_staff_soulrend", tip)
+        c = chips(staff)
+        self.assertEqual((c["skill:skill.soulrend"].label, c["skill:skill.soulrend"].value,
+                          c["skill:skill.soulrend"].enabled), ("Skill Level", 16, True))
+        self.assertEqual((c["req_level"].label, c["req_level"].value, c["req_level"].enabled),
+                         ("Required Level", 44, False))
+        keys = [x.key for x in staff.chips]
+        self.assertEqual(keys[keys.index("ilvl") + 1:keys.index("ilvl") + 3],
+                         ["req_level", "skill:skill.soulrend"])   # beside Item Level
+        self.assertTrue(chips(view("rending_staff_soulrend", tip, req_level_ticked=True))
+                        ["req_level"].enabled)
+        self.assertIn("skill:skill.chaosbolt", chips(view("rare_wand")))
+        self.assertNotIn("skill:skill.soulrend", chips(view("rending_staff_soulrend", tip,
+                                                            stats=None)))   # no list: no id
+
+    def test_a_skill_the_site_lists_under_several_ids_gets_no_chip(self):
+        """'Grants Skill: Level # Lightning Bolt' is skill.lightning_bolt and
+        skill.unique_breach_lightning_bolt: never a guess."""
+        it = item("rending_staff_soulrend", ITEMS / "from_tooltip")
+        it.granted_skills = ["Level 9 Lightning Bolt"]
+        v = build_price_view(it, None, STATS)
+        self.assertFalse(any(k.startswith("skill:") for k in chips(v)))
+        self.assertIsNone(STATS.granted_skill_id("Lightning Bolt"))
+        self.assertEqual(STATS.granted_skill_id("Soulrend"), "skill.soulrend")
+        self.assertIsNone(STATS.granted_skill_id("No Such Skill"))
+
     def test_sockets_and_quality_off_for_equipment(self):
         c = chips(view("rare_boots"))
         self.assertEqual([(c[k].enabled, c[k].value) for k in ("sockets", "quality")],

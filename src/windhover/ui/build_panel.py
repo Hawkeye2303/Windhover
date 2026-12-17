@@ -727,7 +727,7 @@ class BuildPanel(QFrame):
         if not jewels and len(slots) > 1:
             columns, compact = self._slot_columns()
             widest = max(SlotButton.needed_width(
-                slot_texts(s, headline(s, result.rank_mode), i == 0 and not s.unreliable),
+                slot_texts(s, headline(s, result.rank_mode), i == 0 and s.rankable),
                 compact, t) for i, s in enumerate(slots))
             need = max(need, columns * widest + (columns - 1) * SLOT_SPACING)
         need = max(need, 4 * self._tile_width() + 3 * TILE_SPACING)
@@ -742,7 +742,7 @@ class BuildPanel(QFrame):
             cells = _jewel_widths(slots, t)
             numbers = sum(cells) + 6 * len(cells)
             for s in slots:
-                star = "★ " if s is slots[0] and not s.unreliable else ""
+                star = "★ " if s is slots[0] and s.rankable else ""
                 name = _name_base_width(star, short_name(s.replaces) if s.replaces
                                         else "Empty socket", jewel_base(s) if s.replaces
                                         else "", t)
@@ -774,7 +774,7 @@ class BuildPanel(QFrame):
         elif len(slots) > 1:
             _columns, compact = self._slot_columns()
             need = max(need, max(SlotButton.needed_width(
-                slot_texts(s, headline(s, result.rank_mode), i == 0 and not s.unreliable),
+                slot_texts(s, headline(s, result.rank_mode), i == 0 and s.rankable),
                 compact, t) for i, s in enumerate(slots)))
         word, _note = verdict(result)
         return max(need, _advance(t, "strong", word))
@@ -802,7 +802,7 @@ class BuildPanel(QFrame):
         compact = weapons or len(result.slots) > 3
         if width is not None:
             widest = max(SlotButton.needed_width(
-                slot_texts(s, headline(s, result.rank_mode), i == 0 and not s.unreliable),
+                slot_texts(s, headline(s, result.rank_mode), i == 0 and s.rankable),
                 compact, self.t) for i, s in enumerate(result.slots))
             while columns > 1 and columns * widest + (columns - 1) * SLOT_SPACING > width:
                 columns -= 1
@@ -886,7 +886,7 @@ class BuildPanel(QFrame):
         for position, index in enumerate(order):
             slot = result.slots[index]
             button = SlotButton(slot, headline(slot, result.rank_mode),
-                                best=index == 0 and not slot.unreliable,
+                                best=index == 0 and slot.rankable,
                                 selected=index == self.selected,
                                 on_click=lambda i=index: self.select(i),
                                 kind=item_kind(result.base, slot.slot), t=self.t,
@@ -925,6 +925,8 @@ class BuildPanel(QFrame):
         if slot.unreliable:
             widgets.append(_label(slot.unreliable, "buildWarn", t, "small"))
         widgets.append(self._tiles(slot))
+        if slot.dps_off:   # 1.0.2.12: why the DPS tile shows "—"
+            widgets.append(_label(slot.dps_off, "buildWarn", t, "small"))
         if radius_note(slot):
             note = _label(radius_note(slot), "buildWarn", t, "small")
             note.setToolTip(RADIUS_TIP)
@@ -1120,7 +1122,7 @@ class BuildPanel(QFrame):
         layout = QHBoxLayout(row)
         layout.setContentsMargins(4, 1, 4, 1)
         layout.setSpacing(6)
-        star = "★ " if index == 0 and not slot.unreliable else ""
+        star = "★ " if index == 0 and slot.rankable else ""
         if slot.replaces:
             name = NameBaseLabel(short_name(slot.replaces), jewel_base(slot), star, t.text, t)
         else:

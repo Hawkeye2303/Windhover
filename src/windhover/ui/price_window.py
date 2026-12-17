@@ -144,6 +144,12 @@ def _shift_held() -> bool:
     return bool(QGuiApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
 
 
+NOTHING_TO_FILTER = "Nothing to filter on this item besides its name and base."
+NO_STATS_WITH_FILTERS = "No stats to filter on this item. The filters above narrow the search."
+"""An item without stat rows: the second when a number filter is ticked (1.0.2.15: a Barya's
+Area Level), so the note doesn't say there's nothing to filter."""
+
+
 class NumberEdit(NumberField):
     """A number field: type into it, or scroll over it (Shift: ×10). Empty = no bound.
     The app's NumberField (v0.59.0): a click selects the number, no leading zeros."""
@@ -1356,7 +1362,7 @@ class ResultsPanel(QFrame):
         self.rows.setContentsMargins(0, 0, 0, 0)
         self.rows.setSpacing(0)
         body.addLayout(self.rows)
-        # v0.79.16 (the first-install test): "Load 10 more · N left" at the end of the list,
+        # v0.79.16 (the first-install test): "Load 10 more" at the end of the list,
         # only on its click. A scroll to the end loaded more before, and since new cheaper
         # listings sort in above the dearer ones the end could never be reached.
         self.more_button = QPushButton(objectName="loadMore")
@@ -1475,7 +1481,7 @@ class ResultsPanel(QFrame):
     def set_more(self, text: str, available: bool, button: str = "") -> None:
         """The line under the list (how many are shown, or what is happening; a "Try again"
         link while `available`) and the button at the end of the list (`button`, e.g.
-        "Load 10 more · 30 left, up to 100", shown while `available`; v0.79.16)."""
+        "Load 10 more", shown while `available`; v0.79.16)."""
         self.more_available = available and self.has_results
         self.more_line.setText(text)
         self.more_line.setVisible(bool(text) and self.has_results)
@@ -2117,7 +2123,9 @@ class PriceWindow(QWidget):
             self._sections[-1][1].append(widget)
             col.addWidget(widget)
         if not view.rows and view.picked is None:   # a picked unique: its note says it all
-            col.addWidget(QLabel("Nothing to filter on this item besides its name and base.",
+            numbers = any(c.value is not None and c.enabled   # 1.0.2.15: a ticked
+                          for c in view.chips)            # Area Level, ...
+            col.addWidget(QLabel(NO_STATS_WITH_FILTERS if numbers else NOTHING_TO_FILTER,
                                  objectName="note"))
         col.addStretch()
 
@@ -2200,10 +2208,37 @@ class PriceWindow(QWidget):
 
     def set_search_state(self, busy: bool, ready: bool = True, tip: str = "") -> None:
         """Search runs only on a click; while one runs the button can't be pressed again."""
-        self.search_button.setText("Searching…" if busy else "Search")
-        self.search_button.setEnabled(ready and not busy)
-        self.search_button.setToolTip(tip or ("One search and one fetch of the 10 cheapest "
-                                              "listings, only when you click."))
+        self._search_state = (busy, ready, tip)
+        self._paint_search()
+
+    def set_search_blocked(self, seconds: int) -> None:
+        """1.0.2.4: while the trade site's block (or our pause) lasts, Search is disabled and
+        shows the time left ("Wait 9:45"), the one countdown in the window; 0 = not
+        blocked."""
+        seconds = max(0, int(seconds))
+        if seconds == getattr(self, "_block_left", 0):
+            return
+        self._block_left = seconds
+        self._paint_search()
+
+    def _paint_search(self) -> None:
+        from .result_view import countdown_text
+        busy, ready, tip = getattr(self, "_search_state", (False, True, ""))
+        left = getattr(self, "_block_left", 0)
+        button = self.search_button
+        if busy:
+            button.setText("Searching…")
+            button.setEnabled(False)
+        elif left:
+            button.setText(countdown_text(left))
+            button.setEnabled(False)
+            tip = ("Search comes back when the wait is over; nothing is sent to the trade "
+                   "site until then.")
+        else:
+            button.setText("Search")
+            button.setEnabled(ready)
+        button.setToolTip(tip or ("One search and one fetch of the 10 cheapest listings, "
+                                  "only when you click."))
 
     def update_exchange(self) -> None:
         """Redraw the exchange layout after its ExchangeView changed (price arrived)."""

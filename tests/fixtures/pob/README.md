@@ -12,3 +12,6 @@ format (no `{ … }` headers, no roll ranges): PoB reads it as it is. Kept out o
 - `rapture_knuckle_ring.txt`: Gold Ring; in Ring 1 and Ring 2 it drops fire, cold and
   lightning resistance below the cap (−27 % and −58 %), with Strength, Intelligence and
   Presence Radius lines.
+- `staff_curse_build.xml` (1.0.2.12): a made-up Witch build, no character's data: a staff in
+  each weapon set, Essence Drain switched on for set 1 only and a curse for set 2 only
+  (`RealWeaponSetDpsTests`: a set the main skill isn't used with, and an empty set II).

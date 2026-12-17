@@ -182,6 +182,8 @@ class OverlayApp:
         self._pick_search = False   # the running Search came from a picker's click (1.0.1.7)
         self._search_wait_until = 0.0   # monotonic time a waiting Search may go (countdown)
         self._pace_timer = None   # 1 s: budget / countdown, only while the window shows them
+        self._refused_generation = None   # 1.0.2.4: a Search refused by a block, for the
+        self._shown_blocked = False       # "Press Search to try again." after it ends
         self._icons = None        # item icon loader for the result tooltip, built on first hover
         self._icon_job = None     # the one icon download running
         self._icon_wanted = []    # (url, tooltip) waiting: the hovered item's icon and its
@@ -593,7 +595,8 @@ class OverlayApp:
             match = catalogue.match(item.base_type)   # an exchange item, id not known yet
         view = build_price_view(item, match, self.trade_stats(),
                                 mods_ticked=self.settings.price_mods_ticked,
-                                site=self.site_lists())
+                                site=self.site_lists(),
+                                req_level_ticked=self.settings.price_req_level_ticked)
         self._price_generation += 1
         self._price_check = None
         self.price_item, self.price_text = item, text
@@ -1424,17 +1427,15 @@ class OverlayApp:
         from ..pricing.http import ContactMissing
         from ..pricing.ratelimit import RateLimited
         if isinstance(exc, RateLimited):
+            from .result_view import block_text
             wait = math.ceil(exc.retry_in)
-            if exc.unknown_scope:   # a 429 without the documented rate-limit headers
-                return (f"The trade site refused our requests (HTTP 429 without its usual "
-                        f"rate-limit details, so not the published limit): no search is "
-                        f"sent for {wait} s. Your browser may still work.")
-            if exc.restricted:   # a 429, Retry-After or an active restriction from the server
-                return (f"The trade site has rate-limited this IP (also counts your browser "
-                        f"use): retry in {wait} s.")
-            return (f"Pausing to avoid a trade site lockout (this IP has used most of a "
-                    f"limit; your browser counts too), so nothing was sent: next search in "
-                    f"at most {wait} s.")
+            if exc.restricted:   # a 429, Retry-After or State (1.0.2.4: one calm text, the
+                return block_text(exc.block_for)   # block's length, no countdown)
+            from ..pricing.ratelimit import WINDOW_REASONS
+            from .result_view import PAUSE_TEXT, SPACING_TEXT   # 1.0.2.6: the same calm
+            text = SPACING_TEXT if exc.hold in WINDOW_REASONS else PAUSE_TEXT   # words
+            return (f"{text} Nothing was sent: the next search is possible in at most "
+                    f"{wait} s.")
         if isinstance(exc, ContactMissing):
             return "set a contact in Settings first (it's sent with every price request)."
         if getattr(exc, "too_complex", False):
@@ -1444,9 +1445,10 @@ class OverlayApp:
 
     def run_search(self) -> None:
         """Search button: one search + one fetch of the 10 cheapest listings for the
-        window's current filters, on a worker thread; then (v0.77.0) the next 10 right after,
-        only if the rate limit has room at that moment (`_search_done`). Only ever started
-        by this click; never repeated or retried by itself."""
+        window's current filters, on a worker thread (since 1.0.2.7 nothing more: the next 10
+        come only from "Load 10 more"; v0.77.0 to 1.0.2.6 a second fetch followed when the
+        limit had room). Only ever started by this click; never repeated or retried by
+        itself."""
         import math
         import time
         from ..pricing.prices import CX_TABLE, PriceError
@@ -1467,8 +1469,14 @@ class OverlayApp:
         if problem:
             window.results.show_notice(problem)
             return
+        if self.trade_blocked():   # 1.0.2.4: a picker's click or a stale press during a
+            self._refused_generation = self._price_generation   # block: nothing starts;
+            window.results.show_notice("")                       # the label says why
+            self.update_budget()
+            return
         query = self._current_query()
         trade, cache = self.trade_client(), self.price_cache()
+        by = "price check: picker" if self._pick_search else "price check: Search"
 
         def work(report):
             def wait(seconds):   # Pacing: the click waits its turn (at most max_wait_seconds)
@@ -1476,7 +1484,7 @@ class OverlayApp:
                 report(f"Waiting {math.ceil(seconds)} s so as not to use up the trade "
                        f"site's limit…")
             check = trade.price_check(query, league, count=trade.config.fetch_batch,
-                                      on_wait=wait)
+                                      on_wait=wait, by=by)
             try:   # rates to convert the prices: the cached hour, or one download
                 rates, _ = cache.table(league, CX_TABLE, on_wait=wait)
             except PriceError:
@@ -1507,15 +1515,30 @@ class OverlayApp:
         self.update_budget()
         return current
 
+    def trade_blocked(self, kind: str | None = None) -> bool:
+        """1.0.2.4: True while no trade request may start: the site's block (any kind), or
+        a hold longer than a click waits (for a Search: search and fetch; else `kind`), or
+        any hold from the server's count (1.0.2.6) or the request window (1.0.2.8)."""
+        from ..pricing.ratelimit import WINDOW_REASONS
+        from ..pricing.trade import search_hold
+        limiter, config = self.trade_limiter()
+        if limiter.block()[0] > 0:
+            return True
+        wait, reason = limiter.hold(kind) if kind else search_hold(limiter)[:2]
+        return wait > config.max_wait_seconds or (
+            (reason == "shared" or reason in WINDOW_REASONS) and wait > 0)
+
     def update_budget(self) -> None:
-        """The trade budget next to Search, a pause or restriction with its countdown, and a
-        waiting Search's countdown on its button (Pacing, pricing/ratelimit.py). Refreshed by
-        a 1 s timer only while the price window shows a trade item and has something to
-        count; stopped otherwise. Never sends anything: after a wait, the user presses
-        Search again."""
+        """The one source of the price window's trade state (1.0.2.4): the label under
+        Search (the budget, or the site's block or our pause, without numbers) and the
+        Search button (disabled with the time left while blocked, or a waiting Search's
+        countdown), both from the limiter. Refreshed by a 1 s timer only while the price
+        window shows a trade item and has something to show; stopped otherwise. Never sends
+        anything: when a block ends, "Press Search to try again." appears under a refused
+        Search and the user presses Search."""
         import math
         import time
-        from .result_view import budget_view
+        from .result_view import TRY_AGAIN, budget_view
         window = self.price_window
         needed = False
         if (window is not None and window.isVisible() and window.view is not None
@@ -1523,9 +1546,21 @@ class OverlayApp:
             from ..pricing.trade import search_hold, search_usage
             limiter, config = self.trade_limiter()
             view = budget_view(search_usage(limiter), search_hold(limiter)[:2],
-                               config.pacing, config.max_wait_seconds)
+                               config.pacing, config.max_wait_seconds, limiter.block()[1],
+                               limiter.window_usage(), config.request_window.space_from)
             window.set_budget(view.text, view.level)
             needed = bool(view.text)
+            window.set_search_blocked(math.ceil(view.wait)
+                                      if view.blocked and self._search_job is None else 0)
+            if view.blocked != self._shown_blocked:   # "Load N more" only when it may go
+                self._shown_blocked = view.blocked
+                if self._search_job is None:
+                    self._more_state()
+            if not view.blocked and self._refused_generation is not None:
+                if (self._refused_generation == self._price_generation
+                        and self._search_job is None and not window.results.has_results):
+                    window.results.show_placeholder(TRY_AGAIN)
+                self._refused_generation = None
             if self._search_job is not None:
                 left = self._search_wait_until - time.monotonic()
                 if left > 0:
@@ -1546,7 +1581,7 @@ class OverlayApp:
     def _search_done(self, generation, payload) -> None:
         from datetime import datetime, timezone
         from .result_view import converter, estimate_text, result_rows
-        picked, self._pick_search = self._pick_search, False
+        self._pick_search = False
         if not self._search_finished(generation):
             return
         check, rates = payload
@@ -1562,20 +1597,14 @@ class OverlayApp:
                                                cached=check.from_cache)
         self.price_window.results.set_compare_available(self.listings_comparable())
         self._price_check, self._price_rates = check, rates
-        trade = self.trade_client()
-        if (check.more and check.fetched < trade.config.listings_per_search
-                and trade.fetch_room() and not picked):   # the second page of this press:
-            # only with room; never after a picker's click (one search per click, 1.0.1.7)
-            self.load_more_listings(auto=True)
-        else:
-            self._more_state()
+        self._more_state()   # 1.0.2.7: the next 10 only on "Load 10 more"
 
     # ---- more listings of the shown search (v0.77.0) ----
 
     def _more_state(self, problem: str = "") -> None:
         """The line under the listings (how many are shown, or why nothing more comes) and
-        the "Load 10 more · N left, up to 100" button at the end of the list (v0.79.16;
-        "up to" only when the site's cap of the first ids cuts the search)."""
+        the "Load 10 more" button at the end of the list (v0.79.16; since 1.0.2.10 it says
+        only how many listings a click loads: the line above it gives the totals)."""
         window, check = self.price_window, self._price_check
         if window is None or check is None:
             return
@@ -1584,12 +1613,11 @@ class OverlayApp:
         batch = self.trade_client().config.fetch_batch
         if problem:
             results.set_more(f"{problem} <a href='more'>Try again</a>", True)
+        elif check.more and self.trade_blocked("fetch"):   # 1.0.2.4: no button during a
+            results.set_more(f"Showing {shown} of {total:,}", False)   # block: it comes back
         elif check.more:   # v0.79.16: a button at the end of the list, never a scroll
-            ids = len(check.search.ids)
-            left = (f"{check.more} left, up to {ids}" if total > ids
-                    else f"{check.more} left")
             results.set_more(f"Showing {shown} of {total:,}", True,
-                             f"Load {min(batch, check.more)} more · {left}")
+                             f"Load {min(batch, check.more)} more")
         elif total > check.fetched and check.fetched:
             results.set_more(f"Showing {shown}: the trade site sends only the first "
                              f"{check.fetched} of {total:,}. Narrow the search for the rest.",
@@ -1599,30 +1627,30 @@ class OverlayApp:
         else:
             results.set_more("", False)
 
-    def load_more_listings(self, auto: bool = False) -> bool:
-        """The next listings of the shown search, one fetch of 10, on a worker thread: from
-        the user's click on "Load 10 more" (or "Try again"), or (auto)
-        the second page of a Search press when the rate limit has room right then. The limit
-        is waited for (at most max_wait_seconds) like a Search; a longer wait or a 429 is
-        shown, never retried by itself. True if a fetch was started."""
+    def load_more_listings(self) -> bool:
+        """The next listings of the shown search, one fetch of 10, on a worker thread, only
+        from the user's click on "Load 10 more" (or "Try again"; since 1.0.2.7 never by
+        itself after a Search). The limit is waited for (at most max_wait_seconds) like a
+        Search; a longer wait or a 429 is shown, never retried by itself. True if a fetch was
+        started."""
         import math
         import time
         window, check = self.price_window, self._price_check
         if (window is None or check is None or not check.more or self._search_job is not None
                 or window.view is None or window.view.exchange is not None):
             return False
-        trade = self.trade_client()
-        count = (trade.config.listings_per_search - check.fetched if auto
-                 else trade.config.fetch_batch)
-        if count <= 0:
+        if self.trade_blocked("fetch"):   # 1.0.2.4: nothing starts during a block
+            self.update_budget()
             return False
+        trade = self.trade_client()
+        count = trade.config.fetch_batch
 
         def work(report):
             def wait(seconds):
                 self._search_wait_until = time.monotonic() + seconds
                 report(f"Waiting {math.ceil(seconds)} s so as not to use up the trade "
                        f"site's limit…")
-            return trade.fetch_more(check, count, on_wait=wait, only_now=auto)
+            return trade.fetch_more(check, count, on_wait=wait, by="price check: Load more")
 
         window.set_search_state(True)
         window.results.set_more(f"Loading {min(count, check.more)} more…", False)
@@ -1656,7 +1684,11 @@ class OverlayApp:
         self._more_state()
 
     def _more_failed(self, generation, exc) -> None:
+        from ..pricing.ratelimit import RateLimited
         if not self._search_finished(generation) or self._price_check is None:
+            return
+        if isinstance(exc, RateLimited):   # 1.0.2.4: the label under Search says why, and
+            self._more_state()              # Load more comes back when the wait is over
             return
         self._more_state(f"Couldn't load more: {self._problem_text(exc)}")
 
@@ -1665,9 +1697,17 @@ class OverlayApp:
         if not self._search_finished(generation):
             return
         from ..pricing.ratelimit import RateLimited
+        from .result_view import TRY_AGAIN
         results = self.price_window.results
-        results.show_placeholder("Press Search to try again.")
-        prefix = "" if isinstance(exc, RateLimited) or getattr(exc, "too_complex", False)             else "Search failed: "
+        if isinstance(exc, RateLimited) and self.trade_blocked():   # 1.0.2.4: one
+            results.show_notice("")   # message, one countdown, both from the trade limiter
+            results.show_placeholder("")   # (update_budget); "Press Search to try again."
+            # only once the wait is over (another host's limit keeps the notice below)
+            self._refused_generation = generation
+            self.update_budget()
+            return
+        results.show_placeholder(TRY_AGAIN)
+        prefix = "" if getattr(exc, "too_complex", False) else "Search failed: "
         results.show_notice(prefix + self._problem_text(exc))
 
     # ---- item icons for the result tooltip (only when a row is hovered) ----
@@ -2152,7 +2192,8 @@ class OverlayApp:
             return
         view = build_price_view(item, None, self.trade_stats(),
                                 mods_ticked=self.settings.price_mods_ticked,
-                                site=self.site_lists())
+                                site=self.site_lists(),
+                                req_level_ticked=self.settings.price_req_level_ticked)
         new = next((r for r in view.rows
                     if r.section == row.section and r.text == row.text), None)
         if new is None:   # it merged with another row of the same stat: show it all anew
@@ -3578,6 +3619,11 @@ class OverlayApp:
     def set_price_mods_ticked(self, ticked: bool) -> None:
         """Settings: tick all mods when the price window opens (applies to the next check)."""
         self.settings.price_mods_ticked = bool(ticked)
+        self.settings.save(self.settings_path)
+
+    def set_price_req_level_ticked(self, ticked: bool) -> None:
+        """Settings: the Required Level chip starts ticked (1.0.2.15; the next check)."""
+        self.settings.price_req_level_ticked = bool(ticked)
         self.settings.save(self.settings_path)
 
     def set_runeshape_read(self, on: bool) -> str:

@@ -168,7 +168,7 @@ def _lines_with_next(lines: list[str]) -> Iterator[tuple[str, str | None]]:
 
 
 def mod_lines() -> Iterator[GameLine]:
-    """Every mod of the bundled regex data (data/regex_own/, read through the regex engine's
+    """Every mod of the bundled regex data (data/regex_own/, read through the regex builder's
     catalogues), released item classes first."""
     from ..regex_engine import item, relic, tablet, waystone
     for mod in tablet.load().mods:

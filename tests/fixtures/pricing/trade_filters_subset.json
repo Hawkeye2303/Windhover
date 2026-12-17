@@ -1,0 +1,48 @@
+{
+ "result": [
+  {
+   "id": "req_filters",
+   "title": "Requirements",
+   "hidden": true,
+   "filters": [
+    {
+     "id": "lvl",
+     "text": "Level",
+     "minMax": true
+    },
+    {
+     "id": "str",
+     "text": "Strength",
+     "minMax": true
+    },
+    {
+     "id": "dex",
+     "text": "Dexterity",
+     "minMax": true
+    },
+    {
+     "id": "int",
+     "text": "Intelligence",
+     "minMax": true
+    }
+   ]
+  },
+  {
+   "id": "misc_filters",
+   "title": "Miscellaneous",
+   "hidden": true,
+   "filters": [
+    {
+     "id": "gem_level",
+     "text": "Gem Level",
+     "minMax": true
+    },
+    {
+     "id": "area_level",
+     "text": "Area Level",
+     "minMax": true
+    }
+   ]
+  }
+ ]
+}

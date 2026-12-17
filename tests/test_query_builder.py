@@ -14,7 +14,8 @@ from windhover.pricing.stat_match import TradeStats
 from windhover.pricing.trade import TradeClient, TradeConfig
 from windhover.ui.price_view import build_price_view
 
-ADVANCED = tests.FIXTURES / "items" / "advanced"
+ITEMS = tests.FIXTURES / "items"
+ADVANCED = ITEMS / "advanced"
 STATS = TradeStats.from_file(tests.FIXTURES / "pricing" / "trade_stats_subset.json")
 RULES = STATS.rules
 IDS = ExchangeIds.from_file()
@@ -35,6 +36,50 @@ def query_json(name, **kw):
 
 def stat_filters(q):
     return {f["id"]: f.get("value", {}) for g in q.get("stats", []) for f in g["filters"]}
+
+
+class NumberFilterTests(unittest.TestCase):
+    """1.0.2.15: Area Level, Required Level and a granted skill's level in the one search a
+    price check already sends, with the site's own filter and stat ids."""
+
+    def query(self, name, **kw):
+        it = parse_item((ITEMS / "from_tooltip" / f"{name}.txt").read_text(encoding="utf-8"))
+        view = build_price_view(it, IDS.match(it.base_type), STATS, **kw)
+        q = build_query(it, view, RULES)
+        q.validate(CONFIG)
+        return q.to_json()["query"], view
+
+    def test_the_barya_searches_its_area_level(self):
+        q, _ = self.query("djinn_barya")
+        self.assertEqual(q["type"], "Djinn Barya")
+        self.assertEqual(q["filters"]["misc_filters"]["filters"]["area_level"], {"min": 76})
+        self.assertNotIn("req_filters", q["filters"])
+
+    def test_the_staff_searches_its_skill_level_and_required_level_only_when_ticked(self):
+        q, view = self.query("rending_staff_soulrend")
+        self.assertEqual(stat_filters(q)["skill.soulrend"], {"min": 16})   # no max
+        self.assertNotIn("req_filters", q["filters"])                       # unticked
+        q, _ = self.query("rending_staff_soulrend", req_level_ticked=True)
+        self.assertEqual(q["filters"]["req_filters"]["filters"]["lvl"], {"min": 44})
+        view.chip("skill:skill.soulrend").enabled = False
+        it = parse_item((ITEMS / "from_tooltip" / "rending_staff_soulrend.txt")
+                        .read_text(encoding="utf-8"))
+        self.assertNotIn("skill.soulrend", stat_filters(build_query(it, view, RULES)
+                                                         .to_json()["query"]))
+
+    def test_the_ids_are_the_trade_sites_own(self):
+        """Every filter id is in the site's /data/filters (a real subset of the downloaded
+        list), every granted-skill id in its /data/stats; 'Number of Trials' has neither."""
+        filters = json.loads((tests.FIXTURES / "pricing" / "trade_filters_subset.json")
+                             .read_text(encoding="utf-8"))
+        listed = {(g["id"], f["id"]) for g in filters["result"] for f in g["filters"]}
+        self.assertEqual(set(RULES.number_filters), {"area_level", "req_level"})
+        for group_key in RULES.number_filters.values():
+            self.assertIn(tuple(group_key), listed)
+        self.assertTrue(STATS.has_id("skill.soulrend"))
+        self.assertEqual(STATS.texts_by_id["skill.soulrend"], "Grants Skill: Level # Soulrend")
+        texts = {f["text"] for g in filters["result"] for f in g["filters"]}
+        self.assertNotIn("Number of Trials", texts)
 
 
 class StatMatchTests(unittest.TestCase):

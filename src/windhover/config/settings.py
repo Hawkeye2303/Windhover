@@ -133,7 +133,8 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("1.0.0.44", ("festive_decorations", "festive_snow", "festive_twinkle",
                                "festive_twinkle_ingame")),
                  ("1.0.1.14", ("browser_extension_noted",)),
-                 ("1.0.1.22", ("runeshape_read", "runeshape_save_crops")))
+                 ("1.0.1.22", ("runeshape_read", "runeshape_save_crops")),
+                 ("1.0.2.15", ("price_req_level_ticked",)))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -148,7 +149,9 @@ moved key Ctrl+D as the user's own). 1.0.0.44: the three `festive_` keys of the 
 (main ignores and keeps them; a saved "yule" theme falls back to Gold there). 1.0.1.14:
 `browser_extension_noted` (main 1.0.1 ignores and keeps it). 1.0.1.22 (1.0.0.38 on
 `feature/remnant-ocr`): `runeshape_read` and `runeshape_save_crops` (the Runeshape check,
-docs/remnant-ocr.md; main 1.0.1 ignores and keeps them, and never reads the screen)."""
+docs/remnant-ocr.md; main 1.0.1 ignores and keeps them, and never reads the screen).
+1.0.2.15: `price_req_level_ticked` (the Required Level chip; main 1.0.2 ignores and keeps
+it, and has no such chip)."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -386,6 +389,9 @@ class Settings:
     price_window_x: int | None = None
     price_window_y: int | None = None
     price_mods_ticked: bool = True
+    price_req_level_ticked: bool = False
+    """Settings → League and price checks: the price window's Required Level chip starts
+    ticked (1.0.2.15; off by default)."""
     runeshape_read: bool = False
     """Settings → Hotkeys, under the price key → "Read the Runeshape panel" (1.0.1.22; there since
     1.0.1.53, before under League, contact, price window; off by default; docs/remnant-ocr.md, CLAUDE.md section 1 "Screen")."""

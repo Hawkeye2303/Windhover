@@ -28,7 +28,7 @@ from urllib.parse import quote
 from ..config.paths import DATA_DIR
 from .cache import TTLCache
 from .http import HttpError, HttpResponse, Transport
-from .ratelimit import Pacing, RateLimited, RateLimiter, parse_limit_text
+from .ratelimit import Pacing, RateLimited, RateLimiter, RequestWindow, parse_limit_text
 from .ratelog import RateLimitLog
 
 TRADE_API_FILE = DATA_DIR / "trade_api.json"
@@ -90,11 +90,8 @@ class TradeConfig:
     stat_group_types: tuple[str, ...]
     filter_groups: tuple[str, ...]
     pacing: Pacing = Pacing()
-    listings_per_search: int = 20
-    """Listings a price check's Search brings (v0.77.0): the first fetch_batch shown at once,
-    the rest right after in the same press only while the rate limit has room. More come
-    on the user's click on "Load 10 more" at the end of the list, up to all ids the search
-    returned."""
+    request_window: RequestWindow = RequestWindow()
+    """The cap over every trade request (1.0.2.8, ratelimit.RequestWindow)."""
 
     @classmethod
     def from_file(cls, path: Path = TRADE_API_FILE) -> "TradeConfig":
@@ -106,7 +103,7 @@ class TradeConfig:
                    float(d["max_wait_seconds"]), limits, tuple(d["statuses"]),
                    tuple(d["stat_group_types"]), tuple(d["filter_groups"]),
                    Pacing.from_mapping(d.get("pacing")),
-                   int(d.get("listings_per_search", 20)))
+                   RequestWindow.from_mapping(d.get("request_window")))
 
 
 # ---- query builder ----
@@ -498,13 +495,19 @@ def body_filters(body) -> int | None:
 def new_limiter(config: TradeConfig, clock: Callable[[], float] = time.monotonic) -> RateLimiter:
     """The trade site's limiter: the cautious defaults until the server's headers arrive."""
     return RateLimiter({k: parse_limit_text(v) for k, v in config.default_limits.items()},
-                       clock=clock, pacing=config.pacing)
+                       clock=clock, pacing=config.pacing, window=config.request_window)
+
+
+SEARCH_REQUESTS = 2
+"""A Search's requests: one search and one fetch of 10 (since 1.0.2.7 never a second)."""
 
 
 def search_hold(limiter: RateLimiter) -> tuple[float, str | None, str]:
     """(seconds until a Search, i.e. a search and its fetch, may go; why (ratelimit.
-    HOLD_REASONS or None); the kind that holds it)."""
+    HOLD_REASONS or None); the kind that holds it: "search", "fetch" or, for the request
+    window's cap and spacing (1.0.2.8), "all")."""
     holds = [(*limiter.hold(k), k) for k in ("search", "fetch")]
+    holds.append((*limiter.window_hold(SEARCH_REQUESTS, spaced=True), "all"))
     return max(holds, key=lambda h: h[0])
 
 
@@ -584,7 +587,11 @@ class TradeClient:
     # requests
 
     def _send(self, kind: str, method: str, path: str, body: dict | None,
-              on_wait: Callable[[float], None] | None) -> Any:
+              on_wait: Callable[[float], None] | None, endpoint: str = "",
+              by: str = "") -> Any:
+        """endpoint: the path's template for the log (1.0.2.3: "/api/trade2/fetch/{ids}",
+        never the league, ids or query); by: the user's action that sent it, for the log
+        (1.0.2.5: "price check: Search", "Find upgrades: Load more", ...)."""
         headers = {"User-Agent": self.user_agent(), "Accept": "application/json"}
         data = None
         if body is not None:
@@ -594,22 +601,25 @@ class TradeClient:
             self.limiter.acquire(kind, self.config.max_wait_seconds, sleep=self.sleep,
                                  on_wait=on_wait)
         except RateLimited as exc:
-            self._log_held_back(kind, exc)
+            self._log_held_back(kind, exc, by)
             raise
         try:
             resp = self.transport.send(method, self.config.host + path, headers, data)
-        except HttpError as exc:
+        except HttpError as exc:   # sent, but no answer: logged too (1.0.2.5)
+            if self.log is not None:
+                self.log.no_answer(kind, f"{method} {endpoint or path}", str(exc), by=by)
             raise TradeError(str(exc)) from exc
-        if self.log is not None:
+        block = self.limiter.update(kind, resp.status, resp.headers)
+        if self.log is not None:   # the 429's own line carries its block (1.0.2.3)
             self.log.response(kind, resp.status, resp.headers,
                               ip_version=getattr(resp, "ip_version", ""), body=resp.body,
-                              filters=body_filters(body) if kind == "search" else None)
-        self.limiter.update(kind, resp.status, resp.headers)
+                              filters=body_filters(body) if kind == "search" else None,
+                              endpoint=f"{method} {endpoint or path}", block=block, by=by,
+                              others=self.limiter.others_seen(kind))
         if resp.status == 429:
-            exc = RateLimited(self.limiter.wait_time(kind), restricted=True,
-                              unknown_scope=self.limiter.unknown_scope_for() > 0)
-            self._log_held_back(kind, exc)
-            raise exc
+            raise RateLimited(self.limiter.wait_time(kind), restricted=True,
+                              unknown_scope=self.limiter.unknown_scope_for() > 0,
+                              block_for=self.limiter.block()[1])
         if resp.status != 200:
             raise error_from(resp)
         try:
@@ -617,21 +627,22 @@ class TradeClient:
         except (ValueError, UnicodeDecodeError) as exc:
             raise TradeError("trade site answered with something that isn't JSON") from exc
 
-    def _log_held_back(self, kind: str, exc: RateLimited) -> None:
+    def _log_held_back(self, kind: str, exc: RateLimited, by: str = "") -> None:
         if self.log is not None:
-            self.log.held_back(kind, exc)
+            self.log.held_back(kind, exc, by=by)
 
     def search(self, query: TradeQuery, league: str, *,
-               on_wait: Callable[[float], None] | None = None) -> SearchResult:
+               on_wait: Callable[[float], None] | None = None, by: str = "") -> SearchResult:
         query.validate(self.config)
         path = self.config.search_path.format(league=self._league(league))
-        result = parse_search(self._send("search", "POST", path, query.to_json(), on_wait))
+        result = parse_search(self._send("search", "POST", path, query.to_json(), on_wait,
+                                         self.config.search_path, by))
         if SEARCH_ID_RE.fullmatch(result.id):   # an odd id falls back to the ?q= link
             self._search_ids.put((league, query.key()), result.id)
         return result
 
     def fetch(self, ids: Iterable[str], search_id: str, *,
-              on_wait: Callable[[float], None] | None = None) -> list[Listing]:
+              on_wait: Callable[[float], None] | None = None, by: str = "") -> list[Listing]:
         ids = [i for i in ids if i]
         if not ids:
             return []
@@ -640,13 +651,14 @@ class TradeClient:
         check_ids(ids, search_id)   # never send something malformed
         path = (self.config.fetch_path.format(ids=",".join(ids))
                 + f"?query={quote(search_id, safe='')}")
-        raw = self._send("fetch", "GET", path, None, on_wait)
+        raw = self._send("fetch", "GET", path, None, on_wait, self.config.fetch_path, by)
         if self.on_raw_fetch is not None:
             self.on_raw_fetch(raw)
         return parse_fetch(raw)
 
     def price_check(self, query: TradeQuery, league: str, *, count: int = 10,
-                    on_wait: Callable[[float], None] | None = None) -> PriceCheck:
+                    on_wait: Callable[[float], None] | None = None,
+                    by: str = "") -> PriceCheck:
         """Search, then fetch the cheapest `count` listings. One user action = this call.
 
         Answered from the cache when the same query was checked within cache_seconds."""
@@ -658,44 +670,45 @@ class TradeClient:
                               key=key)
         # One Search = one search + one fetch: neither is sent unless both can go within
         # max_wait_seconds (a search whose fetch couldn't follow would be wasted)
-        wait, _reason, kind = self.search_hold()
+        wait, reason, kind = self.search_hold()
         if wait > self.config.max_wait_seconds:
-            exc = self.limiter.refusal(kind, wait)
-            self._log_held_back(kind, exc)
+            exc = self.limiter.refusal(kind, wait, reason)
+            self._log_held_back("search" if kind == "all" else kind, exc, by)
             raise exc
-        result = self.search(query, league, on_wait=on_wait)
+        spaced, _ = self.limiter.window_hold(SEARCH_REQUESTS, spaced=True)
+        if spaced > 0:   # 1.0.2.8: the request window's spacing, waited out like a short
+            if on_wait is not None:   # hold (the price window never starts one: its Search
+                on_wait(spaced)       # is disabled while any of it lasts)
+            self.sleep(spaced)
+        result = self.search(query, league, on_wait=on_wait, by=by)
         listings: list[Listing] = []
         wanted = list(result.ids[:max(0, count)])
         for start in range(0, len(wanted), self.config.fetch_batch):
             listings += self.fetch(wanted[start:start + self.config.fetch_batch], result.id,
-                                   on_wait=on_wait)
+                                   on_wait=on_wait, by=by)
         check = PriceCheck(result, tuple(listings), estimate(listings),
                            self.open_in_browser_url(query, league), fetched=len(wanted),
                            key=key)
         self.cache.put(key, check)
         return check
 
-    def fetch_room(self) -> bool:
-        """May a fetch go right now, without any wait (the limit has room, v0.77.0)?"""
-        return self.limiter.hold("fetch")[0] <= 0
-
     def fetch_more(self, check: PriceCheck, count: int | None = None, *,
                    on_wait: Callable[[float], None] | None = None,
-                   only_now: bool = False) -> tuple[PriceCheck, list[Listing]]:
+                   by: str = "") -> tuple[PriceCheck, list[Listing]]:
         """The next `count` (fetch_batch) ids of the same search, one fetch per batch
-        (v0.77.0; only for the user's press or their scroll to the list's end). Returns the
-        whole check with them added (also put in the cache, so the same item checked again
-        shows them) and the new listings alone. only_now: send nothing unless the limit has
-        room this moment (the second page of a press); then nothing is waited for.
-        A wait longer than max_wait_seconds raises RateLimited, as for a Search."""
+        (v0.77.0), only for the user's click on "Load 10 more" (since 1.0.2.7 never by
+        itself after a Search: docs/ee2-trade-study.md). Returns the whole check with them
+        added (also put in the cache, so the same item checked again shows them) and the new
+        listings alone. A wait longer than max_wait_seconds raises RateLimited, as for a
+        Search."""
         count = self.config.fetch_batch if count is None else count
         ids = list(check.search.ids[check.fetched:check.fetched + max(0, count)])
-        if not ids or (only_now and not self.fetch_room()):
+        if not ids:
             return check, []
         new: list[Listing] = []
         for start in range(0, len(ids), self.config.fetch_batch):
             new += self.fetch(ids[start:start + self.config.fetch_batch], check.search.id,
-                              on_wait=None if only_now else on_wait)
+                              on_wait=on_wait, by=by)
         listings = check.listings + tuple(new)
         more = PriceCheck(check.search, listings, estimate(listings), check.browser_url,
                           fetched=check.fetched + len(ids), key=check.key)
@@ -710,12 +723,13 @@ class TradeClient:
         return search_usage(self.limiter)
 
     def download_data(self, kind: str, *,
-                      on_wait: Callable[[float], None] | None = None) -> Any:
+                      on_wait: Callable[[float], None] | None = None,
+                      by: str = "Update trade data") -> Any:
         """One of the trade site's /data/ lists (stats, items, static, filters, leagues),
         for an explicit "Update trade data" click. Never called on a timer."""
         if kind not in DATA_KINDS:
             raise ValueError(f"unknown data kind {kind!r}")
-        data = self._send("data", "GET", self.config.data_paths[kind], None, on_wait)
+        data = self._send("data", "GET", self.config.data_paths[kind], None, on_wait, by=by)
         if not isinstance(data, Mapping) or not isinstance(data.get("result"), list):
             raise TradeError(f"unexpected /data/{kind} response")
         return data

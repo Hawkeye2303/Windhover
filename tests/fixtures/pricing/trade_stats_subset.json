@@ -10673,6 +10673,32 @@
 "type": "sanctum"
 }
 ]
+},
+{
+"id": "skill",
+"label": "Skill",
+"entries": [
+{
+"id": "skill.lightning_bolt",
+"text": "Grants Skill: Level # Lightning Bolt",
+"type": "skill"
+},
+{
+"id": "skill.chaosbolt",
+"text": "Grants Skill: Level # Chaos Bolt",
+"type": "skill"
+},
+{
+"id": "skill.unique_breach_lightning_bolt",
+"text": "Grants Skill: Level # Lightning Bolt",
+"type": "skill"
+},
+{
+"id": "skill.soulrend",
+"text": "Grants Skill: Level # Soulrend",
+"type": "skill"
+}
+]
 }
 ]
 }

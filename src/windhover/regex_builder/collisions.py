@@ -24,7 +24,7 @@ no longer does:
 
 Used by the generator of our own regex data (generator.py, tools/build_regex_data.py), which
 makes every regex unique from the start, and by tests/test_regex_own.py, which checks the
-committed data against this corpus. The kinds' data are the regex engine's catalogues
+committed data against this corpus. The kinds' data are the regex builder's catalogues
 (regex_engine/<kind>.load()).
 """
 import json

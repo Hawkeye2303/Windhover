@@ -201,6 +201,29 @@ class AdvancedCopyTests(unittest.TestCase):
         self.assertEqual([m.kind for m in rite.mods], ["implicit", "unique"])
 
 
+class FromTooltipTests(unittest.TestCase):
+    """1.0.2.15: the lines the price window's Area Level, Skill Level and Required Level
+    filters read (tests/fixtures/items/from_tooltip/: rebuilt from the game's tooltip, not a
+    game copy; README there)."""
+
+    def test_the_barya_has_its_area_level_and_number_of_trials(self):
+        it = item("djinn_barya", ITEMS / "from_tooltip")
+        self.assertEqual(it.base_type, "Djinn Barya")
+        self.assertEqual(it.property("Area Level").values, (76,))
+        self.assertEqual(it.property("Number of Trials").values, (4,))
+        self.assertEqual(it.unrecognised, [])     # both names are known properties
+        self.assertEqual(it.mods, [])
+
+    def test_a_staff_grants_its_skill_at_a_level(self):
+        it = item("rending_staff_soulrend", ITEMS / "from_tooltip")
+        self.assertEqual(it.granted_skills, ["Level 16 Soulrend"])
+        self.assertEqual(it.requirements.level, 44)
+        self.assertEqual(it.item_level, 58)
+        from windhover.ui.price_view import granted_skill_levels
+        self.assertEqual(granted_skill_levels(it), [(16, "Soulrend")])
+        self.assertEqual(granted_skill_levels(item("rare_wand")), [(18, "Chaos Bolt")])
+
+
 class PlainCopyUnverifiedTests(unittest.TestCase):
     """UNVERIFIED: trade-site exports stand in for plain copies (Ctrl+C); no real plain copy
     has been seen. If a real one differs, the real one wins and these tests change."""

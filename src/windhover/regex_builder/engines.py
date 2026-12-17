@@ -1,4 +1,4 @@
-"""The builder code each Regex tab runs (docs/regex.md "Our own regex engine"). No Qt, no
+"""The builder code each Regex tab runs (docs/regex.md "Our own regex builder"). No Qt, no
 network.
 
 Every tab uses our own engine (regex_engine/, written from docs/regex-engine-spec.md) on our

@@ -1,4 +1,4 @@
-"""Shared pieces of the regex engine: the data files, how a line reads (its key, its
+"""Shared pieces of the regex builder: the data files, how a line reads (its key, its
 numbers, rendered at a value), and search terms put together into one search text.
 
 Written from docs/regex-engine-spec.md (sections 1, 2 and 3.1). No Qt, no network.

@@ -2,7 +2,11 @@
 
 Only the rate-limit part of each response is kept: status, X-Rate-Limit-* and Retry-After,
 plus requests the limiter held back. No URLs, queries, items, prices or seller data. One
-JSON line per entry in userdata/trade_rate_limits.log, the newest `keep` entries only.
+JSON line per entry in userdata/trade_rate_limits.log, the newest `keep` entries (2000 since
+1.0.2.11, 200 before) and every line from PROTECT_SECONDS before to PROTECT_SECONDS after any
+429, up to `hard` lines in all (3000). Each entry is appended (one short write); the file is
+rewritten, trimmed, only when it has grown `slack` lines past what the last trim kept, so a
+request never waits for the whole file to be read or written.
 
 Since v0.22.1 (the 600 s lockout of 2026-12-07, a 429 with no rate-limit headers at all)
 also, to tell next time which layer refused us and why the browser still worked:
@@ -17,6 +21,21 @@ Since v0.62.5 (the Best mix refusal of 2026-12-09, "Query is too complex …"): 
 answer is kept whole (the JSON `error` object, at most ERROR_CHARS characters: the site's
 code and message; it holds no account data), and a search's number of filters (only the
 number, never the query), so a refusal can be told from the size of what was sent.
+
+Since 1.0.2.3 (a friend's 429 without rate-limit headers, 2026-12-17): every response names
+its endpoint as a template ("POST /api/trade2/search/{league}": never the league, ids or
+query); a refusal lists the names of the headers that came back (names only, never a value,
+and no cookie or authorization header even by name); a response that set a block gives its
+length, where the length came from (Retry-After, the State, or our default) and when it ends,
+and the 429 is no longer logged a second time as a request "not sent".
+
+Since 1.0.2.5 (to see whether anything went out in a burst before a 429): times to the
+millisecond; a request that went out but got no answer (timeout, connection error, a cut
+answer) has its own line (`no_answer`, the error in a few words, never a URL); and every
+line says which of the user's actions sent it (`by`: "price check: Search", "price check:
+picker", "price check: Load more", "Find upgrades: Search", "Find upgrades: Load more",
+"loot mode", "Update trade data"; "price check: second page" until 1.0.2.6, when a Search
+fetched a second page by itself).
 """
 import json
 import threading
@@ -26,9 +45,23 @@ from pathlib import Path
 
 from .ratelimit import RateLimited
 
-KEEP = 200
+KEEP = 2000
+"""The newest lines always kept (1.0.2.11; 200 before: a block's lines scrolled away during a
+long session before a player could send them)."""
+HARD_KEEP = 3000
+"""At most this many lines with the 429s' neighbours kept (1.0.2.11)."""
+PROTECT_SECONDS = 120.0
+"""Lines this close to a 429, before or after it, are never trimmed (1.0.2.11)."""
 ERROR_CHARS = 2000
 """The longest error answer kept (the site's are one or two sentences)."""
+
+
+def header_names(headers: Mapping[str, str]) -> list[str]:
+    """The names of a response's headers, lower-cased and sorted; never a value, and no name
+    that holds "cookie" or "authorization" (1.0.2.3)."""
+    return sorted({k.lower() for k in headers}
+                  - {k.lower() for k in headers
+                     if "cookie" in k.lower() or "authorization" in k.lower()})
 
 
 def rate_limit_headers(headers: Mapping[str, str]) -> dict[str, str]:
@@ -69,17 +102,79 @@ def refusal_details(headers: Mapping[str, str], body: bytes) -> dict:
     return out
 
 
+def _stamp(seconds: float) -> str:
+    """Local time with its UTC offset (1.0.2.3: a friend's log is in their time zone)."""
+    from datetime import datetime
+    try:   # to the millisecond (1.0.2.5): how close together requests went
+        moment = datetime.fromtimestamp(seconds).astimezone()
+        return (moment.strftime("%Y-%m-%d %H:%M:%S.") + f"{moment.microsecond // 1000:03d}"
+                + moment.strftime(" %z"))
+    except (OSError, OverflowError, ValueError):   # Windows refuses times near 1970
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(seconds))
+
+
+def _line_time(line: str) -> float | None:
+    """Seconds since the epoch of a log line's `time` (with its UTC offset, or local time in
+    the fallback form), None when it can't be read."""
+    from datetime import datetime
+    start = line.find('"time":"')
+    if start < 0:
+        return None
+    text = line[start + 8:line.find('"', start + 8)]
+    for form in ("%Y-%m-%d %H:%M:%S.%f %z", "%Y-%m-%d %H:%M:%S %z", "%Y-%m-%d %H:%M:%S"):
+        try:
+            return datetime.strptime(text, form).timestamp()
+        except ValueError:
+            continue
+    return None
+
+
+def trim(lines: list[str], keep: int = KEEP, hard: int = HARD_KEEP,
+         protect: float = PROTECT_SECONDS) -> list[str]:
+    """The lines to keep (1.0.2.11): the newest `keep`, and older ones written within
+    `protect` seconds before or after a 429, oldest dropped first past `hard` in all."""
+    if len(lines) <= keep:
+        return lines
+    refused = [t for t in (_line_time(l) for l in lines if '"status":429' in l)
+               if t is not None]
+    older = lines[:-keep]
+    kept = []
+    if refused:
+        for line in older:
+            t = _line_time(line)
+            if t is not None and any(abs(t - r) <= protect for r in refused):
+                kept.append(line)
+    return (kept + lines[-keep:])[-hard:]
+
+
 class RateLimitLog:
-    def __init__(self, path: Path, keep: int = KEEP, clock: Callable[[], float] = time.time):
+    def __init__(self, path: Path, keep: int = KEEP, clock: Callable[[], float] = time.time,
+                 hard: int | None = None, slack: int | None = None):
+        """keep: the newest lines always kept; hard: the most lines kept in all (default
+        1.5 × keep, HARD_KEEP for KEEP); slack: lines appended between two trims (default
+        keep / 20: 100 for KEEP, so the file holds 2000 to 2100 lines)."""
         self.path = Path(path)
         self.keep = keep
+        self.hard = max(keep, hard if hard is not None else keep * 3 // 2)
+        self.slack = max(0, min(slack if slack is not None else keep // 20,
+                                self.hard - keep))
         self.clock = clock
         self._lock = threading.Lock()
+        self._count: int | None = None   # lines in the file, counted once, then followed
+        self._limit = keep + self.slack  # trimmed when it holds more
 
     def response(self, kind: str, status: int, headers: Mapping[str, str], *,
-                 ip_version: str = "", body: bytes = b"", filters: int | None = None) -> None:
-        """filters: a search's number of filters (v0.62.5; only the number)."""
+                 ip_version: str = "", body: bytes = b"", filters: int | None = None,
+                 endpoint: str = "", block=None, by: str = "",
+                 others: tuple[int, int] = (0, 0)) -> None:
+        """filters: a search's number of filters (v0.62.5; only the number). endpoint: the
+        method and path template; block: the ratelimit.Block this response set (1.0.2.3);
+        others: (recent, old) requests from other tools this answer revealed (1.0.2.9)."""
         entry = {"kind": kind, "status": status, "headers": rate_limit_headers(headers)}
+        if endpoint:
+            entry["endpoint"] = endpoint
+        if by:
+            entry["by"] = by
         if ip_version:
             entry["ip"] = ip_version
         if filters is not None:
@@ -91,27 +186,62 @@ class RateLimitLog:
                     entry["complexity"] = complexity
         else:
             entry.update(refusal_details(headers, body))
+            entry["header_names"] = header_names(headers)
+        recent, old = others
+        if recent or old:   # 1.0.2.9: from elsewhere on this connection, marked "other"
+            entry["other"] = {"recent": int(recent), "old": int(old)}
+        if block is not None:   # every trade request waits until it ends
+            entry["block_s"] = round(block.seconds, 1)
+            entry["block_from"] = block.source
+            entry["blocked_until"] = _stamp(self.clock() + block.seconds)
         self._append(entry)
 
-    def held_back(self, kind: str, exc: RateLimited) -> None:
-        """A request the limiter didn't send (or a 429's refusal), with the wait it gave."""
+    def held_back(self, kind: str, exc: RateLimited, *, by: str = "") -> None:
+        """A request the limiter didn't send, with the wait it gave."""
         entry = {"kind": kind, "not_sent": True, "restricted": exc.restricted,
                  "wait_s": round(exc.retry_in, 1)}
         if exc.unknown_scope:
             entry["unknown_scope"] = True
+        if by:
+            entry["by"] = by
+        self._append(entry)
+
+    def no_answer(self, kind: str, endpoint: str, error: str, *, by: str = "") -> None:
+        """A request that went out but got no answer (1.0.2.5): the error in a few words;
+        a text that names an address is kept only as "network error"."""
+        error = " ".join(str(error).split())[:120]
+        if "://" in error or "pathofexile" in error.lower() or "poecdn" in error.lower():
+            error = "network error"
+        entry = {"kind": kind, "endpoint": endpoint, "no_answer": True, "error": error}
+        if by:
+            entry["by"] = by
         self._append(entry)
 
     def _append(self, entry: dict) -> None:
-        entry = {"time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.clock())),
-                 **entry}
+        entry = {"time": _stamp(self.clock()), **entry}
+        line = json.dumps(entry, separators=(",", ":"))
         with self._lock:
             try:
-                lines = (self.path.read_text(encoding="utf-8").splitlines()
-                         if self.path.is_file() else [])
-                lines = (lines + [json.dumps(entry, separators=(",", ":"))])[-self.keep:]
+                if self._count is None:   # once per run: how many lines are there
+                    self._count = (self.path.read_text(encoding="utf-8").count("\n")
+                                   if self.path.is_file() else 0)
                 self.path.parent.mkdir(parents=True, exist_ok=True)
-                tmp = self.path.with_suffix(".tmp")
-                tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-                tmp.replace(self.path)
+                with self.path.open("a", encoding="utf-8", newline="\n") as f:
+                    f.write(line + "\n")   # 1.0.2.11: one line appended, not the file
+                self._count += 1
+                if self._count > min(self._limit, self.hard):
+                    self._trim()
             except OSError:
-                pass   # the log is a diagnostic; a request never fails because of it
+                self._count = None   # counted again next time
+                # the log is a diagnostic; a request never fails because of it
+
+    def _trim(self) -> None:
+        """Rewrite the file with `trim`'s lines (atomic); about once per `slack` requests."""
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        # room for `slack` more before the next trim, so the file never passes `hard`
+        kept = trim(lines, self.keep, self.hard - self.slack)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text("\n".join(kept) + "\n" if kept else "", encoding="utf-8", newline="\n")
+        tmp.replace(self.path)
+        self._count = len(kept)
+        self._limit = len(kept) + self.slack

@@ -283,6 +283,16 @@
       "verified": false
     }
   },
+  "number_filters": {
+    "_comment": "1.0.2.15: the price window's number chips beside Item Level -> [filter group, filter id], each listed in the trade site's /data/filters (userdata/trade_data/filters.json, downloaded 2026-12-13): misc_filters 'area_level' ('Area Level', minMax) and req_filters 'lvl' ('Level', minMax). 'Number of Trials' (Trial of the Sekhemas items) has no filter and no stat on the site: not searched (docs/postponed.md).",
+    "area_level": ["misc_filters", "area_level"],
+    "req_level": ["req_filters", "lvl"]
+  },
+  "granted_skill": {
+    "_comment": "1.0.2.15: 'Grants Skill: Level 16 Soulrend' -> the site's stat in /data/stats group 'skill' whose text is this with the skill's name (skill.soulrend: 'Grants Skill: Level # Soulrend'). Only a text with exactly one id is searched; a name the site lists under several ids (Lightning Bolt, Decompose, Blink, Storm Caster) gets no chip, never a guess.",
+    "group": "skill",
+    "text": "Grants Skill: Level # {skill}"
+  },
   "waystone_filters": {
     "_comment": "Waystone summary property -> map_filters key (see docs/research/trade-api.md section 7; Monster Effectiveness confirmed by the maintainer 2026-12-05).",
     "revives": "map_revives",

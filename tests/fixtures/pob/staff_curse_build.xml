@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A made-up Path of Building (PoE2) build for the weapon-set DPS tests (tests/test_pob.py
+     RealWeaponSetDpsTests, 1.0.2.12): a Witch with a staff in each weapon set; the main skill,
+     Essence Drain, is switched on for weapon set 1 only, and a curse, Despair, for set 2 only
+     (a staff in set II used only for curses). The tests also empty set II and switch Essence
+     Drain on for every set, as a build imported with set II empty. Plain items, no real
+     character's data. -->
+<PathOfBuilding2>
+	<Build level="90" targetVersion="0_1" className="Witch" ascendClassName="None" mainSocketGroup="1" characterLevelAutoMode="false" viewMode="ITEMS">
+	</Build>
+	<Tree activeSpec="1">
+		<Spec treeVersion="1_0" classId="1" ascendClassId="0" nodes="" masteryEffects="">
+		</Spec>
+	</Tree>
+	<Skills activeSkillSet="1">
+		<SkillSet id="1">
+			<Skill enabled="true" includeInFullDPS="false" label="" mainActiveSkill="1" mainActiveSkillCalcs="1" set1="true" set2="false" set3="false">
+				<Gem enabled="true" count="1" enableGlobal1="true" enableGlobal2="true" gemId="Metadata/Items/Gems/SkillGemEssenceDrain" level="19" nameSpec="Essence Drain" quality="0" skillId="EssenceDrainPlayer" variantId="EssenceDrain"/>
+			</Skill>
+			<Skill enabled="true" includeInFullDPS="false" label="" mainActiveSkill="1" mainActiveSkillCalcs="1" set1="false" set2="true" set3="false">
+				<Gem enabled="true" count="1" enableGlobal1="true" enableGlobal2="true" gemId="Metadata/Items/Gems/SkillGemDespair" level="18" nameSpec="Despair" quality="0" skillId="DespairPlayer" variantId="Despair"/>
+			</Skill>
+		</SkillSet>
+	</Skills>
+	<Config activeConfigSet="1">
+		<ConfigSet id="1" title="Default">
+		</ConfigSet>
+	</Config>
+	<Items activeItemSet="1" weaponSet="1">
+		<Item id="1">
+Rarity: RARE
+Test Staff
+Ashen Staff
+Item Level: 80
+LevelReq: 1
+Implicits: 0
++10 to maximum Life
+40% increased Spell Damage
+		</Item>
+		<Item id="2">
+Rarity: RARE
+Curse Staff
+Ashen Staff
+Item Level: 80
+LevelReq: 1
+Implicits: 0
++20 to maximum Life
+		</Item>
+		<ItemSet id="1" weaponSet="1" title="Default">
+			<Slot name="Weapon 1" itemId="1"/>
+			<Slot name="Weapon 1 Swap" itemId="2"/>
+		</ItemSet>
+	</Items>
+</PathOfBuilding2>

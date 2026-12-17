@@ -50,6 +50,13 @@ WIDE_KEYS = 700
 NO_LEAGUE_ENTRY = "No league chosen"
 LOOT_KEY = "Ctrl+Alt+C"
 """Loot mode's key: the game's own copy key, fixed (docs/loot.md)."""
+
+OTHER_APPS_NOTE = (
+    "Other apps can react to the same keys. For example, if Discord's clip shortcut is set "
+    "to your price key, or to Alt+C (part of the game's Ctrl+Alt+C copy key), a price check "
+    "may also save a clip. If something else happens when you price check, change the key "
+    "here or in that app.")
+"""Under the price key (1.0.2.14, a friend's price check also saved a Discord clip)."""
 KEEP_HINT = ("Uses about 280 MB while loaded. The first comparison after it closes takes "
              "2-3 seconds longer.")
 RANK_HINTS = {
@@ -563,6 +570,8 @@ class SettingsPage(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setSpacing(4)
         column.addWidget(self.price_key_warning)
+        self.other_apps_note = _hint(OTHER_APPS_NOTE)
+        column.addWidget(self.other_apps_note)
         column.addSpacing(6)
         for w in (self.runeshape_read,
                   _hint("When the price key copies nothing, read the Expedition Runeshape "
@@ -590,6 +599,9 @@ class SettingsPage(QWidget):
         self.mods_ticked = QCheckBox("Tick all mods when the price window opens")
         kit.font_role(self.mods_ticked, "body")
         self.mods_ticked.toggled.connect(self.app.set_price_mods_ticked)
+        self.req_level_ticked = QCheckBox("Tick Required Level when the price window opens")
+        kit.font_role(self.req_level_ticked, "body")
+        self.req_level_ticked.toggled.connect(self.app.set_price_req_level_ticked)
         self.collapse_accounts = QCheckBox("Collapse listings by account")
         kit.font_role(self.collapse_accounts, "body")
         self.collapse_accounts.toggled.connect(self.app.set_price_collapse_accounts)
@@ -611,6 +623,10 @@ class SettingsPage(QWidget):
                  _hint("On: every mod starts ticked and you untick what doesn't matter. Off: "
                        "all mods start unticked. Pseudo totals and waystone mods always start "
                        "unticked. Applies to the next price check."))
+        form.add("Required level", self.req_level_ticked,
+                 _hint("On: the Required Level filter (beside Item Level) starts ticked, so a "
+                       "search finds only items that need at least the same character level. "
+                       "Off by default. Applies to the next price check."))
         form.add("Listings", self.collapse_accounts,
                  _hint("On: a price check's Search asks the trade site for one listing per "
                        "seller (the site's own \"Collapse Listings by Account\"), so one "
@@ -1134,6 +1150,7 @@ class SettingsPage(QWidget):
                            (self.map_timer_pauses, self.app.settings.map_timer_pauses),
                            (self.start_with_windows, self.app.startup.enabled),
                            (self.mods_ticked, self.app.settings.price_mods_ticked),
+                           (self.req_level_ticked, self.app.settings.price_req_level_ticked),
                            (self.collapse_accounts, self.app.settings.price_collapse_accounts),
                            (self.runeshape_read, self.app.settings.runeshape_read),
                            (self.runeshape_crops, self.app.settings.runeshape_save_crops),

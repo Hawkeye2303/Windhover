@@ -70,7 +70,7 @@ The pictures use made-up runs, builds and prices.
 - Sessions and runs kept on your PC; maps played while the app was closed (up to 7 days) are added at the next start.
 
 **Price checks**
-- Ctrl+D on any item: its stats as filters, one trade search, the cheapest listings and an estimate; scroll to the end of the list for 10 more.
+- Ctrl+D on any item: its stats as filters, one trade search, the 10 cheapest listings and an estimate; "Load 10 more" at the end of the list for the next 10. Skill level, area level and an optional required level as filters too.
 - Currency, runes, omens and other stackables priced from GGG's own Currency Exchange data, across all of an item's markets.
 - A currency exchange window (Ctrl+Alt+E) with the last hour's rates.
 
@@ -95,7 +95,7 @@ The pictures use made-up runs, builds and prices.
 - Waystone and tablet costs per map; revenue, costs and profit per run, per day and in total.
 
 **Regex**
-- Builders for waystones, tablets, relics and items, with this project's own regex engine.
+- Its own regex builder for waystones, tablets, relics and items.
 - Saved regexes, and an in-game wheel (Ctrl+Alt+R) that copies one with a click.
 
 Also: F5 takes you to your hideout. Each hotkey can be changed, or switched off, in Settings → Hotkeys.
@@ -188,6 +188,10 @@ it).
   you switch that off and check by hand). A new version shows a banner in the main window and
   one Windows notification, never while the game is in front; **Download and install** fetches
   it and installs it only after its signature and checksum match.
+
+## Troubleshooting
+
+- **Something else happens when you price check.** Other apps can react to the same keys. For example, if Discord's clip shortcut is set to your price key, or to Alt+C (part of the game's Ctrl+Alt+C copy key), a price check may also save a clip. If something else happens when you price check, change the key in Settings → Hotkeys or in that app.
 
 ## Building from source
 

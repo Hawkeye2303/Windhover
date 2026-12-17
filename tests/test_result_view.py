@@ -213,10 +213,10 @@ class BudgetTextTests(unittest.TestCase):
     """The label next to Search (v0.23.0): the busiest window from half of its maximum,
     amber from 65 %, red with a countdown while held back or refused."""
 
-    def view(self, kind, used, hits, period, hold=(0.0, None)):
+    def view(self, kind, used, hits, period, hold=(0.0, None), block_length=0.0):
         from windhover.pricing.ratelimit import Pacing, Usage
         from windhover.ui.result_view import budget_view
-        return budget_view(Usage(kind, used, hits, period), hold, Pacing(), 8)
+        return budget_view(Usage(kind, used, hits, period), hold, Pacing(), 8, block_length)
 
     def test_levels(self):
         self.assertEqual(self.view("search", 14, 30, 300).text, "")
@@ -232,17 +232,106 @@ class BudgetTextTests(unittest.TestCase):
         self.assertEqual(v.text, "480 of 600 searches in 6 h")
 
     def test_held_back_and_refused_are_red_and_differ(self):
+        """1.0.2.4: no number in the label: the one countdown is on the Search button."""
+        import re
+        from windhover.ui.result_view import PAUSE_TEXT, block_text
         v = self.view("search", 24, 30, 300, (41.2, "stop"))
-        self.assertEqual((v.text, v.level),
-                         ("Pausing to avoid a trade site lockout: next search in 42 s", "red"))
-        v = self.view("search", 3, 30, 300, (300, "restricted"))
-        self.assertEqual((v.text, v.level),
-                         ("Rate-limited by the trade site: next search in 300 s", "red"))
-        v = self.view("search", 3, 30, 300, (561, "unknown"))
-        self.assertEqual(v.text, "The trade site refused our requests: next search in 561 s")
-        # a short stop is waited out on the click: not red
+        self.assertEqual((v.text, v.level, v.blocked), (PAUSE_TEXT, "red", True))
+        self.assertAlmostEqual(v.wait, 41.2)
+        v = self.view("search", 3, 30, 300, (300, "restricted"), 300)
+        self.assertEqual((v.text, v.level, v.blocked), (block_text(300), "red", True))
+        self.assertIn("will wait 5 minutes", v.text)
+        # the friend's screen: 585 s left of a 600 s block, a 429 without rule headers
+        v = self.view("search", 3, 30, 300, (585, "unknown"), 600)
+        self.assertEqual(v.text, block_text(600))
+        self.assertIn("will wait 10 minutes", v.text)
+        for text in (PAUSE_TEXT, block_text(600)):
+            self.assertIsNone(re.search(r"\d+ ?s\b|\d+:\d\d", text))   # no countdown
+        # the last seconds of a block still hold Search (a click would wait them out)
+        v = self.view("search", 3, 30, 300, (2.0, "restricted"), 600)
+        self.assertTrue(v.blocked)
+        # a short stop is waited out on the click: not red, not blocked
         v = self.view("search", 4, 5, 10, (5.0, "stop"))
-        self.assertEqual(v.level, "amber")
+        self.assertEqual((v.level, v.blocked), ("amber", False))
+
+    def test_the_block_message_is_calm_and_names_no_tool(self):
+        from windhover import APP_NAME
+        from windhover.ui.result_view import block_text
+        self.assertEqual(block_text(600),
+                         f"The trade site is limiting requests right now. {APP_NAME} will "
+                         "wait 10 minutes before searching again. Other trade tools running "
+                         "at the same time share this limit. Your browser may still work.")
+        for word in ("refused", "429", "banned", "Overlay", "Exiled"):
+            self.assertNotIn(word, block_text(600))
+
+    def window_view(self, used, hold=(0.0, None), usage=None):
+        from windhover.pricing.ratelimit import Pacing, Usage
+        from windhover.ui.result_view import budget_view
+        return budget_view(usage, hold, Pacing(), 8, 0.0,
+                           Usage("all", used, 30, 600), 25)
+
+    def test_the_10_minute_count_is_shown_from_one_request(self):
+        """1.0.2.8: every trade request in the last 10 minutes, the user's example wording;
+        amber from 25 (where the spacing starts)."""
+        self.assertEqual(self.window_view(0).text, "")
+        v = self.window_view(1)
+        self.assertEqual((v.text, v.level, v.blocked), ("1 of 30 requests in 10 min",
+                                                        "neutral", False))
+        v = self.window_view(12)
+        self.assertEqual((v.text, v.level), ("12 of 30 requests in 10 min", "neutral"))
+        v = self.window_view(25)
+        self.assertEqual((v.text, v.level), ("25 of 30 requests in 10 min", "amber"))
+        # a fuller per-rule window is shown instead; a less full one leaves the count
+        from windhover.pricing.ratelimit import Usage
+        v = self.window_view(12, usage=Usage("search", 22, 30, 300))
+        self.assertEqual(v.text, "22 of 30 searches in 5 min")
+        v = self.window_view(20, usage=Usage("search", 15, 30, 300))
+        self.assertEqual(v.text, "20 of 30 requests in 10 min")
+
+    def test_requests_from_other_tools_are_named_in_the_count(self):
+        """1.0.2.9: the total, and how many of them came from elsewhere on the connection."""
+        from windhover.pricing.ratelimit import Pacing, Usage
+        from windhover.ui.result_view import SPACING_TEXT, budget_view
+        window = Usage("all", 27, 30, 600, 8)
+        v = budget_view(None, (0.0, None), Pacing(), 8, 0.0, window, 25)
+        self.assertEqual((v.text, v.level),
+                         ("27 of 30 requests in 10 min (8 from other tools)", "amber"))
+        v = budget_view(None, (30.0, "spaced"), Pacing(), 8, 0.0, window, 25)
+        self.assertEqual(v.text, SPACING_TEXT + " 27 of 30 requests in 10 min (8 from other "
+                                                "tools).")
+        v = budget_view(None, (0.0, None), Pacing(), 8, 0.0, Usage("all", 12, 30, 600), 25)
+        self.assertEqual(v.text, "12 of 30 requests in 10 min")   # none from elsewhere
+
+    def test_spacing_is_calm_amber_and_holds_search(self):
+        """1.0.2.8: the user's line and the count; the countdown is on the button only."""
+        import re
+        from windhover import APP_NAME
+        from windhover.ui.result_view import SPACING_TEXT
+        self.assertEqual(SPACING_TEXT, f"{APP_NAME} is spacing out searches to stay well "
+                                       "within the trade site's limits.")
+        self.assertIsNone(re.search(r"\d", SPACING_TEXT))
+        for reason in ("spaced", "window"):
+            v = self.window_view(27, (35.0, reason))
+            self.assertEqual((v.text, v.level, v.blocked),
+                             (SPACING_TEXT + " 27 of 30 requests in 10 min.", "amber", True))
+            self.assertAlmostEqual(v.wait, 35.0)
+        for word in ("refused", "429", "banned", "limited", "Exiled"):
+            self.assertNotIn(word, SPACING_TEXT)
+        # the site's block still wins over our spacing
+        from windhover.ui.result_view import block_text
+        from windhover.pricing.ratelimit import Pacing, Usage
+        from windhover.ui.result_view import budget_view
+        v = budget_view(None, (500, "restricted"), Pacing(), 8, 600, Usage("all", 27, 30, 600), 25)
+        self.assertEqual((v.text, v.level), (block_text(600), "red"))
+
+    def test_durations_and_the_buttons_countdown(self):
+        from windhover.ui.result_view import countdown_text, duration_text
+        self.assertEqual([duration_text(s) for s in (600, 60, 61, 45, 1, 0.2, 3600)],
+                         ["10 minutes", "1 minute", "2 minutes", "45 seconds", "1 second",
+                          "1 second", "60 minutes"])
+        self.assertEqual([countdown_text(s) for s in (600, 585, 584.2, 60, 59.1, 59, 5, 0)],
+                         ["Wait 10:00", "Wait 9:45", "Wait 9:45", "Wait 1:00", "Wait 1:00",
+                          "Wait 59 s", "Wait 5 s", "Wait 0 s"])
 
 
 if __name__ == "__main__":

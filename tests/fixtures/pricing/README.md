@@ -17,3 +17,11 @@
 - `trade_stats_subset.json`: **real** entries of the trade site's public `/data/stats` list
   (downloaded 2026-12-05 with tools/trade_data.py), only those the item fixtures match plus
   their '(Local)' twins and the pseudo stats; written by tools/trade_stats_fixture.py.
+  1.0.2.15: the `skill` group's entries `skill.soulrend`, `skill.chaosbolt`,
+  `skill.lightning_bolt` and `skill.unique_breach_lightning_bolt` (the two Lightning Bolt
+  ids share one text), copied from the list downloaded 2026-12-13, for the price window's
+  Skill Level chip (the tool keeps entries an earlier subset had).
+- `trade_filters_subset.json`: **real** entries of the trade site's public `/data/filters`
+  list (downloaded 2026-12-13 by Settings → Update trade data): the whole `req_filters`
+  group and `misc_filters`' `gem_level` and `area_level`, unchanged (1.0.2.15:
+  `tests/test_query_builder.py` checks the price window's filter ids against it).

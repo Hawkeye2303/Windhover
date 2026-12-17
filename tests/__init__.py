@@ -13,7 +13,7 @@ from pathlib import Path
 # The app itself never starts a helper offscreen (ui/app.py).
 os.environ["WINDHOVER_KEY_HOOK_OFF"] = "1"
 
-# --- The regex engine's cache never in the real userdata/ (v0.71.5) ---------------------
+# --- The regex builder's cache never in the real userdata/ (v0.71.5) ---------------------
 # windhover/regex_engine/cache.py keeps computed pieces in userdata/cache/; the suite uses
 # a temporary folder of its own (one per test process, removed when it exits).
 if "WINDHOVER_ENGINE_CACHE" not in os.environ:

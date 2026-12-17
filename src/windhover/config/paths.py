@@ -24,7 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
 def bundle_root(frozen: bool = FROZEN) -> Path:
-    """Where data/ (and the item copies beside the tests that the regex engine reads) are."""
+    """Where data/ (and the item copies beside the tests that the regex builder reads) are."""
     if frozen:
         return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent / "_internal"))
     return PROJECT_ROOT

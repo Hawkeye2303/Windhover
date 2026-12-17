@@ -3,7 +3,7 @@
 - SearchModelTests: our model of the game's search box (regex_builder/search.py), which the
   regex tests judge search texts with.
 - ItemClassTests: data/regex_item.json's removed and unreleased classes and bases, applied by
-  the regex engine's Items catalogue (regex_engine/item.py) to our data (data/regex_own/), and
+  the regex builder's Items catalogue (regex_engine/item.py) to our data (data/regex_own/), and
   re-checked against the trade site's item list when it is downloaded.
 - TabTests: the four Regex tabs reach the builder code only through engines.module().
 No Qt, no network.

@@ -22,7 +22,7 @@ start that finds "copying" (an error or the end of the process between two moves
 a copy, settings without the database) copies again from the same folder instead of taking
 the half copy as the user's data; a staging folder left by an ended process is removed. The source is only read: nothing in
 it is changed or deleted. Not copied: the lock file, error.log and crash.log (the new
-folder's own logs are open), the regex engine's cache (rebuilt) and WAL/journal files.
+folder's own logs are open), the regex builder's cache (rebuilt) and WAL/journal files.
 `moved.json` records what happened.
 """
 from __future__ import annotations

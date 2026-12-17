@@ -235,7 +235,7 @@ def estimate_text(rows: list[ResultRow], table: PriceTable | None,
 
 # ---- the trade budget next to Search (Pacing, pricing/ratelimit.py) ----
 
-BUDGET_NOUNS = {"search": "searches", "fetch": "result fetches"}
+BUDGET_NOUNS = {"search": "searches", "fetch": "result fetches", "all": "requests"}
 
 
 def period_text(seconds: float) -> str:
@@ -253,29 +253,104 @@ class BudgetView:
     level: str = ""
     """'' (hidden), 'neutral', 'amber' or 'red'."""
     wait: float = 0.0
-    """Seconds until a Search may go (shown as a countdown while red)."""
+    """Seconds until a Search may go."""
+    blocked: bool = False
+    """Search can't go now (the site's block, or our pause longer than a click waits): the
+    button is disabled and counts `wait` down (1.0.2.4); the text has no countdown."""
 
 
-def budget_view(usage, hold: tuple[float, str | None], pacing, max_wait: float) -> BudgetView:
-    """What the label next to Search says: a refusal or our pause in red with its countdown;
-    else, from Pacing.show_from of the busiest window (search or fetch), its use ("18 of 30
-    searches in 5 min"), amber from Pacing.amber_from; else nothing.
-    usage: ratelimit.Usage or None; hold: (seconds, ratelimit.HOLD_REASONS or None)."""
+TRY_AGAIN = "Press Search to try again."
+"""Under a refused Search: shown at once after a failure, but after a block only once the
+block is over (1.0.2.4)."""
+
+
+def duration_text(seconds: float) -> str:
+    """600 -> '10 minutes', 60 -> '1 minute', 61 -> '2 minutes', 45 -> '45 seconds'."""
     import math
+    seconds = max(1, math.ceil(seconds))
+    if seconds < 60:
+        return f"{seconds} second{'s' if seconds != 1 else ''}"
+    minutes = math.ceil(seconds / 60)
+    return f"{minutes} minute{'s' if minutes != 1 else ''}"
+
+
+def block_text(length: float) -> str:
+    """The one message about the trade site's block (1.0.2.4; the user's wording of
+    2026-12-17): calm, its whole length, no countdown (that is on the Search button), and
+    no other tool named."""
+    from .. import APP_NAME
+    return (f"The trade site is limiting requests right now. {APP_NAME} will wait "
+            f"{duration_text(length)} before searching again. Other trade tools running at "
+            f"the same time share this limit. Your browser may still work.")
+
+
+def pause_text() -> str:
+    """Our own hold (1.0.2.6: the server's last count one under a maximum, or our stop at
+    Pacing.stop_at): calm, no countdown (that is on the Search button), no tool named."""
+    from .. import APP_NAME
+    return (f"The trade site's limit for this connection is nearly used up, so {APP_NAME} "
+            f"is waiting before searching again. Other trade tools running at the same time "
+            f"share this limit.")
+
+
+PAUSE_TEXT = pause_text()
+
+
+def spacing_text() -> str:
+    """The request window's hold (1.0.2.8, ratelimit.WINDOW_REASONS): calm, no countdown
+    (that is on the Search button); the user's wording."""
+    from .. import APP_NAME
+    return (f"{APP_NAME} is spacing out searches to stay well within the trade site's "
+            f"limits.")
+
+
+SPACING_TEXT = spacing_text()
+
+
+def countdown_text(seconds: float) -> str:
+    """The disabled Search button during a block or pause: 'Wait 9:45', 'Wait 45 s'."""
+    import math
+    seconds = max(0, math.ceil(seconds))
+    if seconds < 60:
+        return f"Wait {seconds} s"
+    return f"Wait {seconds // 60}:{seconds % 60:02d}"
+
+
+def usage_text(usage) -> str:
+    """'18 of 30 searches in 5 min', '12 of 30 requests in 10 min', and since 1.0.2.9
+    '27 of 30 requests in 10 min (8 from other tools)'."""
+    noun = BUDGET_NOUNS.get(usage.kind, usage.kind)
+    text = f"{usage.used} of {usage.hits} {noun} in {period_text(usage.period)}"
+    others = getattr(usage, "others", 0)
+    return f"{text} ({others} from other tools)" if others else text
+
+
+def budget_view(usage, hold: tuple[float, str | None], pacing, max_wait: float,
+                block_length: float = 0.0, window=None, space_from: int = 0) -> BudgetView:
+    """What the label under Search says: the site's block (block_text) or our pause
+    (PAUSE_TEXT) in red, or the request window's spacing (SPACING_TEXT and its count, 1.0.2.8)
+    in amber, blocked, the countdown left to the button; else the request window's count
+    ("12 of 30 requests in 10 min", from 1 request; amber from `space_from`), or, when it is
+    fuller, the busiest rule's use from Pacing.show_from ("18 of 30 searches in 5 min", amber
+    from Pacing.amber_from); else nothing.
+    usage, window: ratelimit.Usage or None; hold: (seconds, ratelimit.HOLD_REASONS or None);
+    block_length: the block's whole length (ratelimit.RateLimiter.block())."""
+    from ..pricing.ratelimit import WINDOW_REASONS
     wait, reason = hold
-    seconds = math.ceil(wait)
-    if reason == "unknown":
-        return BudgetView(f"The trade site refused our requests: next search in {seconds} s",
-                          "red", wait)
-    if reason == "restricted":
-        return BudgetView(f"Rate-limited by the trade site: next search in {seconds} s",
-                          "red", wait)
-    if wait > max_wait:
-        return BudgetView(f"Pausing to avoid a trade site lockout: next search in {seconds} s",
-                          "red", wait)
-    if usage is not None and usage.hits and usage.fraction >= pacing.show_from:
-        noun = BUDGET_NOUNS.get(usage.kind, usage.kind)
-        level = "amber" if usage.fraction >= pacing.amber_from else "neutral"
-        return BudgetView(f"{usage.used} of {usage.hits} {noun} in {period_text(usage.period)}",
-                          level, wait)
+    if reason in ("unknown", "restricted") and wait > 0:
+        return BudgetView(block_text(max(block_length, wait)), "red", wait, True)
+    if reason in WINDOW_REASONS and wait > 0:   # 1.0.2.8: our own even pace, calm
+        count = f" {usage_text(window)}." if window is not None and window.used else ""
+        return BudgetView(SPACING_TEXT + count, "amber", wait, True)
+    if wait > max_wait or (reason == "shared" and wait > 0):   # 1.0.2.6: the server's count
+        return BudgetView(PAUSE_TEXT, "red", wait, True)        # holds Search, even briefly
+    rule = (usage if usage is not None and usage.hits
+            and usage.fraction >= pacing.show_from else None)
+    shown = window if window is not None and window.hits and window.used else None
+    if rule is not None and (shown is None or rule.fraction > shown.fraction):
+        level = "amber" if rule.fraction >= pacing.amber_from else "neutral"
+        return BudgetView(usage_text(rule), level, wait)
+    if shown is not None:
+        level = "amber" if space_from and shown.used >= space_from else "neutral"
+        return BudgetView(usage_text(shown), level, wait)
     return BudgetView(wait=wait)

@@ -39,7 +39,8 @@ def cell_of(result: CompareResult) -> BuildCell:
         return BuildCell(problem=result.message or "Can't be compared.")
     best = result.best
     if best is None:
-        reason = result.slots[0].unreliable if result.slots else ""
+        reason = (result.slots[0].unreliable or result.slots[0].dps_off
+                  if result.slots else "")
         return BuildCell(problem=reason or "No slot of your build can hold it.")
     # None when the DPS skill has no DPS at all (shown as "—", sorted last)
     from ..pob.builds import set_numeral
