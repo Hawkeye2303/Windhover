@@ -41,6 +41,7 @@ from .. import APP_NAME
 from . import ingame, kit, theme, themes
 from .number_field import NumberField, parse_number
 from .price_view import Chip, PriceView, StatRow
+from .fresh_show import show_fresh
 from .outside_click import OutsideClicks
 from .unique_picker import PictureBox, UniquePicker
 from .item_card import FRAME_MARGINS, ItemCard, fitting_card, place_beside
@@ -52,6 +53,8 @@ from .result_view import (BUILD_CELL_EMPTY, FEW_LISTINGS, FEW_LISTINGS_BELOW, SO
                           tooltip_view)
 
 WIDTH = 470
+READING_TITLE = "Reading the item…"
+"""1.0.6.5: the title between a press of the price key and its item (PriceWindow.show_reading)."""
 SCREEN_MARGIN = 40
 """The window is at most the screen's available height less this (v0.54.1: the stat rows
 grow until then, with no cap of their own; before, they scrolled past 430 px)."""
@@ -361,6 +364,10 @@ class RowWidget(QWidget):
         elif row.fixed_unique:
             tips.append("The trade site has no stat for this line, so it can't be searched. "
                         "It comes with this unique: the search by its name already covers it.")
+        if row.fixed_value and row.searchable:   # fix/unknown-stat
+            tips.append("Every copy of this unique has this line with this value: its name "
+                        "already finds it, so it starts unticked. Tick it to search for it "
+                        "anyway.")
         if row.can_choose_stat and row.searchable and not row.manual:
             tips.append("Right-click: choose another trade stat for this line.")
         # the label defers right-clicks to the row (no menu of its own)
@@ -456,6 +463,11 @@ class RowWidget(QWidget):
         badges = [ingame.tier_badge(tier, t) for tier in row.tiers]
         badges += [ingame.kind_badge(k, t.muted, t) for k in row.kinds]
         parts = [escape(row.text).replace("\n", "<br>")]
+        if row.refused:   # fix/unknown-stat: the site refused its stat just now
+            parts = [f"<span style='background-color:{themes.mix(t.panel_fill, t.warn, 0.22)}'>"
+                     f"{parts[0]}</span>",
+                     f"<span style='color:{t.warn}; font-size:12px'>"
+                     f"not accepted by the trade site just now</span>"]
         joined = "&nbsp;".join(badges)
         self.badges.setText(joined)   # measured as the label draws it
         limit = QFontMetrics(self.badges.font()).averageCharWidth() * BADGES_MAX
@@ -481,7 +493,11 @@ class RowWidget(QWidget):
         elif row.note:
             parts.append(f"<span style='color:{t.help}; font-size:12px'>"
                          f"{escape(row.note)}</span>")
-        return " ".join(parts)
+        html = " ".join(parts)
+        if row.searched_as:   # 1.0.6.7: an opposite word's line, in the site's wording
+            html += (f"<br><span style='color:{t.muted}; font-size:12px'>"
+                     f"searched as: {escape(row.searched_as)}</span>")
+        return html
 
     def _link(self, href: str) -> None:
         if href == "fractured-only" and self.fractured_only is not None:
@@ -830,7 +846,7 @@ class ItemTooltip(QWidget):
         self.content.show()   # visible now, not on the next event pass, so it is measured
         self._wanted = set(self.content.links())
         self._fit_and_place()
-        self.show()
+        show_fresh(self)   # 1.0.6.5: never the previous item's picture for a frame
         self._fit_and_place()   # wrapped rich text measures exactly only once shown;
         # corrected before anything is painted
         if self.icon_source is not None:
@@ -1291,6 +1307,10 @@ class ResultsPanel(QFrame):
     """The user clicked "Load 10 more" at the end of the list, or "Try again" (v0.77.0; a
     scroll to the end did it too until v0.79.16): the app fetches the next listings of the
     same search. Never emitted by anything else."""
+    update_trade_clicked = Signal()
+    """The notice's "Update trade data" link (fix/unknown-stat: offered when the site
+    refused the same stat a second time that day): the app starts the update. Only on
+    this click."""
 
     def __init__(self, status: str = "securable"):
         super().__init__(objectName="results")
@@ -1314,6 +1334,8 @@ class ResultsPanel(QFrame):
         self.mode.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.mode.clicked.connect(self._cycle_status)
         self.notice = QLabel(objectName="notice", wordWrap=True)
+        self.notice.setTextFormat(Qt.TextFormat.PlainText)
+        self.notice.linkActivated.connect(self._notice_link)
         self.notice.hide()
         col.addWidget(self.notice)
         self.panel = EstimatePanel()
@@ -1647,11 +1669,20 @@ class ResultsPanel(QFrame):
         self.placeholder.show()
         self._shown()
 
-    def show_notice(self, text: str) -> None:
-        """e.g. 'Rate limited: retry in 42 s.' (empty = hide)."""
+    def show_notice(self, text: str, rich: bool = False, calm: bool = False) -> None:
+        """e.g. 'Rate limited: retry in 42 s.' (empty = hide). rich: the text is HTML with
+        its parts escaped by the caller (a link); otherwise shown as plain text. calm: in the
+        theme's amber, not red (fix/unknown-stat: the site's refusal, said calmly)."""
+        self.notice.setTextFormat(Qt.TextFormat.RichText if rich else Qt.TextFormat.PlainText)
+        self.notice.setProperty("level", "amber" if calm else "")
+        _restyle(self.notice)
         self.notice.setText(text)
         self.notice.setVisible(bool(text))
         self._shown()
+
+    def _notice_link(self, href: str) -> None:
+        if href == "update-trade":
+            self.update_trade_clicked.emit()
 
     def retheme(self) -> None:
         for i in range(self.rows.count()):
@@ -1756,6 +1787,7 @@ class PriceWindow(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.view: PriceView | None = None
         self.collapsed = False
+        self.reading = False   # 1.0.6.5: between a press and its item (show_reading)
         self.row_widgets: dict[str, RowWidget] = {}
         self.chip_widgets: dict[str, ChipWidget] = {}
         self.range_panel = None
@@ -2019,7 +2051,8 @@ class PriceWindow(QWidget):
         self.collapsed = False
         self._update_counter()
         self._fit()
-        self.show()
+        self.reading = False
+        show_fresh(self)   # 1.0.6.5: hidden, it shows nothing until the new item is painted
         self.raise_()   # on top, never activated: the game keeps focus and the hotkeys
         if QGuiApplication.platformName() == "windows":   # a real native window
             self.outside_clicks.start(int(self.winId()))
@@ -2029,12 +2062,41 @@ class PriceWindow(QWidget):
         """A press that gave no item (v0.76.12, the maintainer's report "Ctrl+Alt+D sometimes does
         nothing"): the window opens anyway with the plain reason, never stays shut. No rows,
         no Search or Trade: there is nothing to search for."""
+        self._clear_item("No item", text, note)
+        self.window_title.setText(f"Price check  ·  {league}" if league else "Price check")
+        self.collapsed = False
+        self._update_counter()
+        self._fit()
+        self.reading = False
+        show_fresh(self)
+        self.raise_()
+        if QGuiApplication.platformName() == "windows":
+            self.outside_clicks.start(int(self.winId()))
+        QTimer.singleShot(0, self, self._refit)
+
+    def show_reading(self) -> None:
+        """1.0.6.5: the price key was pressed while the window shows an item: until the new
+        item's text arrives (the copy's wait, at most 0.75 s) the window says so instead of
+        showing the previous item. Same place and size (no fit), no focus, nothing sent;
+        hidden, nothing happens (the next item is filled in before the window shows)."""
+        if not self.isVisible():
+            return
+        self._clear_item(READING_TITLE, "", "")
+        self.subtitle.hide()
+        self.reading = True
+        self._update_counter()   # no "0 of 0 stats" line
+        self.update()
+
+    def _clear_item(self, title: str, text: str, note: str) -> None:
+        """The previous item's content gone: title, text and note only, no rows, no
+        Search or Trade, no listings (a running Compare all of them stops)."""
         self.view = None
         self.picker = None
+        self.close_range_panel()
+        self.results.tooltip.hide()
         self._set_title_picture(None)
         self._retire_unique_picker()
-        self.window_title.setText(f"Price check  ·  {league}" if league else "Price check")
-        self.title.setText("No item")
+        self.title.setText(title)
         self._colour_title()
         self.subtitle.setText(text)
         self.subtitle.show()
@@ -2061,14 +2123,6 @@ class PriceWindow(QWidget):
         self.results.blockSignals(False)
         if had_listings:
             self.results.listings_replaced.emit()
-        self.collapsed = False
-        self._update_counter()
-        self._fit()
-        self.show()
-        self.raise_()
-        if QGuiApplication.platformName() == "windows":
-            self.outside_clicks.start(int(self.winId()))
-        QTimer.singleShot(0, self, self._refit)
 
     def _refit(self) -> None:
         """Re-measure, resize and repaint after the content was replaced in the visible
@@ -2236,6 +2290,32 @@ class PriceWindow(QWidget):
         widget.hide()
         widget.deleteLater()
         self._changed()
+
+    def mark_refused(self, stat_id: str) -> list[str]:
+        """fix/unknown-stat: the site refused this stat id ("Unknown stat provided"). Every
+        ticked row that sends it (its own stat, its fractured id or one of a count group's
+        stats; an option stat 'id|option' by its id) is highlighted, never unticked: the
+        refusal is usually a short hiccup on the site, and the user decides. Returns the
+        texts of those rows, and of a granted skill's level chip on that stat."""
+        names: list[str] = []
+        if self.view is None or not stat_id:
+            return names
+        for row in self.view.rows:
+            ids = {i for i in (row.stat_id, row.search_id, row.fractured_id, *row.stat_ids)
+                   if i}
+            if not row.enabled or not (stat_id in ids
+                                       or stat_id in {i.partition("|")[0] for i in ids}):
+                continue
+            row.refused = True
+            widget = self.row_widgets.get(row.key)
+            if widget is not None:
+                widget.text.setText(widget._html())
+            names.append(row.text)
+        names += [chip.text for chip in self.view.chips
+                  if chip.key == f"skill:{stat_id}" and chip.enabled]
+        if names:
+            self._fit()
+        return names
 
     def set_budget(self, text: str, level: str = "") -> None:
         """The line under Search (result_view.budget_view); '' hides it."""

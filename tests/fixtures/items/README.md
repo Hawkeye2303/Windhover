@@ -17,6 +17,17 @@
   base list: the base that grants Soulrend) with the user's two lines "Grants Skill: Level 16
   Soulrend" and "Requires: Level 44"; its name, level and mods are invented (the mods in the
   advanced copies' format). No player names.
+  `ornate_wombgift.txt` (1.0.6.4): an Ornate Wombgift, **rebuilt** from the maintainer's
+  screenshot of 2026-12-18, **not a real copy**: its lines as the tooltip showed them (Item
+  Level 74 twice, "Requires 800 Hiveblood", "Can grow into an Amulet on the Genesis Tree");
+  `Item Class` and `Rarity` are **assumed** ("Stackable Currency", "Currency": the app had
+  priced it on the exchange). No seller or player names.
+  `constricting_command_corrupted.txt` (1.0.6.6): a corrupted Constricting Command, **rebuilt**
+  from the maintainer's screenshot of 2026-12-18, **not a real copy**: only its line "Require 4
+  fewer enemies to be Surrounded" (written with RePoE-fork's roll range, 4(4-2), as the
+  advanced copy writes a unique's rolled line) and "Corrupted"; its base (Viper Cap, from the
+  trade site's item list), Item Level and modifier header are **assumed**, its other lines left
+  out. No seller or player names.
 - `trade_export_unverified/`: **not game output.** Items exported from the trade site by
   a browser extension, i.e. reconstructed text. They look like a plain copy (Ctrl+C: no
   `{ … }` headers, `(implicit)` after lines), but no real plain copy exists to compare

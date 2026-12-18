@@ -141,14 +141,22 @@ class RelicAndChestTests(unittest.TestCase):
         for name, lines in expected.items():
             _, view = state(name)
             rows = {r.text: r for r in view.rows}
-            for text, (stat_id, negate) in lines.items():
+            for text, (stat_id, reduced) in lines.items():
                 row = rows[text]
-                self.assertEqual((row.stat_id, row.negate), (stat_id, negate), text)
+                self.assertEqual((row.stat_id, row.negate), (stat_id, False), text)
                 # a relic's "reduced" range is written high-to-low ("5(7-5)%"), but the
-                # reduction is the bonus: a minimum, never a maximum
-                self.assertIsNotNone(row.min, text)
-                self.assertIsNone(row.max, text)
-                self.assertLessEqual(row.min, row.value, text)   # small values: as is
+                # reduction is the bonus: at least this much reduction. 1.0.6.6: a reduced
+                # line is searched as the site's 'increased' stat negated, so that is a maximum
+                # of the negative value (the same search as the minimum before); 1.0.6.7: the
+                # row keeps the item's words, the site's in its note
+                if reduced:
+                    self.assertIn("\u2212", row.searched_as, text)
+                    self.assertIsNone(row.min, text)
+                    self.assertGreaterEqual(row.max, row.value, text)
+                    self.assertLess(row.value, 0, text)
+                else:
+                    self.assertIsNone(row.max, text)
+                    self.assertLessEqual(row.min, row.value, text)   # small values: as is
 
     def test_relic_query_uses_the_sanctum_ids_and_negates_reduced(self):
         it, view = state("magic_urn_relic")

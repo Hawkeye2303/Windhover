@@ -47,6 +47,8 @@
     "_lookback_stop_after_empty_hours": "The look-back stops after this many hours in a row without a single market for the league (decided from the data, not from dates; v0.25.2): a league that hasn't started trading yet costs at most this many downloads per press.",
     "catalogue_exclude_groups": ["Waystones"],
     "_catalogue_exclude_groups": "Groups of the trade site's exchange catalogue (/data/static) that are priced by trade search anyway; any other name in the catalogue is an exchange item, even when its id is unknown.",
+    "trade_search_names": ["(?:[A-Z][a-z]+ )?Wombgift"],
+    "_trade_search_names": "1.0.6.4 (the maintainer's report, 2026-12-18): names (whole-name patterns) that are never priced on the Currency Exchange, though the names file and the trade site's exchange catalogue list them (all five Wombgifts are in /data/static's Breach group). Wombgifts have an item level and are listed on the trade site as items, so they get a trade search by base type with an Item Level chip. The catalogue can't tell which of its items really trade on the exchange, so this list is the rule.",
     "_lookback_hours": "An item not traded in the last complete hour: on that one key press, go back hour by hour until it traded or this many hours are covered; each hour is downloaded once and kept on disk for keep_stale_hours (decided by the maintainer 2026-12-05).",
     "reference": "Metadata/Items/Currency/CurrencyModValues",
     "anchors": ["Metadata/Items/Currency/CurrencyModValues", "Metadata/Items/Currency/CurrencyAddModToRare", "Metadata/Items/Currency/CurrencyRerollRare"],

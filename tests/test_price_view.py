@@ -231,8 +231,12 @@ class EquipmentDefaultTests(unittest.TestCase):
                          ["+117 total maximum Life"].enabled)
 
     def test_reduced_lines_search_the_increased_stat_negated(self):
+        # 1.0.6.6: the value negated and the bounds turned round (min 18 negated in the query
+        # before; the same search); 1.0.6.7: the item's words, the site's in the note
         r = rows(view("rare_bow"))["20% reduced Attribute Requirements"]
-        self.assertEqual((r.stat_id, r.negate, r.min), ("explicit.stat_3639275092", True, 18))
+        self.assertEqual((r.stat_id, r.negate, r.value, r.min, r.max, r.searched_as),
+                         ("explicit.stat_3639275092", False, -20, None, -18,
+                          "−20% increased Attribute Requirements"))
 
     def test_augments_unticked_and_not_searchable_lines_noted(self):
         v = view("sacrosanctum")
@@ -638,3 +642,102 @@ class VerifiedPseudoTests(unittest.TestCase):
     def test_jewellery_energy_shield(self):
         v = ring("+77 to maximum Energy Shield", item_class="Amulets", base="Lapis Amulet")
         self.assertEqual(self.total(v, "pseudo.pseudo_total_energy_shield"), 77)
+
+
+BELT_STATS = TradeStats.from_data({"result": [
+    {"id": "explicit", "label": "Explicit", "entries": [
+        {"id": "explicit.stat_3299347043", "text": "# to maximum Life", "type": "explicit"},
+        {"id": "explicit.stat_3947672598", "type": "explicit",
+         "text": "Life Recovery from Regeneration is not applied"},
+        {"id": "explicit.stat_175767143", "type": "explicit",
+         "text": "Every 4 seconds, Recover 4 Life for every # Life Recovery per second from "
+                 "Regeneration"},
+        {"id": "explicit.stat_3325883026", "type": "explicit",
+         "text": "# Life Regeneration per second"}]},
+    {"id": "implicit", "label": "Implicit", "entries": [
+        {"id": "implicit.stat_4080418644", "text": "# to Strength", "type": "implicit"}]},
+    {"id": "pseudo", "label": "Pseudo", "entries": [
+        {"id": "pseudo.pseudo_total_life", "text": "+# total maximum Life",
+         "type": "pseudo"}]}]})
+"""The trade site's texts for a made-up unique belt (ids and texts as the site's list of
+2026-12-13 has them; fix/unknown-stat)."""
+
+BELT = """Item Class: Belts
+Rarity: Unique
+Test Name
+Heavy Belt
+--------
+Requires: Level 40
+--------
+Item Level: 70
+--------
+{ Implicit Modifier — Attribute }
++30 to Strength
+--------
+{ Unique Modifier — Life }
++80(60-100) to maximum Life
+{ Unique Modifier — Life }
+Life Recovery from Regeneration is not applied
+{ Unique Modifier — Life }
+Every 4 seconds, Recover 4 Life for every 0.2 Life Recovery per second from Regeneration
+{ Unique Modifier — Life }
+12(10-15) Life Regeneration per second
+"""
+
+
+class FixedUniqueLineTests(unittest.TestCase):
+    """fix/unknown-stat: a unique's fixed line (the same on every copy: no roll range in the
+    advanced copy) adds nothing to a search by the unique's name, so it starts unticked,
+    whatever "Tick all mods" says; it can still be ticked by hand. Lines whose value can
+    differ (a range, a corrupted '13(12)') keep the default."""
+    FIXED = ("+30 to Strength", "Life Recovery from Regeneration is not applied",
+             "Every 4 seconds, Recover 4 Life for every 0.2 Life Recovery per second from "
+             "Regeneration")
+
+    def belt(self, text=BELT, **kw):
+        return build_price_view(parse_item(text), None, BELT_STATS, **kw)
+
+    def test_fixed_lines_start_unticked_and_can_be_ticked_by_hand(self):
+        from windhover.pricing.query_builder import build_query
+        v = self.belt()
+        r = rows(v)
+        for text in self.FIXED:
+            self.assertTrue(r[text].fixed_value, text)
+            self.assertTrue(r[text].searchable, text)    # can be ticked by hand
+            self.assertFalse(r[text].enabled, text)
+        self.assertEqual(ticked(v), ["+80 total maximum Life", "12 Life Regeneration per second"])
+        self.assertFalse(r["+80 to maximum Life"].fixed_value)
+        self.assertFalse(r["+80 total maximum Life"].fixed_value)
+        query = build_query(parse_item(BELT), v, BELT_STATS.rules).to_json()
+        self.assertNotIn("explicit.stat_175767143", str(query))
+        r[self.FIXED[2]].enabled = True                  # by hand
+        query = build_query(parse_item(BELT), v, BELT_STATS.rules).to_json()
+        self.assertIn("explicit.stat_175767143", str(query))
+
+    def test_tick_all_mods_never_ticks_them_and_off_leaves_all_unticked(self):
+        self.assertEqual(ticked(self.belt(mods_ticked=False)), [])
+        self.assertTrue(set(self.FIXED).isdisjoint(ticked(self.belt(mods_ticked=True))))
+
+    def test_a_corrupted_value_keeps_the_default(self):
+        text = (BELT.replace("for every 0.2 Life", "for every 0.25(0.2) Life")
+                + "--------\nCorrupted\n")
+        r = rows(self.belt(text))
+        line = ("Every 4 seconds, Recover 4 Life for every 0.25 Life Recovery per second "
+                "from Regeneration")
+        self.assertFalse(r[line].fixed_value)
+        self.assertTrue(r[line].enabled)
+
+    def test_a_total_of_fixed_lines_starts_unticked(self):
+        r = rows(self.belt(BELT.replace("+80(60-100) to maximum Life", "+80 to maximum Life")))
+        self.assertTrue(r["+80 total maximum Life"].fixed_value)
+        self.assertFalse(r["+80 total maximum Life"].enabled)
+
+    def test_only_an_identified_uniques_advanced_copy(self):
+        rare = parse_item(BELT.replace("Rarity: Unique", "Rarity: Rare").replace(
+            "{ Unique Modifier — Life }", "{ Prefix Modifier \"Hale\" (Tier: 1) — Life }"))
+        plain = parse_item(BELT)
+        plain.copy_format = "plain"   # a plain copy shows no ranges: nothing is fixed there
+        for it in (rare, plain):
+            v = build_price_view(it, None, BELT_STATS)
+            self.assertFalse(any(r.fixed_value for r in v.rows))
+            self.assertIn("Life Recovery from Regeneration is not applied", ticked(v))

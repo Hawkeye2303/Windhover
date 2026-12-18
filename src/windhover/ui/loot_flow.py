@@ -41,6 +41,25 @@ UNID_PICK_NOTE = ("Unidentified unique, one of {n} on this base: not searched he
                   "type a price.")
 """Loot mode's note on an unidentified unique whose base carries several (1.0.1.8)."""
 REPLACED = "Previous item not added"
+LOOT_REFUSED = ("the trade site didn't accept this search ({said}); the same search isn't "
+                "sent again for a minute")
+"""A loot search the site refused itself (a 4xx but 429; 1.0.6.2): calm, never resent at once."""
+LOOT_HELD = ("the trade site didn't accept this search a moment ago, so it wasn't sent "
+             "again; it can go in {seconds} s")
+"""The same search within its minute (pricing.trade.RefusedRecently): nothing was sent."""
+
+
+def refused_reason(exc) -> str | None:
+    """A refused or held loot search in calm words (1.0.6.2), or None for any other error."""
+    from ..pricing.trade import RefusedRecently
+    if isinstance(exc, RefusedRecently):
+        return LOOT_HELD.format(seconds=max(1, math.ceil(exc.seconds)))
+    if getattr(exc, "rejected", False):
+        said = f"HTTP {exc.status}"
+        if (exc.site_message or "").strip():
+            said += f": {exc.site_message.strip().rstrip('.')}"
+        return LOOT_REFUSED.format(said=said)
+    return None
 
 
 @dataclass
@@ -445,7 +464,8 @@ class LootFlow:
                           f"{name} on {run.name}: {found.text}.")
 
     def _unique_failed(self, name: str, run, exc) -> None:
-        self._added_unpriced(name, run, self.app._problem_text(exc).rstrip("."))
+        self._added_unpriced(name, run, refused_reason(exc)
+                             or self.app._problem_text(exc).rstrip("."))
 
     def _added_unpriced(self, name: str, run, reason: str) -> None:
         self.app.loot.logged()
@@ -551,6 +571,10 @@ class LootFlow:
             if self.pending is None or self.pending.generation != generation:
                 return
             window.price_it.setEnabled(True)
+            calm = refused_reason(exc)   # 1.0.6.2: a refusal or its minute, said calmly
+            if calm:
+                window.set_status(f"Not priced: {calm}.")
+                return
             window.set_status(f"Search failed: {self.app._problem_text(exc)}", bad=True)
 
         self._start_search(pending.item, self.app.pricing_league(), found, failed)

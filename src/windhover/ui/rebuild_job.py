@@ -101,17 +101,22 @@ class CatchUpThread(QThread):
 
 
 class CharacterScanThread(QThread):
-    """My characters' last level and class from the whole Client.txt (character_scan.py),
-    once per tracking start, from where the last scan stopped. Reads only; the result is
-    merged and stored on the main thread (`OverlayApp._character_scan_finished`)."""
+    """My characters' last level and class, and every level-up name's level chain but the
+    hidden ones, from the whole Client.txt (character_scan.py), once per tracking start, from
+    where the last scan stopped. Reads only; the result is merged and stored on the main
+    thread (`OverlayApp._character_scan_finished`). With `only` instead: the whole log's
+    chains of those names only (a name shown again after "Not me", `scan_names`)."""
 
-    def __init__(self, path: Path, names, saved):
+    def __init__(self, path: Path, names, saved, hidden=(), chain_point=None, only=None):
         super().__init__()
         self._path = Path(path)
         self._names = list(names)
         self._saved = saved
+        self._hidden = list(hidden)
+        self._chain_point = chain_point
+        self.only = tuple(only) if only is not None else None
         self._cancel = threading.Event()
-        self.result = None        # character_scan.ScanResult, without error or cancel
+        self.result = None        # character_scan.ScanResult (or, with `only`, its chains)
         self.seconds = 0.0
         self.error: str = ""
         self.cancelled = False
@@ -121,10 +126,14 @@ class CharacterScanThread(QThread):
 
     def run(self) -> None:
         import time
-        from ..character_scan import scan
+        from ..character_scan import scan, scan_names
         started = time.perf_counter()
         try:
-            result = scan(self._path, self._names, self._saved, self._cancel)
+            if self.only is not None:
+                result = scan_names(self._path, self.only, self._cancel)
+            else:
+                result = scan(self._path, self._names, self._saved, self._cancel,
+                              self._hidden, self._chain_point)
             if self._cancel.is_set():
                 self.cancelled = True
             else:

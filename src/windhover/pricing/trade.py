@@ -71,6 +71,42 @@ class TradeError(Exception):
         Exiled Exchange 2 special-cases): too many filters for one search."""
         return self.status == 400 and "too complex" in self.site_message.lower()
 
+    @property
+    def rejected(self) -> bool:
+        """The site refused this request itself (a 4xx other than 429: a 400's invalid
+        query, a 403, a 404). GGG counts every 4xx toward a threshold that can restrict
+        access, so the same request is never sent again by itself nor invited
+        (fix/unknown-stat); a 429 is the limiter's (RateLimited)."""
+        return self.status is not None and 400 <= self.status < 500 and self.status != 429
+
+    @property
+    def unknown_stat(self) -> str | None:
+        """The stat id of a 400 "Unknown stat provided: <id>" (fix/unknown-stat, a friend's
+        explicit.stat_175767143 on 1.0.2, 2026-12-17: an id the site had replaced since his
+        Update trade data), else None."""
+        from .ratelog import unknown_stat_id
+        return unknown_stat_id(self.site_message) if self.status == 400 else None
+
+
+REFUSED_HOLD_SECONDS = 60.0
+"""A search the trade site refused (a 4xx other than 429) isn't sent again for this long by
+any caller (price check, Find upgrades, loot mode; fix/unknown-stat, 1.0.6.2): GGG counts
+every 4xx toward a threshold that can restrict access. A changed search goes at once."""
+
+REPEAT_TEXT = ("The trade site didn't accept this exact search a moment ago: it can be sent "
+               "again in {seconds} s. Changing a filter makes a new search.")
+"""Said when a search is still held (nothing was sent)."""
+
+
+class RefusedRecently(TradeError):
+    """This exact search was refused by the site less than REFUSED_HOLD_SECONDS ago, so
+    nothing was sent (1.0.6.2). Not itself a refusal: it adds nothing to the hold."""
+
+    def __init__(self, seconds: float):
+        import math
+        self.seconds = seconds
+        super().__init__(REPEAT_TEXT.format(seconds=max(1, math.ceil(seconds))))
+
 
 @dataclass(frozen=True)
 class TradeConfig:
@@ -549,6 +585,20 @@ class TradeClient:
         self._search_ids: TTLCache[str] = TTLCache(self.config.cache_seconds,
                                                    self.config.cache_entries, clock)
         """(league, query key) -> id of the last successful search, for open_in_browser_url."""
+        self.clock = clock
+        self._refused: dict[tuple, float] = {}
+        """(league, query key) -> clock time until which that search isn't sent again: the
+        site refused it (1.0.6.2: one hold for every caller, `REFUSED_HOLD_SECONDS`)."""
+
+    # a refused search's hold (1.0.6.2)
+
+    def refused_left(self, league: str, query: TradeQuery) -> float:
+        """Seconds until this search may be sent again after the site refused it; 0 if it
+        may (ended holds are dropped)."""
+        now = self.clock()
+        for key in [k for k, until in self._refused.items() if until <= now]:
+            del self._refused[key]
+        return max(0.0, self._refused.get((league, query.key()), 0.0) - now)
 
     # urls
 
@@ -641,8 +691,17 @@ class TradeClient:
                on_wait: Callable[[float], None] | None = None, by: str = "") -> SearchResult:
         query.validate(self.config)
         path = self.config.search_path.format(league=self._league(league))
-        result = parse_search(self._send("search", "POST", path, query.to_json(), on_wait,
-                                         self.config.search_path, by))
+        held = self.refused_left(league, query)
+        if held > 0:   # 1.0.6.2: never the same refused search within its hold, any caller
+            raise RefusedRecently(held)
+        try:
+            answer = self._send("search", "POST", path, query.to_json(), on_wait,
+                                self.config.search_path, by)
+        except TradeError as exc:
+            if exc.rejected:   # the site's own refusal (a 4xx but 429): held, not resent
+                self._refused[(league, query.key())] = self.clock() + REFUSED_HOLD_SECONDS
+            raise
+        result = parse_search(answer)
         if SEARCH_ID_RE.fullmatch(result.id):   # an odd id falls back to the ?q= link
             self._search_ids.put((league, query.key()), result.id)
         return result

@@ -36,8 +36,12 @@ a network API (GGG rewords them from time to time):
 ## Reading data
 
 - **The game's log (`Client.txt`)** may be read and watched, but **only to update this tool's
-  own display and data**. A log event never causes input to be sent to the game. Chat lines,
-  other players' names and server addresses are dropped and never stored.
+  own display and data**. A log event never causes input to be sent to the game. Chat lines
+  and server addresses are dropped and never stored. Other players' names aren't stored
+  either, with one exception: the names in level-up lines (a party member's too), with their
+  class and levels, for Settings → Tracking → Manage characters' "Seen in your log". They stay
+  on this PC; "Not me" deletes a name's entry, and none of it goes into the trade log or
+  diagnostics.
 - **Clipboard: read at most once per manual key press**, right after the copy that key press
   made. No background clipboard monitoring, ever. The clipboard is written only on a click
   (a regex's Copy button, the regex wheel); the tool never pastes or types.

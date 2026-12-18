@@ -281,7 +281,10 @@ class CorruptedUniqueValueTests(unittest.TestCase):
                               "Sacrificial Flame")
         self.assertEqual((gain.stat_id, gain.value, frenzy.stat_id, frenzy.value),
                          (self.GAIN, 12, self.FRENZY, 1))
-        self.assertTrue(gain.searchable and frenzy.searchable and gain.enabled)
+        self.assertTrue(gain.searchable and frenzy.searchable)
+        # 1.0.6.1 (fix/unknown-stat): a line every copy of the unique has with the same
+        # value starts unticked (the search by its name covers it); still searchable
+        self.assertFalse(gain.enabled or frenzy.enabled)
         self.assertEqual(row_of(view, NO_PHYS).note, "fixed on this unique, not searchable")
 
 

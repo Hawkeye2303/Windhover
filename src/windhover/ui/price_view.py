@@ -33,7 +33,7 @@ from ..items.parser import default_rules
 from ..number_format import plain
 from ..pricing.exchange_ids import ExchangeMatch
 from ..pricing.manual_matches import any_fit
-from ..pricing.stat_match import TradeStats
+from ..pricing.stat_match import LOCAL, TradeStats
 
 BELOW = 0.10
 """'Slightly below': the default minimum is the value minus 10 % (whole numbers below 10
@@ -192,6 +192,18 @@ class StatRow:
     """Confirmed: a saved trade listing showed this line without a stat id."""
     family: bool = False
     """stat_ids are a count family: the same stat worded for one and for more."""
+    fixed_value: bool = False
+    """A unique's fixed line (fix/unknown-stat): every copy of this unique has it with this
+    value (no roll range in the advanced copy, `fixed_line`), so it adds nothing to a search
+    by the unique's name; starts unticked, whatever "Tick all mods" says, and can be ticked
+    by hand."""
+    refused: bool = False
+    """The trade site refused this row's stat in this window ("Unknown stat provided",
+    fix/unknown-stat): highlighted, never unticked by itself."""
+    searched_as: str = ""
+    """1.0.6.7: a line matched through an opposite word ('fewer' -> 'additional'): the
+    site's wording with the negated value, shown in grey under the item's own words
+    ("searched as: −4 additional enemies to be Surrounded"); '' otherwise."""
     fixed_unique: bool = False
     """A unique's line no trade stat fits (1.0.1.19): the site doesn't index it, and the
     search by the unique's name covers it. Grey, unticked, no 'match…' and no right-click
@@ -689,6 +701,11 @@ def _chips(item: Item, stats: TradeStats | None, category: str | None = None,
         # unique's rolls); unidentified rares and magic items keep it, on
         chips.append(_level_chip("ilvl", "Item Level", item.item_level, stats, "ilvl",
                                  enabled=item.rarity == "Normal" or "unidentified" in item.flags))
+    elif item.rarity == "Currency" and item.item_level is not None:
+        # 1.0.6.4: a currency-frame item with an item level is priced by trade search (a
+        # Wombgift, pricing.json `trade_search_names`): its level sets what it grows into,
+        # so the range chip is on, min = its own level and no max, like a normal base's
+        chips.append(_level_chip("ilvl", "Item Level", item.item_level, stats, "ilvl"))
     chips += _number_chips(item, stats, req_level_ticked)
     if item.gem_level is not None and item.rarity == "Gem":
         chips.append(_level_chip("gem_level", "Gem Level", item.gem_level, stats, "gem_level"))
@@ -712,6 +729,21 @@ class _Line:
 NO_MATCH = "no match known"
 NOT_ON_SITE = "not on the trade site"
 FIXED_UNIQUE = "fixed on this unique, not searchable"
+FIXED_KINDS = ("unique", "implicit")
+"""Mod kinds whose unranged lines are the same on every copy of a unique: its own mods and
+its base's implicits. Not runes, enchants or corruption's additions (they differ per copy),
+and not Vaal unique mods (unsure)."""
+
+
+def fixed_line(item: Item, mod, stat) -> bool:
+    """fix/unknown-stat: a line every copy of this (identified) unique has with this very
+    value: an advanced copy shows a roll range on every value that can differ ('15(10-20)%',
+    and a corrupted value as '13(12)%'), so a line without one, or without numbers at all,
+    is fixed. A plain copy shows no ranges: never fixed there."""
+    return (item.rarity == "Unique" and bool(item.name) and "unidentified" not in item.flags
+            and item.copy_format == "advanced" and mod.header is not None
+            and mod.kind in FIXED_KINDS and mod.origin is None
+            and all(r is None for r in stat.ranges))
 MANUAL_NOTE = "matched by you"
 
 
@@ -771,7 +803,9 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         if match and not match.ambiguous and stats and fractured:
             fractured_id = stats.fractured_id(match.id)
         searchable = match is not None
-        default_on = mods_ticked and section not in UNTICKED_SECTIONS and not negative
+        fixed_value = all(fixed_line(item, l.mod, l.stat) for l in lines)
+        default_on = (mods_ticked and section not in UNTICKED_SECTIONS and not negative
+                      and not fixed_value)   # a unique's fixed line adds nothing to its name
         unverified = bool(match and (not match.verified or match.ambiguous))
         single = len(lines) == 1
         off_site = bool(not searchable and stats and single and stats.not_on_site(
@@ -789,11 +823,27 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         if not searchable:
             note = ("" if not stats else NOT_ON_SITE if off_site
                     else FIXED_UNIQUE if fixed_unique else NO_MATCH)
+        negate = bool(match and match.negate)
+        searched_as = ""
+        if negate and value is not None and not match.ambiguous:
+            # 1.0.6.6 (the maintainer's "Require 4 fewer enemies to be Surrounded"): a line the
+            # site words the other way ('fewer' / 'reduced' / 'less' ...) is searched with its
+            # value negated and the bounds turned round: max -4 and no min (the same search
+            # as before; a negative value: lower is better). 1.0.6.7: the row keeps the
+            # item's own words, and a grey note under them says what is searched
+            value, low, high = (-value, -high if high is not None else None,
+                                -low if low is not None else None)
+            site = match.text.removesuffix(LOCAL)
+            shown = _fmt(value).replace("-", "\u2212", 1)   # a real minus sign
+            searched_as = (site.replace("#", shown) if site.count("#") == 1
+                           else f"{site} ({shown})")
+            value_text = _fmt(value) if value_text else value_text
+            negate = False
         rows.append(StatRow(
             f"stat:{section}:{ident}", section, text, value, value_text, low, high,
             enabled=searchable and default_on, tiers=tiers, kinds=kinds,
             stat_id=match.id if match else None, stat_text=match.text if match else "",
-            negate=bool(match and match.negate), fractured_id=fractured_id,
+            negate=negate, fractured_id=fractured_id,
             note=note, step=_step(value) if value is not None else 1,
             rule=match.rule if match else "", unverified=unverified,
             proven=match.proven if match else 0,
@@ -801,7 +851,8 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
             template=first.stat.template if single else "",
             values=tuple(first.stat.values) if single else (),
             kind=first.mod.kind if single else "", not_on_site=off_site,
-            family=bool(match and match.family), fixed_unique=fixed_unique))
+            family=bool(match and match.family), fixed_unique=fixed_unique,
+            fixed_value=fixed_value, searched_as=searched_as))
     return rows
 
 
@@ -832,9 +883,11 @@ def _pseudo_rows(rows: list[StatRow], stats: TradeStats, ticked: bool) -> list[S
     is there, ticked like mods, and the lines it sums start unticked (trade_matching.json).
     A negative total starts unticked with a maximum, and its lines keep their defaults."""
     by_text: dict[str, list[float]] = {}
+    fixed: dict[str, bool] = {}   # every line of this text is a unique's fixed line
     for r in rows:
         if r.stat_text and r.value is not None and r.section != "Map mods":
             by_text.setdefault(r.stat_text, []).append(-r.value if r.negate else r.value)
+            fixed[r.stat_text] = fixed.get(r.stat_text, True) and r.fixed_value
     parts_of = {p["id"]: [(text, v * factor) for text, factor in p["terms"].items()
                           for v in by_text.get(text, [])]
                 for p in stats.rules.pseudo}
@@ -854,9 +907,12 @@ def _pseudo_rows(rows: list[StatRow], stats: TradeStats, ticked: bool) -> list[S
         # drawback: unticked, a maximum, and its lines keep their own defaults
         negative = total < 0
         low, high = _bounds(total, negative)
+        all_fixed = all(fixed.get(text, False) for text, _ in parts)   # fix/unknown-stat:
         out.append(StatRow(f"pseudo:{p['id']}", "Pseudo", fill_template(p["label"], [total]),
-                           total, _fmt(total), low, high, enabled=lead and ticked and not negative,
-                           kinds=("Pseudo",), stat_id=p["id"], step=_step(total)))
+                           total, _fmt(total), low, high,   # a total of a unique's fixed
+                           enabled=lead and ticked and not negative and not all_fixed,   # lines
+                           kinds=("Pseudo",), stat_id=p["id"], step=_step(total),
+                           fixed_value=all_fixed))
         if lead and not negative:
             for r in rows:
                 if r.stat_text in terms:

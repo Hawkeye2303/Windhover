@@ -216,12 +216,12 @@ class ThemeSwitchTests(UiTestCase):
         app, w = self._open()
         w.show_page("Settings")
         page = w.current_page()
-        page.characters.setText("Typed, not saved")
+        page.client_txt.setText("D:/typed/not saved/Client.txt")
         self.qt.processEvents()
         app.set_theme("main", "violet")
         self.qt.processEvents()
         self.assertIs(w.current_page(), page)
-        self.assertEqual(page.characters.text(), "Typed, not saved")
+        self.assertEqual(page.client_txt.text(), "D:/typed/not saved/Client.txt")
 
     def test_appearance_previews_switch_and_show_the_choice(self):
         app, w = self._open()

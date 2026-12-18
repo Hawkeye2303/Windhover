@@ -203,6 +203,7 @@ QLabel[role="warn"] {{ color: {t.warn}; }}
 #rowText[off="true"] {{ color: {t.muted}; }}
 #budget {{ color: {t.muted}; }}
 #budget[level="amber"] {{ color: {t.warn}; }}
+#notice[level="amber"] {{ color: {t.warn}; }}
 #budget[level="red"] {{ color: {t.bad}; }}
 QLabel:disabled {{ color: {t.disabled}; }}
 #chip {{ border: 1px solid {t.edge}; border-radius: {t.radius_chip}px; background: transparent; }}

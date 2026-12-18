@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineE
                                QPushButton, QVBoxLayout, QWidget)
 
 from . import ingame, theme, themes
+from .fresh_show import show_fresh
 from .loot_picture import LootPicture, picture_side
 from .number_field import NumberField
 from .outside_click import OutsideClicks
@@ -142,7 +143,7 @@ class SmallWindow(QWidget):
         self.move(pos)
         self._fit()
         self._keep_on_screen()
-        self.show()
+        show_fresh(self)   # 1.0.6.5: never the previous item's picture for a frame
         self.raise_()
         if QGuiApplication.platformName() == "windows":   # a real native window
             self.outside_clicks.start(int(self.winId()))

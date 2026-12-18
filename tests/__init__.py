@@ -13,6 +13,13 @@ from pathlib import Path
 # The app itself never starts a helper offscreen (ui/app.py).
 os.environ["WINDHOVER_KEY_HOOK_OFF"] = "1"
 
+# --- No test finds the player's real Client.txt (feature/char-suggestions) ---------------
+# windhover/client_txt_finder.py looks in Steam's libraries, Epic's and the standalone
+# folder when Settings' Client.txt is empty; the suite turns that off, so a test whose field
+# is empty gets "not found" instead of reading the real game log (it happened once,
+# 2026-12-18). tests/test_client_txt_finder.py passes its own readers and still runs.
+os.environ["WINDHOVER_FIND_CLIENT_TXT_OFF"] = "1"
+
 # --- No test reaches the real Discord app (feature/discord-presence) ---------------------
 # windhover/discord_presence/ipc.py opens Discord's local pipes \\?\pipe\discord-ipc-N; the
 # suite points it at a prefix nobody serves, so a test's presence finds "Discord isn't

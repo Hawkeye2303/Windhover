@@ -79,6 +79,17 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "players' lines are skipped). Only that is kept, for your characters only, in "
               "the app's database, with the point where the search stopped, so later starts "
               "read only what was added since. Nothing else of those lines is kept.")
+         + _p("The same search also notes every name in a level-up line, so Settings → "
+              "Tracking → Manage characters can show <b>Seen in your log</b> and you can add "
+              "your own characters: "
+              "per name only its class, the levels it reached, how many game starts it "
+              "levelled in and the time of its first and last level-up, in the app's "
+              "database. Never chat, and never anything else of other players. A name you "
+              "mark <b>Not me</b> is deleted from it and never noted again; <b>Show again</b> "
+              "searches the whole file once more, for that name only. Nothing is added to "
+              "My characters without your click, and none of it is ever sent anywhere. The "
+              "log never names a league: a character's league is a guess from when it was "
+              "first seen, and the one you pick is kept instead.")
          + _p("<b>Finding it</b> (when no file is chosen in Settings → Tracking): Steam's "
               "folder is read from your user's registry (read-only, never changed), then the "
               "list of Steam libraries in Steam's <i>libraryfolders.vdf</i> and the game's "

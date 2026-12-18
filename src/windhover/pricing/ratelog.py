@@ -41,8 +41,14 @@ Since 1.0.4.4 (a friend's price check showed 8 listings after a fetch of 10): ev
 fetch says how many listings it asked for and how many came back (`asked`, `got`), and why
 the rest didn't (`null`: the site had nothing for the id, `gone`: marked sold or taken down,
 `left_out`: the answer was shorter than the ids asked); counts only, never an id.
+
+On `fix/unknown-stat` (a friend's "Unknown stat provided: explicit.stat_175767143 (HTTP
+400)" on 1.0.2): a refusal that names a stat the site didn't accept also gives that id on
+its own (`rejected_stat`, from the site's message; a trade stat id, not the query), so the
+log shows which stat was refused without reading the message.
 """
 import json
+import re
 import threading
 import time
 from collections.abc import Callable, Mapping
@@ -59,6 +65,16 @@ PROTECT_SECONDS = 120.0
 """Lines this close to a 429, before or after it, are never trimmed (1.0.2.11)."""
 ERROR_CHARS = 2000
 """The longest error answer kept (the site's are one or two sentences)."""
+UNKNOWN_STAT = re.compile(r"unknown stat provided:\s*([A-Za-z0-9_]+\.[A-Za-z0-9_|.+-]+?)"
+                          r"\.?(?:\s|$)", re.IGNORECASE)
+"""The trade site's message for a stat id it doesn't list (seen 2026-12-17 on a friend's
+1.0.2: "Unknown stat provided: explicit.stat_175767143"); group 1 is the id."""
+
+
+def unknown_stat_id(message: str) -> str | None:
+    """The stat id an "Unknown stat provided: <id>" message names, or None."""
+    found = UNKNOWN_STAT.search(str(message or ""))
+    return found.group(1)[:120] if found else None
 
 
 def header_names(headers: Mapping[str, str]) -> list[str]:
@@ -120,6 +136,9 @@ def refusal_details(headers: Mapping[str, str], body: bytes) -> dict:
         # the body
         out["error_answer"] = json.dumps(error, ensure_ascii=False,
                                          separators=(",", ":"))[:ERROR_CHARS]
+        stat = unknown_stat_id(out["error_message"])
+        if stat:   # fix/unknown-stat: the refused stat id on its own
+            out["rejected_stat"] = stat
     elif body:
         out["body"] = "html" if body.lstrip()[:1] == b"<" else "other"
     return out

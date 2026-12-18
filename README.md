@@ -68,7 +68,7 @@ The pictures use made-up runs, builds and prices.
 - A small overlay with the running map's timer and your session: maps, maps per hour, median time. It stays hidden until you press Ctrl+Alt+O.
 - The map timer pauses while you are in your hideout or a town (a switch in Settings); the session still counts that time.
 - Sessions and runs kept on your PC; maps played while the app was closed (up to 7 days) are added at the next start.
-- "Playing as" on the Session page and in the tray menu: the character you're playing, which follows your level-ups, deaths and your own local chat, or is picked by hand (add your characters in Settings → Tracking → My characters). Each character's level and class come from the whole game log.
+- "Playing as" on the Session page and in the tray menu: the character you're playing, which follows your level-ups, deaths and your own local chat, or is picked by hand. Add your characters in Settings → Tracking → Manage characters: it also lists the characters found in your game log, marks the ones likely yours, and keeps a league for each of yours. Each character's level and class come from the whole game log.
 - Optional Discord status (Settings → Discord, off by default): your character's level and class, the area, your play time and a Get Windhover button on your Discord profile. It talks only to the Discord app on your PC, never over the internet.
 
 **Price checks**

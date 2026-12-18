@@ -162,6 +162,25 @@ def problem_short(problem: str) -> str:
     return "Check the league"
 
 
+EARLIER = "Standard or an earlier league"
+"""The guess for a character first seen before the running dated league started (its old
+league has ended, so it is in Standard or an Early Access league; the log can't tell)."""
+
+
+def guess_league(first_seen: datetime | None, leagues: Leagues, now: datetime) -> str:
+    """A character's league guessed from when it was first seen (its first level-up in the
+    log; feature/char-suggestions): the dated league running then, if it is still running;
+    else EARLIER. "" when it was never seen. No line of Client.txt names the league or realm
+    (checked on the user's log, 2026-12-18), so this is only a guess: the user's pick in the
+    character picker always wins."""
+    if first_seen is None:
+        return ""
+    name = leagues.at(first_seen)
+    if name is None or leagues.ended(name, now) is not None:
+        return EARLIER
+    return name
+
+
 def _local(text: str) -> datetime:
     """'2026-09-04T20:00:00Z' -> naive local time (Client.txt times are local)."""
     t = datetime.fromisoformat(text.replace("Z", "+00:00"))

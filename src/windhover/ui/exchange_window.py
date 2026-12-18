@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, Q
 
 from ..pricing.exchange_rates import ExchangeBook, ExchangeItem, Rate, amount, describe
 from . import ingame, kit, styles, theme, themes
+from .fresh_show import show_fresh
 from .outside_click import OutsideClicks
 
 WIDTH = 460
@@ -667,7 +668,7 @@ class ExchangeWindow(QWidget):
             self.move(pos)
         self.show_tab("exchange")
         self._keep_on_screen()
-        self.show()
+        show_fresh(self)   # 1.0.6.5: never the last opening's picture for a frame
         self.raise_()
         if QGuiApplication.platformName() == "windows":   # a real native window
             self.outside_clicks.start(int(self.winId()))

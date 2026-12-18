@@ -509,8 +509,11 @@ class CharacterScanTests(unittest.TestCase):
         with self.log.open(mode, encoding="utf-8", newline="") as fh:
             fh.write("".join(l.replace("\n", "\r\n") for l in lines))
 
-    def scan(self, names=("Osprey", "Kestrel"), saved=None):
+    def scan(self, names=("Osprey", "Kestrel"), saved=None, after=None):
+        """`after`: a previous result, whose point and chains' point this scan goes on from."""
         from windhover.character_scan import scan
+        if after is not None:
+            return scan(self.log, names, after.point, chain_point=after.chain_point)
         return scan(self.log, names, saved)
 
     def test_the_whole_log_only_my_characters(self):
@@ -557,24 +560,46 @@ class CharacterScanTests(unittest.TestCase):
         self.write(logline("20:00:00", ": Kestrel (Witch) is now level 31"))
         first = self.scan()
         self.write(logline("21:00:00", ": Kestrel (Witch) is now level 32"), mode="a")
-        second = self.scan(saved=first.point)
+        second = self.scan(after=first)
         self.assertEqual(second.start, first.point.offset)
         self.assertEqual(second.read_bytes, self.log.stat().st_size - first.point.offset)
         self.assertEqual(second.known["kestrel"].level_up.level, 32)
-        third = self.scan(saved=second.point)   # nothing new: nothing read
+        third = self.scan(after=second)   # nothing new: nothing read
         self.assertEqual((third.read_bytes, third.known), (0, {}))
+        # without the chains' point (1.0.6 moved the scan point alone): all of it again
+        self.assertEqual(self.scan(saved=second.point).start, 0)
 
-    def test_a_replaced_cut_or_other_log_or_new_names_read_it_all(self):
+    def test_a_replaced_cut_or_other_log_reads_it_all(self):
         from dataclasses import replace
+
+        from windhover.character_scan import scan
         self.write(logline("20:00:00", ": Kestrel (Witch) is now level 31"))
-        point = self.scan().point
-        self.assertEqual(self.scan(names=("Osprey", "Kestrel", "Merlin"), saved=point).start, 0)
-        self.assertEqual(self.scan(saved=replace(point, path=str(self.log) + "x")).start, 0)
+        first = self.scan()
+        point, chains = first.point, first.chain_point
+        other = replace(point, path=str(self.log) + "x")
+        self.assertEqual(scan(self.log, ("Kestrel",), other, chain_point=chains).start, 0)
         self.write(logline("20:00:00", ": Kestrel (Witch) is now level 3"))   # shorter
-        self.assertEqual(self.scan(saved=point).start, 0)
+        self.assertEqual(scan(self.log, ("Kestrel",), point, chain_point=chains).start, 0)
         self.write(logline("20:00:00", ": Kestrel (Witch) is now level 41"),
                    logline("20:00:01", "more"))   # same length at the point, other start
-        self.assertEqual(self.scan(saved=point).start, 0)
+        self.assertEqual(scan(self.log, ("Kestrel",), point, chain_point=chains).start, 0)
+
+    def test_a_new_name_reads_the_whole_log_for_it_only(self):
+        """A name new to My characters (typed, or added from "Seen in your log"): the whole
+        log for that name only, the rest from the point."""
+        self.write(logline("19:00:00", ": Merlin (Monk) is now level 2"),
+                   logline("19:30:00", ": Merlin has been slain."),
+                   logline("20:00:00", ": Kestrel (Witch) is now level 31"))
+        first = self.scan()
+        self.write(logline("21:00:00", ": Merlin (Monk) is now level 3"), mode="a")
+        second = self.scan(names=("Osprey", "Kestrel", "Merlin"), after=first)
+        self.assertEqual((second.start, second.fresh), (first.point.offset, ("merlin",)))
+        merlin = second.known["merlin"]
+        self.assertEqual((merlin.level_up.level, merlin.named_at),
+                         (3, datetime(2026, 12, 17, 21, 0)))
+        self.assertEqual(second.chains["merlin"].levels, {2, 3})   # whole, counted once
+        self.assertNotIn("kestrel", second.known)   # its old lines aren't read again
+        self.assertEqual(second.point.names, ("kestrel", "merlin", "osprey"))
 
     def test_a_half_written_last_line_waits_for_the_next_scan(self):
         self.write(logline("20:00:00", ": Kestrel (Witch) is now level 31"))
@@ -585,10 +610,15 @@ class CharacterScanTests(unittest.TestCase):
         self.assertEqual(result.point.offset, whole)
         self.assertEqual(result.known["kestrel"].level_up.level, 31)
 
-    def test_no_names_nothing_read(self):
-        self.write(logline("20:00:00", ": Kestrel (Witch) is now level 31"))
+    def test_no_names_only_the_level_chains(self):
+        """With My characters empty the scan still notes level-up names ("Seen in your
+        log"), and nobody's deaths or chat."""
+        self.write(logline("20:00:00", ": Kestrel (Witch) is now level 31"),
+                   logline("20:00:01", ": Kestrel has been slain."))
         result = self.scan(names=())
-        self.assertEqual((result.known, result.point), ({}, None))
+        self.assertEqual(result.known, {})
+        self.assertEqual(list(result.chains), ["kestrel"])
+        self.assertEqual(result.point.offset, self.log.stat().st_size)
 
     def test_cancelled_gives_no_point(self):
         import threading
@@ -895,7 +925,8 @@ class AppPresenceTests(UiTestCase):
         self.assertTrue(box.isVisible())
         self.assertFalse(page.add_characters.isVisible())
         self.assertEqual([box.itemText(i) for i in range(box.count())],
-                         ["Osprey · Level 94 Spirit Walker", "Kestrel · level unknown"])
+                         ["Osprey · Level 94 Spirit Walker", "Kestrel · level unknown",
+                          "Add a character…"])   # the last: Settings → Tracking's list
         self.assertEqual(box.currentText(), "Osprey · Level 94 Spirit Walker")
         box.activated.emit(1)   # picked on the Session page
         self.assertEqual(box.currentText(), "Kestrel · level unknown")

@@ -240,7 +240,7 @@ class OwnedTimerTests(unittest.TestCase):
         bare = []
         for path in SRC.rglob("*.py"):
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                if "singleShot(" in line and not re.search(r"singleShot\(\d+, self, ", line):
+                if "singleShot(" in line and not re.search(r"singleShot\((\d+|[A-Z_]+), self, ", line):
                     bare.append(f"{path.relative_to(SRC)}:{n}: {line.strip()}")
         self.assertEqual(bare, [])
 

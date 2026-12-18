@@ -1,0 +1,11 @@
+Item Class: Helmets
+Rarity: Unique
+Constricting Command
+Viper Cap
+--------
+Item Level: 80
+--------
+{ Unique Modifier }
+Require 4(4-2) fewer enemies to be Surrounded
+--------
+Corrupted

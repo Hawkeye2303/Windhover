@@ -50,6 +50,29 @@ DEFAULT_OVERLAY_POS = (20, 200)
 DEFAULT_EXCHANGE_POS = (560, 160)
 """Where the exchange window opens the first time (then where it was dragged to)."""
 TOO_COMPLEX = "Too many filters for one search: untick some rows."
+REFUSED_HOLD_SECONDS = 60.0
+"""fix/unknown-stat: a search the trade site refused (a 4xx other than 429) can't be sent
+again for this long, whatever is clicked; a changed search can go at once. GGG counts every
+4xx toward a threshold that can restrict access."""
+UPDATE_OFFER_SECONDS = 600.0
+"""The same stat refused again more than this long after its first refusal: the notice
+offers Update trade data (a refusal of a valid stat lasted about half a minute, a friend's
+log of 2026-12-17; one still refused 10 minutes later is likely gone from the site's list)."""
+UNKNOWN_STAT_TEXT = ("The trade site didn't accept this mod right now: \u201c{name}\u201d. This "
+                     "is usually a short hiccup on the site. Search again in a minute, or "
+                     "untick it and search now.")
+"""A 400 "Unknown stat provided: <id>"; the mod's row is highlighted, never unticked."""
+UNKNOWN_STAT_AGAIN = (" It refused this mod more than 10 minutes ago too, so the downloaded "
+                      "trade data may be out of date: <a href='update-trade'>Update trade "
+                      "data</a>")
+"""Added when the same stat is refused again more than UPDATE_OFFER_SECONDS after its first
+refusal: one click, never started by itself."""
+REJECTED_TEXT = ("The trade site didn't accept this search ({said}). The same search can be "
+                 "sent again in a minute; changing a filter makes a new search.")
+"""Any other refusal by the site itself (a 4xx other than 429)."""
+REPEAT_TEXT = ("The trade site didn't accept this exact search a moment ago: it can be sent "
+               "again in {seconds} s. Changing a filter makes a new search.")
+"""A Search of a query refused less than REFUSED_HOLD_SECONDS ago: nothing is sent."""
 KEY_HOOK_STOPPED = "Keyboard helper stopped: hotkeys may also reach the game."
 """Shown on the overlay, in the tray tooltip and on the main window's status line when the
 keyboard hook helper ended by itself and isn't restarted (v0.46.7, review C-1)."""
@@ -138,6 +161,9 @@ class OverlayApp:
         self.catch_up_job = None  # CatchUpThread while the start's catch-up (or Undo) reads
         self.character_scan_job = None   # CharacterScanThread while it reads the whole log
         self.character_scan_seconds: float | None = None   # the last scan's time, for tests
+        self.character_scan_new: tuple[str, ...] = ()   # names its first pass reads whole
+        self.name_scans: dict = {}   # casefolded name → CharacterScanThread("Show again")
+        self.character_hint_name: str | None = None   # the main window's hint shown now
         self._catch_up_pending = False   # the saved point is kept until the catch-up is done
         self._catch_up_started = False
         self._point_clock = time.monotonic
@@ -199,6 +225,12 @@ class OverlayApp:
         self._pace_timer = None   # 1 s: budget / countdown, only while the window shows them
         self._refused_generation = None   # 1.0.2.4: a Search refused by a block, for the
         self._shown_blocked = False       # "Press Search to try again." after it ends
+        # fix/unknown-stat: every 4xx counts toward GGG's invalid-request threshold, so a
+        # query the site refused is never sent again from that window (its price check)
+        self._search_key = None   # (league, query key) of the running Search
+        self._refused_until: dict[tuple, float] = {}   # such keys -> monotonic end of hold
+        self._stat_first_refused: dict[str, float] = {}   # stat id -> monotonic time
+        self._trade_update_note = False   # the price window shows the update's progress
         self._icons = None        # item icon loader for the result tooltip, built on first hover
         self._icon_job = None     # the one icon download running
         self._icon_wanted = []    # (url, tooltip) waiting: the hovered item's icon and its
@@ -216,6 +248,7 @@ class OverlayApp:
         self._names_after_trade = False
         self.game_data_problem = ""   # why the item names couldn't follow, or ""
         self.trade_data_task.changed.connect(self._game_data_step)
+        self.trade_data_task.changed.connect(self._trade_update_shown)
         self._cx_limiter = None   # the exchange host's pace, kept when the names reload
         self._regex_store = None  # saved regexes (Regex page, picker), loaded on first use
         self.regex_picker = None  # the Ctrl+Alt+R wheel, built on the first press
@@ -339,6 +372,9 @@ class OverlayApp:
             if job is not None:
                 job.cancel()        # waited for below with the other jobs
                 setattr(self, name, None)
+        for job in self.name_scans.values():   # "Show again"'s reads: nothing stored
+            job.cancel()
+        self.name_scans = {}
         if self.main_window is not None:   # its timer must not read the closed store
             self.main_window.hide()
             self.main_window.timer.stop()
@@ -531,6 +567,8 @@ class OverlayApp:
         if self._runeshape is not None:   # any of this tool's hotkeys closes the labels
             self._runeshape.close("hotkey")
         if action in ("price_check", "build_compare", "loot_copy"):
+            if action == "price_check":
+                self._price_key_pressed()
             # result: CopyStarted (sequence number before). One waiter for both keys: one
             # read per press at most, and the text goes to this press's window only
             self.copy_waiter().start(result, action)
@@ -540,6 +578,19 @@ class OverlayApp:
             self.toggle_regex_picker()
         elif action == "exchange":
             self.toggle_exchange_window()
+
+    def _price_key_pressed(self) -> None:
+        """1.0.6.5 (the user's report: the price window flashed the previous item): a press
+        while the window shows an item turns it to "Reading the item…" at once, in place,
+        until this press's text (or its reason) arrives; an answer still on its way for the
+        previous item (a search, Load more, an exchange price) is dropped from now on."""
+        window = self.price_window
+        if window is None or not window.isVisible():
+            return   # hidden: the next item is filled in before it shows (fresh_show)
+        self._price_generation += 1
+        self._price_check = None
+        self.price_item, self.price_text = None, ""
+        window.show_reading()
 
     def copy_waiter(self):
         if self._copy_waiter is None:
@@ -621,6 +672,7 @@ class OverlayApp:
                                 req_level_ticked=self.settings.price_req_level_ticked)
         self._price_generation += 1
         self._price_check = None
+        self._trade_update_note = False
         self.price_item, self.price_text = item, text
         if note := self.price_key_note():
             view.notes.insert(0, note)
@@ -1500,6 +1552,15 @@ class OverlayApp:
             window.results.show_notice(window.view.range_problem())
             return
         query = self._current_query()
+        key = (league, query.key())
+        held = self._refused_left(key)
+        if held > 0:   # fix/unknown-stat: never the same refused query within its hold
+            window.results.show_placeholder("")
+            window.results.show_notice(REPEAT_TEXT.format(seconds=math.ceil(held)),
+                                       calm=True)
+            self.update_budget()
+            return
+        self._search_key = key
         trade, cache = self.trade_client(), self.price_cache()
         by = "price check: picker" if self._pick_search else "price check: Search"
 
@@ -1575,8 +1636,11 @@ class OverlayApp:
                                limiter.window_usage(), config.request_window.space_from)
             window.set_budget(view.text, view.level)
             needed = bool(view.text)
-            window.set_search_blocked(math.ceil(view.wait)
-                                      if view.blocked and self._search_job is None else 0)
+            held = self._shown_query_held()   # fix/unknown-stat: a refused query's minute
+            wait = max(view.wait if view.blocked else 0.0, held)
+            needed = needed or held > 0
+            window.set_search_blocked(math.ceil(wait)
+                                      if wait > 0 and self._search_job is None else 0)
             if view.blocked != self._shown_blocked:   # "Load N more" only when it may go
                 self._shown_blocked = view.blocked
                 if self._search_job is None:
@@ -1739,9 +1803,102 @@ class OverlayApp:
             self._refused_generation = generation
             self.update_budget()
             return
+        if getattr(exc, "rejected", False):   # fix/unknown-stat: the site's own refusal
+            self._search_rejected(exc)
+            return
+        from ..pricing.trade import RefusedRecently
+        if isinstance(exc, RefusedRecently):   # 1.0.6.2: the client's hold, nothing sent
+            results.show_placeholder("")
+            results.show_notice(str(exc), calm=True)
+            self.update_budget()
+            return
         results.show_placeholder(TRY_AGAIN)
         prefix = "" if getattr(exc, "too_complex", False) else "Search failed: "
         results.show_notice(prefix + self._problem_text(exc))
+
+    def _search_rejected(self, exc) -> None:
+        """The trade site refused the Search itself (a 4xx other than 429; fix/unknown-stat).
+        GGG counts every 4xx toward a threshold that can restrict access, so this exact
+        query can't be sent again for REFUSED_HOLD_SECONDS (Search shows the countdown while
+        the window's filters make that query; a changed search goes at once), and nothing
+        invites it: no "Press Search to try again", only the site's reason. An unknown stat
+        is named and its row highlighted, never unticked (a valid stat was refused for about
+        half a minute: docs/price-checker.md); refused again more than UPDATE_OFFER_SECONDS
+        after the first time, the notice offers Update trade data (one click)."""
+        import html
+        import time
+        window = self.price_window
+        now = time.monotonic()
+        if self._search_key is not None:
+            self._refused_until[self._search_key] = now + REFUSED_HOLD_SECONDS
+        window.results.show_placeholder("")
+        stat = exc.unknown_stat
+        if stat:
+            names = window.mark_refused(stat)
+            stats = self.trade_stats()
+            name = (names[0] if names
+                    else (stats.texts_by_id.get(stat) if stats is not None else None) or stat)
+            first = self._stat_first_refused.setdefault(stat, now)
+            text = html.escape(UNKNOWN_STAT_TEXT.format(name=name), quote=False)
+            if now - first > UPDATE_OFFER_SECONDS:
+                text += UNKNOWN_STAT_AGAIN
+            window.results.show_notice(text, rich=True, calm=True)
+        elif exc.too_complex:
+            window.results.show_notice(TOO_COMPLEX, calm=True)
+        else:
+            said = f"HTTP {exc.status}"
+            if exc.site_message.strip():
+                said += f": {exc.site_message.strip().rstrip('.')}"
+            window.results.show_notice(REJECTED_TEXT.format(said=said), calm=True)
+        self.update_budget()   # the countdown on Search
+
+    def _refused_left(self, key) -> float:
+        """Seconds until a refused query (league, query key) may be sent again; 0 if it may.
+        Ended holds are dropped."""
+        import time
+        now = time.monotonic()
+        for k in [k for k, until in self._refused_until.items() if until <= now]:
+            del self._refused_until[k]
+        return max(0.0, self._refused_until.get(key, 0.0) - now)
+
+    def _shown_query_held(self) -> float:
+        """The hold left on the query the price window's filters make now (0: none)."""
+        from ..pricing.query_builder import RangeError
+        window = self.price_window
+        if (not self._refused_until or window is None or window.view is None
+                or self.price_item is None or window.view.picking
+                or window.view.exchange is not None):
+            return 0.0
+        try:
+            query = self._current_query()
+        except RangeError:
+            return 0.0
+        return self._refused_left((self.pricing_league(), query.key()))
+
+    def _update_trade_from_window(self) -> None:
+        """The price window's "Update trade data" link (its own click): the same update as
+        Settings; its progress is shown in the window's notice."""
+        problem = self.start_trade_data_update()
+        if self.price_window is None:
+            return
+        if problem:
+            self.price_window.results.show_notice(problem)
+            return
+        self._trade_update_note = True
+        self._trade_update_shown()
+
+    def _trade_update_shown(self) -> None:
+        window = self.price_window
+        if not self._trade_update_note or window is None:
+            return
+        task = self.trade_data_task
+        if task.running:
+            text = f"Updating trade data: {task.text}" if task.text else "Updating trade data…"
+        else:
+            self._trade_update_note = False
+            text = ("Trade data updated. Press the price-check key on the item again to "
+                    "search with the new list." if task.ok else task.text)
+        window.results.show_notice(text)
 
     # ---- item icons for the result tooltip (only when a row is hovered) ----
 
@@ -1873,6 +2030,9 @@ class OverlayApp:
         self._price_check = None
         self.price_item, self.price_text = None, ""
         if self.runeshape_wanted(reason):
+            window = self.price_window
+            if window is not None and window.reading:   # no item for it to read (1.0.6.5)
+                window.close_window()
             self.runeshape().press(reason)   # one picture instead (docs/remnant-ocr.md)
             return
         self.price_window_widget().show_problem(plain_reason(reason), self.pricing_league(),
@@ -2208,7 +2368,9 @@ class OverlayApp:
             return
         text = stats.texts_by_id[stat_id]
         choice = ManualChoice(stat_id, text, None if slots is None else tuple(slots),
-                              negates(row.template, text, stats.rules.negate), row.text)
+                              negates(row.template, text,
+                                      {**stats.rules.negate, **stats.rules.opposite_exact}),
+                              row.text)
         if not self.manual_matches().set(*key, choice):
             print("price check: couldn't save userdata/stat_matches.json", file=sys.stderr)
         self._rematch_row(row, tick=True)
@@ -2275,6 +2437,9 @@ class OverlayApp:
             results.cell_clicked.connect(self.open_listing_compare)
             results.compare_all_clicked.connect(self.toggle_compare_all)
             results.more_wanted.connect(self.load_more_listings)
+            results.update_trade_clicked.connect(self._update_trade_from_window)
+            # fix/unknown-stat: a changed filter may end a refused query's countdown at once
+            self.price_window.changed.connect(self.update_budget)
             results.listings_replaced.connect(lambda: self.cancel_compare_all(forget=True))
             self.price_window.closed.connect(self.cancel_compare_all)
         return self.price_window
@@ -3580,8 +3745,9 @@ class OverlayApp:
         else:   # no Client.txt: the saved choice, names only
             known = {}
             chosen = str(self.settings.playing_as.get("name", "")).casefold() or None
+        from ..characters_view import ordered_for_playing_as
         out = []
-        for name in names:
+        for name in ordered_for_playing_as(names, self.character_league, self.current_league()):
             record = known.get(name.casefold())
             label = (f"{name} · Level {record.level} {record.char_class}" if record
                      else f"{name} · {self.LEVEL_UNKNOWN}")
@@ -3610,45 +3776,245 @@ class OverlayApp:
             window.session_page.show_playing()
 
     def start_character_scan(self, path) -> None:
-        """My characters' last level and class from the whole Client.txt, once per tracking
-        start, on a worker thread at the lowest priority (character_scan.py): the first time
-        all of it, later only what it gained since the stored point. Never blocks."""
+        """My characters' last level and class, and every level-up name's level chain but
+        the hidden ones, from the whole Client.txt, once per tracking start, on a worker
+        thread at the lowest priority (character_scan.py): the first time all of it, later
+        only what it gained since the stored point (a name new to My characters: the whole
+        log for that name only). Never blocks."""
         from .rebuild_job import CharacterScanThread
         old = self.character_scan_job
         if old is not None:
             old.cancel()
             self.character_scan_job = None
-        if not self.settings.my_characters:
-            return
-        job = CharacterScanThread(path, self.settings.my_characters, self.store.scan_point())
+        saved = self.store.scan_point()
+        # names new to My characters: the scan's first pass reads the whole log for them
+        # ("reading your log…"; with no saved point everything is read anyway)
+        self.character_scan_new = tuple(n for n in self.settings.my_characters
+                                        if saved is not None and n.casefold() not in saved.names)
+        job = CharacterScanThread(path, self.settings.my_characters, saved,
+                                  self.settings.hidden_characters, self.store.chain_point())
         self.character_scan_job = job
         if not self.threads.start(job, self._character_scan_finished,
                                   QThread.Priority.LowestPriority):
             self.character_scan_job = None   # the app is quitting
+            self.character_scan_new = ()
 
     def _character_scan_finished(self, job) -> None:
         if self.character_scan_job is not job:   # replaced by a newer start, or quitting
             return
         self.character_scan_job = None
+        self.character_scan_new = ()
         if job.error:
             print(f"character scan: {job.error}", file=sys.stderr)
         if job.result is None:
+            self.seen_changed()
             return
         self.character_scan_seconds = job.seconds
+        result = job.result
+        hidden = {n.casefold() for n in self.settings.hidden_characters}
+        for key in [k for k in result.chains if k in hidden]:   # hidden while it read
+            del result.chains[key]
         try:
-            self.store.save_character_scan(job.result.known, job.result.point)
+            self.store.save_character_scan(result.known, result.point, result)
         except Exception:   # the scan is a help, never the tracking's problem
             traceback.print_exc()
         if self.live is not None:
-            self.live.add_known(job.result.known)
+            self.live.add_known(result.known)
         self._keep_current_character()
         self.refresh_discord()
         window = self.main_window
         if window is not None:
             window.session_page.show_playing()
+        self.seen_changed()
+
+    # ---- "Seen in your log" (feature/char-suggestions, docs/discord-presence.md) ----
+
+    def seen_characters(self) -> list:
+        """Settings → Tracking's "Seen in your log": the stored level chains of names not in
+        My characters and not hidden, the likeliest own characters first
+        (character_scan.rank)."""
+        from ..character_scan import rank
+        skip = {n.casefold() for n in self.settings.my_characters}
+        skip |= {n.casefold() for n in self.settings.hidden_characters}
+        try:
+            chains = self.store.level_chains()
+        except Exception:   # a closed or damaged store: nothing to suggest
+            return []
+        return sorted((c for k, c in chains.items() if k not in skip and c.levels), key=rank)
+
+    def reading_names(self) -> list[str]:
+        """Names whose whole-log read runs now ("reading your log…"): "Show again"'s, and the
+        names new to My characters while the start's scan reads them."""
+        names = [job.only[0] for job in self.name_scans.values() if job.only]
+        if self.character_scan_job is not None:
+            names += list(self.character_scan_new)
+        return names
+
+    def add_character(self, name: str) -> str:
+        """"Add" (the picker's Seen rows, "Add manually", the tick, the hint): the name joins
+        My characters, saved at once (tracking restarts; the scan reads the whole log for
+        that name only, "reading your log…" meanwhile; a hidden name is shown again). Only
+        ever on the user's click. Returns why it wasn't added ("" when it was)."""
+        from dataclasses import replace
+        name = name.strip()
+        if not name:
+            return "Type the character's name first."
+        if any(c.isspace() or c in ",:;" for c in name) or len(name) > 40:
+            return "A character's name has no spaces or punctuation like , : ;"
+        if any(n.casefold() == name.casefold() for n in self.settings.my_characters):
+            return f"{name} is already one of My characters."
+        new = replace(self.settings, my_characters=[*self.settings.my_characters, name],
+                      hidden_characters=list(self.settings.hidden_characters))
+        self.apply_settings(new)
+        self.seen_changed()
+        return ""
+
+    def remove_character(self, name: str) -> None:
+        """"Remove" (or unticking "mine"): out of My characters, saved at once; it goes back
+        to "Seen in your log" (its stored chain stays; its league pick goes with it)."""
+        from dataclasses import replace
+        key = name.casefold()
+        keep = [n for n in self.settings.my_characters if n.casefold() != key]
+        if len(keep) == len(self.settings.my_characters):
+            return
+        self.apply_settings(replace(self.settings, my_characters=keep))
+        self.seen_changed()
+
+    def character_league(self, name: str) -> str:
+        """A character's league: the user's pick, else the guess from its first level-up
+        (leagues.guess_league)."""
+        from ..characters_view import league_of
+        from ..leagues import guess_league
+        try:
+            chains = self.store.level_chains()
+        except Exception:
+            chains = {}
+        return league_of(name, self.settings.league_pick, chains,
+                         lambda t: guess_league(t, self.leagues, datetime.now()))[0]
+
+    def set_character_league(self, name: str, league: str) -> None:
+        """The league drop-down of a row: the user's pick, kept and always winning over the
+        guess ("" goes back to the guess)."""
+        if league.strip() == self.settings.league_pick(name):
+            return
+        self.settings.set_league_pick(name, league)
+        self.settings.save(self.settings_path)
+        window = self.main_window
+        if window is not None:
+            window.session_page.show_playing()
+        self._fill_character_menu()
+        self.seen_changed()
+
+    def character_view(self):
+        """The character picker's content (characters_view.build), from the settings and the
+        stored scan only."""
+        from ..characters_view import build
+        from ..leagues import guess_league
+        try:
+            chains = self.store.level_chains()
+            named = {k: v.named_at for k, v in
+                     self.store.known_characters(self.settings.my_characters).items()
+                     if v.named_at is not None}
+        except Exception:   # a closed store: names only
+            chains, named = {}, {}
+        now = datetime.now()
+        return build(self.settings.my_characters, self.settings.league_pick, chains, named,
+                     self.settings.hidden_characters, self.reading_names(),
+                     lambda t: guess_league(t, self.leagues, now), self.league_choices(),
+                     self.current_league())
+
+    def hide_character(self, name: str) -> None:
+        """"Not me": the name is never listed or hinted again, and its stored level chain is
+        deleted (only the hidden name stays, in the settings)."""
+        key = name.casefold()
+        job = self.name_scans.pop(key, None)
+        if job is not None:
+            job.cancel()
+        self.settings.seen_leagues.pop(key, None)   # nothing of it kept but the name
+        if not any(n.casefold() == key for n in self.settings.hidden_characters):
+            self.settings.hidden_characters.append(name)
+        self.settings.save(self.settings_path)
+        try:
+            self.store.delete_level_chain(name)
+        except Exception:
+            traceback.print_exc()
+        if self.character_hint_name is not None and self.character_hint_name.casefold() == key:
+            self.character_hint_name = None
+        self.seen_changed()
+
+    def show_character_again(self, name: str) -> None:
+        """"Show again" (Hidden names): the name leaves the hidden list and one read of the
+        whole log for that name only, at the lowest priority, restores its level chain
+        ("reading your log…" on its row until then). The only whole-log read besides the
+        start's scan (docs/discord-presence.md)."""
+        from .rebuild_job import CharacterScanThread
+        key = name.casefold()
+        self.settings.hidden_characters = [n for n in self.settings.hidden_characters
+                                           if n.casefold() != key]
+        self.settings.save(self.settings_path)
+        path = self.settings.resolve_client_txt()
+        if path is not None and path.is_file() and key not in self.name_scans:
+            job = CharacterScanThread(path, (), None, only=(name,))
+            self.name_scans[key] = job
+            if not self.threads.start(job, self._name_scan_finished,
+                                      QThread.Priority.LowestPriority):
+                self.name_scans.pop(key, None)   # the app is quitting
+        self.seen_changed()
+
+    def _name_scan_finished(self, job) -> None:
+        key = job.only[0].casefold()
+        if self.name_scans.get(key) is not job:   # hidden again, or quitting
+            return
+        del self.name_scans[key]
+        if job.error:
+            print(f"character scan: {job.error}", file=sys.stderr)
+        hidden = {n.casefold() for n in self.settings.hidden_characters}
+        if job.result and key not in hidden:
+            try:
+                self.store.replace_level_chains(job.result)
+            except Exception:
+                traceback.print_exc()
+        self.seen_changed()
+
+    def character_hint(self):
+        """The main window's one calm hint: the level chain of a name likely the user's own
+        (complete from level 2, at least level 10), not in My characters, not hidden and not
+        hinted before; the one shown now stays until answered. None: no hint."""
+        seen = self.seen_characters()
+        if self.character_hint_name is not None:
+            key = self.character_hint_name.casefold()
+            for chain in seen:
+                if chain.name.casefold() == key:
+                    return chain
+            self.character_hint_name = None
+        done = {n.casefold() for n in self.settings.character_hints_shown}
+        for chain in seen:
+            if chain.hint_worthy and chain.name.casefold() not in done:
+                return chain
+        return None
+
+    def character_hint_shown(self, name: str) -> None:
+        """The hint was on screen in the visible main window: never shown again for it."""
+        self.character_hint_name = name
+        if not any(n.casefold() == name.casefold() for n in self.settings.character_hints_shown):
+            self.settings.character_hints_shown.append(name.casefold())
+            self.settings.save(self.settings_path)
+
+    def close_character_hint(self) -> None:
+        self.character_hint_name = None
+        self.seen_changed()
+
+    def seen_changed(self) -> None:
+        """The list or the hint may have changed: Settings → Tracking's list and the main
+        window's hint follow (nothing is built for it while the main window isn't)."""
+        window = self.main_window
+        if window is not None:
+            window.settings_page.refresh_characters()
+            window.refresh_character_hint()
 
     def _fill_character_menu(self) -> None:
-        self.tray.set_characters(self.character_choices())
+        if getattr(self, "tray", None) is not None:
+            self.tray.set_characters(self.character_choices())
 
     def stop_discord(self) -> None:
         """Clear the presence and let go of Discord (the option off, the app quitting)."""
@@ -3994,6 +4360,12 @@ class OverlayApp:
     # ---- settings ----
 
     def apply_settings(self, new: Settings) -> None:
+        mine = {n.casefold() for n in new.my_characters}
+        if any(n.casefold() in mine for n in new.hidden_characters):
+            # a hidden name typed into My characters is shown again: the scan below reads
+            # the whole log for it (a name new to My characters), its chain restored
+            new.hidden_characters = [n for n in new.hidden_characters
+                                     if n.casefold() not in mine]
         old, self.settings = self.settings, new
         new.save(self.settings_path)
         if (old.client_txt, old.my_characters, old.idle_timeout_minutes) != (

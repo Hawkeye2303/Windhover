@@ -1486,21 +1486,32 @@ class BestMixPanelTests(PanelBase):
         self.assertNotIn("query", log)
         self.assertNotIn("explicit.", log)            # never the query's stats
 
-    def test_a_refused_search_is_sent_again_on_the_next_click_and_the_note_is_new(self):
-        """v0.71.3 (the maintainer's report of 2026-12-10): never blocked from a remembered
-        refusal; each click sends the search and shows the site's real answer."""
+    def test_a_refused_search_is_held_for_a_minute_then_sent_again(self):
+        """1.0.6.2 (the user's request for 1.0.7, replacing v0.71.3's "each click sends it"):
+        the trade client holds a search the site refused for a minute, as the price window
+        does; a click within it sends nothing and says so calmly (the red note goes), after
+        it the same search is sent and the site's real answer shown again."""
         from tests.pricing_fakes import ok
+        from windhover.ui.upgrade_service import HELD_NOTE
         app, panel = self.mix_panel(Transport(ok(self.TOO_COMPLEX, status=400)))
         panel.search_button.click()
         self.settle(app, panel, lambda: panel.search_button.isEnabled()
                     and app.upgrade_service().search_job is None)
         self.assertFalse(panel.refused_box.isHidden())
-        panel.search_button.click()                   # the same search again: sent
-        self.assertTrue(panel.refused_box.isHidden())  # the old red note is gone first
+        self.assertIn(HELD_NOTE.strip(), panel.refused_text.text())
+        panel.search_button.click()                   # the same search within the minute
+        self.settle(app, panel, lambda: panel.search_button.isEnabled()
+                    and app.upgrade_service().search_job is None)
+        self.assertEqual(self.transport.count("/search/"), 1)     # nothing sent
+        self.assertTrue(panel.refused_box.isHidden())  # the old red note is gone
+        self.assertIn("didn't accept this exact search a moment ago",
+                      panel.search_note.text())
+        client = app.trade_client()                    # the minute ends
+        client._refused = {k: client.clock() - 1 for k in client._refused}
+        panel.search_button.click()
         self.settle(app, panel, lambda: panel.search_button.isEnabled()
                     and app.upgrade_service().search_job is None)
         self.assertEqual(self.transport.count("/search/"), 2)
-        self.assertNotIn("Not sent", panel.search_note.text())
         self.assertFalse(panel.refused_box.isHidden())
         self.assertFalse(hasattr(app.upgrade_service(), "too_complex_at"))
 

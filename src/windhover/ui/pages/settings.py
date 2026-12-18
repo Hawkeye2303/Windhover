@@ -405,8 +405,7 @@ class SettingsPage(QWidget):
         layout = page_column(self, kit.PageHeader("Settings"))
         layout.addLayout(body, 1)
 
-        for field in (self.client_txt, self.characters):
-            field.textChanged.connect(lambda _=None: self._update_unsaved())
+        self.client_txt.textChanged.connect(lambda _=None: self._update_unsaved())
         self.idle.valueChanged.connect(lambda _=None: self._update_unsaved())
         for edit in self._key_edits().values():
             edit.keySequenceChanged.connect(lambda _=None: self._update_unsaved())
@@ -658,7 +657,8 @@ class SettingsPage(QWidget):
         form.add("Price window", self.mods_ticked,
                  _hint("On: every mod starts ticked and you untick what doesn't matter. Off: "
                        "all mods start unticked. Pseudo totals and waystone mods always start "
-                       "unticked. Applies to the next price check."))
+                       "unticked, and so do a unique's fixed lines (the same on every copy: "
+                       "its name already finds them). Applies to the next price check."))
         form.add("Required level", self.req_level_ticked,
                  _hint("On: the Required Level filter (beside Item Level) starts ticked, so a "
                        "search finds only items a character of at most that level can use (a "
@@ -770,13 +770,21 @@ class SettingsPage(QWidget):
         self.client_txt = QLineEdit()
         browse = kit.button("Browse…")
         browse.clicked.connect(self._browse)
-        self.characters = QLineEdit()
+        # My characters: a summary and the picker (feature/char-suggestions), applied at once
+        self.characters_summary = kit.text("", "", "body")
+        self.manage_characters = kit.button(
+            "Manage characters…", "", "My characters, the names seen in your log, hidden names "
+            "and each character's league.")
+        self.manage_characters.clicked.connect(self.open_characters)
+        self.character_picker = None   # built on its first open
         self.idle = Spin(1, 240, 30, " min", width=110)
         form = _Form()
         form.add("Client.txt", self.client_txt,
                  _hint("The game's log. Empty = found automatically."), extra=browse)
-        form.add("My characters", self.characters,
-                 _hint("Comma-separated. Only these count for deaths and level-ups."))
+        form.add("My characters", kit.wrap(kit.hbox(
+                     self.characters_summary, kit.text("·", "muted", "body"),
+                     self.manage_characters, None, spacing=10)),
+                 _hint("Only these count for deaths and level-ups. Applies at once."))
         form.add("Idle timeout", self.idle,
                  _hint("A run ends after this long outside it, AFK or alt-tabbed."))
         s.add(form)
@@ -1078,6 +1086,23 @@ class SettingsPage(QWidget):
 
     # ---- which section is shown ----
 
+    def refresh_characters(self) -> None:
+        """The summary and an open picker after a scan, Add, Remove, Not me, Show again or a
+        league pick (the app calls it)."""
+        from ..character_picker import summary
+        self.characters_summary.setText(summary(len(self.app.settings.my_characters)))
+        if self.character_picker is not None and self.character_picker.isVisible():
+            self.character_picker.refresh()
+
+    def open_characters(self) -> None:
+        """"Manage characters…" (also the Session page's "Add a character…"): the picker over
+        this page."""
+        from ..character_picker import CharacterPicker
+        self.show_section(TRACKING)
+        if self.character_picker is None:
+            self.character_picker = CharacterPicker(self, self.app)
+        self.character_picker.open_sheet()
+
     def show_section(self, name: str, remember: bool = True) -> None:
         if name not in self.sections:
             return
@@ -1116,6 +1141,7 @@ class SettingsPage(QWidget):
         detected = Settings(client_txt="").resolve_client_txt()
         self.client_txt.setPlaceholderText(f"auto: {detected}" if detected else "not found – browse")
         self.hotkey_state.setText(self.app.hotkey_description())
+        self.refresh_characters()
         self.league.clear()
         current = self.app.current_league()
         if not current:   # say so instead of showing a league that isn't chosen (v0.25.0)
@@ -1136,7 +1162,6 @@ class SettingsPage(QWidget):
         s = self.app.settings
         self._loaded = True
         self.client_txt.setText(s.client_txt)
-        self.characters.setText(", ".join(s.my_characters))
         self.idle.setValue(s.idle_timeout_minutes)
         for edit, value in zip(self._key_edits().values(), self._saved_keys().values()):
             edit.setKeySequence(QKeySequence(value))
@@ -1169,9 +1194,6 @@ class SettingsPage(QWidget):
         """The actions whose pill shows Disabled (v0.79.15)."""
         return sorted(a for a, pill in self.key_pills.items() if not pill.isChecked())
 
-    def _characters(self) -> list[str]:
-        return [n.strip() for n in self.characters.text().split(",") if n.strip()]
-
     def unsaved_sections(self) -> list[str]:
         """The Save sections whose fields differ from the saved settings."""
         s = self.app.settings
@@ -1182,7 +1204,6 @@ class SettingsPage(QWidget):
                ) or self._hotkeys_off() != sorted(s.hotkeys_off):
             out.append(HOTKEYS)
         if (self.client_txt.text().strip() != s.client_txt
-                or self._characters() != list(s.my_characters)
                 or self.idle.value() != float(s.idle_timeout_minutes)):
             out.append(TRACKING)
         return out
@@ -1272,7 +1293,7 @@ class SettingsPage(QWidget):
                 self._show_message(problem, ok=False)
                 return False
         new = replace(self.app.settings, client_txt=self.client_txt.text().strip(),
-                      my_characters=self._characters(), idle_timeout_minutes=self.idle.value(),
+                      idle_timeout_minutes=self.idle.value(),
                       hotkey_hideout=keys["hideout"], hotkey_price_check=keys["price_check"],
                       hotkey_toggle_overlay=keys["toggle_overlay"],
                       hotkey_regex_picker=keys["regex_picker"],

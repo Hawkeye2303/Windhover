@@ -9,7 +9,9 @@ Under the header, "Playing as" (feature/discord-presence, docs/discord-presence.
 character"): a drop-down of My characters with their last known level and class, the same
 choice as the tray's; a pick sets the current character at once (only stored and shown, and
 sent to Discord when its presence is on; runs aren't split by it). With My characters empty,
-a link to Settings → Tracking instead.
+a link to Settings → Tracking instead. Its last entry, "Add a character…"
+(feature/char-suggestions), opens the character picker (Settings → Tracking → Manage
+characters…), as the link does. The current league's characters are listed first.
 
 Refreshed once a second while visible (MainWindow._tick); widgets and charts are only
 touched when the view changed, so a chart redraws at most once a second and never while
@@ -45,6 +47,9 @@ RESTART_TIP = ("Ends this session and starts a new one from now. The old session
 PLAYING_AS = "Playing as"
 PLAYING_PICK = "Pick the character you play"
 NO_CHARACTERS = "Playing as: add your characters in Settings → Tracking"
+ADD_CHARACTER = "Add a character…"
+ADD_CHARACTER_DATA = "\x00add"
+"""The last entry's data: never a character's name (names have no control characters)."""
 PLAYING_TIP = ("The character you play: the last of My characters a level-up, a death or your "
                "own local chat names in the game's log, or your pick here or in the tray "
                "menu. Remembered across restarts; Discord's status shows it when that is on.")
@@ -367,6 +372,8 @@ class SessionPage(QWidget):
             box.addItem(label, name)
             if chosen:
                 current = i
+        if choices:
+            box.addItem(ADD_CHARACTER, ADD_CHARACTER_DATA)
         box.setCurrentIndex(current)
         box.blockSignals(False)
         self.playing_label.setVisible(bool(choices))
@@ -375,6 +382,11 @@ class SessionPage(QWidget):
 
     def _character_picked(self, index: int) -> None:
         name = self.playing.itemData(index)
+        if name == ADD_CHARACTER_DATA:
+            self._choices = None   # back to the character being played
+            self.show_playing()
+            self._open_tracking()
+            return
         if name:
             self.app.pick_character(name)   # the tray and Discord follow at once
         self.show_playing()
@@ -385,7 +397,7 @@ class SessionPage(QWidget):
         if hasattr(window, "show_page"):
             window.show_page("Settings")
             window.settings_page.show_section(TRACKING)
-            window.settings_page.characters.setFocus()
+            window.settings_page.open_characters()   # the character picker
 
     def _show_charts(self, d: SessionDetails) -> None:
         self.share.set_data((d.playing, d.total) if d.total else None)

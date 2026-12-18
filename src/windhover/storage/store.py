@@ -191,14 +191,34 @@ CREATE TABLE IF NOT EXISTS log_scan (
     names       TEXT NOT NULL,
     scanned_at  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS level_chains (
+    name_key     TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    char_class   TEXT NOT NULL,
+    levels       TEXT NOT NULL,
+    sessions     INTEGER NOT NULL,
+    last_session TEXT NOT NULL,
+    first_at     TEXT NOT NULL,
+    last_at      TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS level_chain_point (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    offset      INTEGER NOT NULL,
+    session     TEXT NOT NULL
+);
 """
 """The character scan (feature/discord-presence, character_scan.py,
 docs/discord-presence.md "The character"): each of My characters' latest level and class
-from the whole Client.txt and the last time a line named it, and where the scan stopped.
-Only My characters (never another player's name). Like the loot tables **not a schema
-step**: created on opening after a backup of an existing file, user_version stays 3, and
-the app on main (1.0.4) ignores tables it doesn't know."""
-CHARACTER_TABLES = ("character_levels", "log_scan")
+from the whole Client.txt and the last time a line named it, and where the scan stopped
+(`character_levels`: only My characters). Since feature/char-suggestions also every
+level-up name's level chain (`level_chains`: name, class, the levels reached, the game starts
+it levelled in, first and last level-up; never chat) and where the chains end
+(`level_chain_point`), for Settings → Tracking's "Seen in your log" (the user's decision of
+2026-12-18; a name the user hides is deleted from it). Never in an export, the trade log or
+a diagnostics copy. Like the loot tables **not a schema step**: created on opening after a
+backup of an existing file, user_version stays 3, and the app on main ignores tables it
+doesn't know."""
+CHARACTER_TABLES = ("character_levels", "log_scan", "level_chains", "level_chain_point")
 LOOT_FIELDS = ("kind", "name", "base_type", "rarity", "item_text", "amount", "price",
                "currency", "rates", "rate_hour", "value_div", "source")
 
@@ -364,10 +384,11 @@ class Store:
         return True
 
     def _ensure_character_tables(self, path: Path | None) -> bool:
-        """The character scan's two tables, created once; an existing database file is
-        backed up first. Not a schema step (main still opens the file). True if made now."""
+        """The character scan's tables, created once (the level chains' two later, on a file
+        that has the first two); an existing database file is backed up first. Not a schema
+        step (main still opens the file). True if made now."""
         have = {r[0] for r in self.db.execute(
-            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?)",
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?, ?, ?)",
             CHARACTER_TABLES)}
         if have == set(CHARACTER_TABLES):
             return False
@@ -1045,11 +1066,63 @@ class Store:
         return ScanPoint(row["path"], row["offset"], row["head"],
                          tuple(n for n in row["names"].split("\n") if n))
 
-    def save_character_scan(self, known: dict, point) -> None:
-        """Keep a scan's result: per character the newer level-up and naming of the stored
-        and the found ones, and the point where it stopped. One transaction; only My
-        characters ever reach here."""
+    def level_chains(self) -> dict:
+        """Every stored level chain (casefolded name → character_scan.LevelChain). Read-only."""
+        from ..character_scan import LevelChain
+        out: dict = {}
+        for row in self.db.execute("SELECT * FROM level_chains"):
+            out[row["name_key"]] = LevelChain(
+                row["name"], row["char_class"],
+                {int(n) for n in row["levels"].split(",") if n}, row["sessions"],
+                row["last_session"], _dt(row["first_at"]), _dt(row["last_at"]))
+        return out
+
+    def chain_point(self):
+        """Where the stored chains end (character_scan.ChainPoint), or None."""
+        from ..character_scan import ChainPoint
+        row = self.db.execute("SELECT * FROM level_chain_point WHERE id = 1").fetchone()
+        return ChainPoint(row["offset"], row["session"]) if row is not None else None
+
+    def _put_chain(self, key: str, chain) -> None:
+        self.db.execute(
+            "INSERT OR REPLACE INTO level_chains (name_key, name, char_class, levels, sessions,"
+            " last_session, first_at, last_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (key, chain.name, chain.char_class, ",".join(map(str, sorted(chain.levels))),
+             chain.sessions, chain.last_session, _ts(chain.first_at), _ts(chain.last_at)))
+
+    def replace_level_chains(self, chains: dict) -> None:
+        """Whole-log chains of some names (a name shown again after "Not me"): each replaces
+        the stored one."""
         with self.db:
+            for key, chain in chains.items():
+                self._put_chain(key, chain)
+
+    def delete_level_chain(self, name: str) -> None:
+        """"Not me": the name's stored chain is deleted (only the hidden name stays, in the
+        settings)."""
+        with self.db:
+            self.db.execute("DELETE FROM level_chains WHERE name_key = ?", (name.casefold(),))
+
+    def save_character_scan(self, known: dict, point, result=None) -> None:
+        """Keep a scan's result: per character the newer level-up and naming of the stored
+        and the found ones, and the point where it stopped; with `result`
+        (character_scan.ScanResult) also its level chains: all of them in place of the
+        stored ones when it read the whole log, a fresh name's in place of its stored one,
+        the others merged. One transaction; only My characters reach `known`."""
+        with self.db:
+            if result is not None and result.point is not None:
+                stored = {} if result.start == 0 else self.level_chains()
+                if result.start == 0:
+                    self.db.execute("DELETE FROM level_chains")
+                for key, chain in result.chains.items():
+                    old = stored.get(key)
+                    if old is not None and key not in result.fresh:
+                        old.merge(chain)
+                        chain = old
+                    self._put_chain(key, chain)
+                self.db.execute(
+                    "INSERT OR REPLACE INTO level_chain_point (id, offset, session)"
+                    " VALUES (1, ?, ?)", (result.point.offset, result.session))
             for key, k in known.items():
                 old = self.known_characters([key]).get(key)
                 if old is not None:

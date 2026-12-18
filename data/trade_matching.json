@@ -30,6 +30,12 @@
     "less": "more",
     "slower": "faster"
   },
+  "opposite_exact": {
+    "_comment": "1.0.6.6 (the maintainer's corrupted Constricting Command: 'Require 4 fewer enemies to be Surrounded' was 'no match known'; the site lists only 'Require # additional enemies to be Surrounded', searched with max -4): more opposite words, item line -> stat text, value negated like 'negate'. Unlike 'negate' they are tried only at the exact level and only after every form of the line as written (and 'negate''s) found nothing; a swapped text is used only when the site lists exactly it, so 'fewer than 5 Poisons' never becomes 'additional than 5'. Found by comparing RePoE-fork's mod texts with the downloaded /data/stats (2026-12-18): fewer -> additional (1 line), increased -> reduced (8, e.g. '#% increased Chill Duration on you', the site has only 'reduced'), Lose -> Gain (2, e.g. 'Lose # Mana per enemy killed').",
+    "fewer": "additional",
+    "increased": "reduced",
+    "Lose": "Gain"
+  },
   "manual_fit": {
     "_comment": "1.0.1.19: which trade stats the price window's manual match ('match…', right-click) offers for a line (pricing/manual_matches.fits). Only stats with the same count of numbers (a number the site writes into its text counts), a negation word on both sides or on neither, the same kind words (a damage type or attribute: 'No Physical Damage' is never offered 'Deal no Elemental Damage'), and most of the line's words, weighed by how rare each is among the trade stats: line_share of the line's weight in the stat's text and site_share of the stat's in the line. On a unique, a line no stat fits is shown as fixed on the unique, not searchable (Oro's Sacrifice's 'No Physical Damage', 2026-12-16).",
     "stop": ["a", "an", "the", "to", "of", "with", "and", "or", "on", "in", "for", "by", "is", "are", "as", "from", "your", "you", "that", "this", "its", "it", "be", "has", "have", "at", "if"],

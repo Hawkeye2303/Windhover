@@ -441,6 +441,58 @@ class ClientTests(unittest.TestCase):
             c.download_data("characters")
 
 
+class RefusedHoldTests(unittest.TestCase):
+    """1.0.6.2: a search the trade site refused itself (a 4xx but 429) isn't sent again for
+    REFUSED_HOLD_SECONDS by any caller of the client (price check, Find upgrades, loot
+    mode); nothing is sent while it is held, a changed search goes at once."""
+
+    REFUSED = {"error": {"code": 2, "message": "Unknown stat provided: explicit.stat_1"}}
+
+    def test_a_refused_search_is_held_for_a_minute_without_a_request(self):
+        from windhover.pricing.trade import REFUSED_HOLD_SECONDS, RefusedRecently
+        c, transport, clock = client(ok(self.REFUSED, SEARCH_LIMITS, status=400))
+        query = base_type_query("Corsair Cap")
+        with self.assertRaises(TradeError) as first:
+            c.price_check(query, LEAGUE)
+        self.assertTrue(first.exception.rejected)
+        self.assertEqual(len(transport.requests), 1)
+        clock.t += 30
+        with self.assertRaises(RefusedRecently) as held:
+            c.price_check(query, LEAGUE)
+        self.assertEqual(len(transport.requests), 1)   # nothing sent
+        self.assertAlmostEqual(held.exception.seconds, REFUSED_HOLD_SECONDS - 30)
+        self.assertFalse(held.exception.rejected)      # not a refusal of its own
+        self.assertIn("in 30 s", str(held.exception))
+        self.assertEqual(c.refused_left(LEAGUE, query), REFUSED_HOLD_SECONDS - 30)
+        # the hold didn't grow from the held attempt; at its end the search goes again
+        clock.t += 30
+        self.assertEqual(c.refused_left(LEAGUE, query), 0.0)
+        transport.responses += [ok(fixture("trade_search.json"), SEARCH_LIMITS),
+                                ok(fixture("trade_fetch.json"), FETCH_LIMITS)]
+        c.price_check(query, LEAGUE)
+        self.assertEqual(len(transport.requests), 3)
+
+    def test_a_changed_search_or_another_league_goes_at_once(self):
+        c, transport, clock = client(ok(self.REFUSED, SEARCH_LIMITS, status=400),
+                                     ok(fixture("trade_search.json"), SEARCH_LIMITS),
+                                     ok(fixture("trade_fetch.json"), FETCH_LIMITS))
+        with self.assertRaises(TradeError):
+            c.price_check(base_type_query("Corsair Cap"), LEAGUE)
+        clock.t += 5
+        c.price_check(base_type_query("Leather Cap"), LEAGUE)
+        self.assertEqual(len(transport.requests), 3)
+        self.assertEqual(c.refused_left("Standard", base_type_query("Corsair Cap")), 0.0)
+
+    def test_a_rate_limit_or_a_server_error_is_not_held(self):
+        for status in (429, 500, 503):
+            c, transport, clock = client(ok({"error": {"code": 3, "message": "x"}},
+                                            SEARCH_LIMITS, status=status))
+            query = base_type_query("Corsair Cap")
+            with self.assertRaises((TradeError, RateLimited)):   # a 429 is the limiter's
+                c.price_check(query, LEAGUE)
+            self.assertEqual(c.refused_left(LEAGUE, query), 0.0, status)
+
+
 class MoreListingsTests(unittest.TestCase):
     """A Search brings 10 listings, one search and one fetch, never more by itself (1.0.2.7;
     v0.77.0 to 1.0.2.6 a second fetch followed when the limit had room); the user's click
@@ -946,6 +998,50 @@ class RateLimitLogTests(unittest.TestCase):
                                    "error_code": 3, "error_message": "Rate limit exceeded",
                                    "error_answer": '{"code":3,"message":"Rate limit '
                                                    'exceeded"}'})
+
+    def test_an_unknown_stat_refusal_logs_its_code_message_and_the_stat(self):
+        """fix/unknown-stat (a friend's 400 on 1.0.2): the real client and log, into a
+        file; the line has the code, the site's message and the refused id on its own;
+        no cookie header even by name, no query."""
+        import tempfile
+        from pathlib import Path
+        from windhover.pricing.ratelog import RateLimitLog
+        message = "Unknown stat provided: explicit.stat_175767143"
+        refused = ok({"error": {"code": 2, "message": message}},
+                     {"Set-Cookie": "x=y", "Content-Type": "application/json"}, status=400)
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "trade_rate_limits.log"
+            clock = Clock()
+            c = TradeClient(FakeTransport(refused), lambda: UA, clock=clock,
+                            sleep=clock.sleep, log=RateLimitLog(path, clock=clock))
+            with self.assertRaises(TradeError) as caught:
+                c.price_check(base_type_query("Corsair Cap"), LEAGUE)
+            text = path.read_text(encoding="utf-8")
+        exc = caught.exception
+        self.assertTrue(exc.rejected)
+        self.assertEqual(exc.unknown_stat, "explicit.stat_175767143")
+        self.assertFalse(exc.too_complex)
+        entry = json.loads(text.splitlines()[-1])
+        self.assertEqual((entry["status"], entry["error_code"], entry["error_message"],
+                          entry["rejected_stat"]),
+                         (400, 2, message, "explicit.stat_175767143"))
+        self.assertNotIn("cookie", text.lower())
+        self.assertNotIn("Corsair", text)
+
+    def test_which_refusals_count_as_rejected(self):
+        from windhover.pricing.ratelog import unknown_stat_id
+        for status, rejected in ((400, True), (403, True), (404, True), (429, False),
+                                 (500, False), (None, False)):
+            self.assertEqual(TradeError("x", status).rejected, rejected, status)
+        self.assertIsNone(TradeError("x", 400, 2, "Query is too complex.").unknown_stat)
+        self.assertIsNone(TradeError("x", 500, 2, "Unknown stat provided: a.b").unknown_stat)
+        for message, stat in (("Unknown stat provided: explicit.stat_1.", "explicit.stat_1"),
+                              ("unknown stat provided:pseudo.pseudo_total_life",
+                               "pseudo.pseudo_total_life"),
+                              ("Unknown stat provided: explicit.stat_2|12 (x)",
+                               "explicit.stat_2|12"),
+                              ("Unknown item base type", None), ("", None)):
+            self.assertEqual(unknown_stat_id(message), stat, message)
 
     def test_the_whole_error_answer_is_kept_not_cut(self):
         # v0.62.5: the site's message is kept whole (it was cut at 160 characters)

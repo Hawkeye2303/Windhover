@@ -279,6 +279,47 @@ class LootFlowTests(UiTestCase):
         r = self.rows(app)[0]
         self.assertEqual((r["price"], r["value_div"], r["rates"]), (None, None, None))
 
+    REFUSED = {"error": {"code": 2, "message": "Unknown stat provided: explicit.stat_1"}}
+
+    def test_a_refused_unique_search_is_said_calmly_and_held_for_a_minute(self):
+        """1.0.6.2: the site's own refusal (a 400) leaves the unique unpriced with a calm
+        reason; the same unique again within the minute sends nothing (the trade client's
+        hold, the price window's rule) and says so."""
+        from tests.pricing_fakes import ok
+        app = self.ready(search=ok(self.REFUSED, status=400))
+        self.press(app, "atziris_rule")
+        self.wait_jobs(app)
+        note = app.window.note_line.notes[0]
+        self.assertEqual(note.short, "+Atziri's Rule → Crypt, no price")
+        self.assertIn("the trade site didn't accept this search (HTTP 400: Unknown stat "
+                      "provided: explicit.stat_1); the same search isn't sent again for a "
+                      "minute", note.full)
+        self.assertNotIn("Search failed", note.full)
+        self.press(app, "atziris_rule")
+        self.wait_jobs(app)
+        self.assertEqual(self.transport.count("/search/"), 1)   # held: nothing sent
+        self.assertIn("didn't accept this search a moment ago, so it wasn't sent again",
+                      app.window.note_line.notes[0].full)
+        self.assertEqual([r["value_div"] for r in self.rows(app)], [None, None])
+
+    def test_a_refused_price_it_is_said_calmly_and_held_for_a_minute(self):
+        from tests.pricing_fakes import ok
+        app = self.ready(search=ok(self.REFUSED, status=400))
+        self.press(app, "rare_ring")
+        w = app.loot_flow.window
+        w.price_it.click()
+        self.wait_jobs(app)
+        self.assertEqual(self.transport.count("/search/"), 1)
+        self.assertTrue(w.status.text().startswith("Not priced: the trade site didn't accept "
+                                                   "this search (HTTP 400"), w.status.text())
+        self.assertNotEqual(w.status.property("tone"), "bad")   # calm, not red
+        self.assertTrue(w.price_it.isEnabled())
+        w.price_it.click()                                      # within the minute
+        self.wait_jobs(app)
+        self.assertEqual(self.transport.count("/search/"), 1)
+        self.assertIn("a moment ago, so it wasn't sent again; it can go in",
+                      w.status.text())
+
     @tests.needs_item_names
     def test_price_it_searches_only_on_its_click(self):
         app = self.ready()

@@ -2348,12 +2348,12 @@ class MainWindowTests(UiTestCase):
         self.assertTrue(page.save_bar.isVisibleTo(page))            # Save stays in view
         self.assertIn("Unsaved changes: Hotkeys", page.unsaved.text())
         page.show_section("Tracking")
-        page.characters.setText("Typed, not saved")
+        page.client_txt.setText("D:/typed/not saved/Client.txt")
         self.assertEqual(page.unsaved_sections(), ["Hotkeys", "Tracking"])
         w.show_page("Session")                                      # leave the page
         w.show_page("Settings")                                     # (refreshes it)
         self.assertEqual(page.hotkey_text(page.price_key), "Ctrl+Alt+K")
-        self.assertEqual(page.characters.text(), "Typed, not saved")
+        self.assertEqual(page.client_txt.text(), "D:/typed/not saved/Client.txt")
         self.assertEqual(self.saved().hotkey_price_check, "Ctrl+D")   # not saved
         page.revert()
         self.assertEqual(page.unsaved_sections(), [])
@@ -2979,12 +2979,12 @@ class MainWindowTests(UiTestCase):
     def test_settings_tracking_fields_apply_on_save(self):
         app, w = self.open("Settings")
         page = w.settings_page
-        page.characters.setText("MyCharacter, Alt Two ,")
+        mine = list(app.settings.my_characters)   # the character picker's, applied at once
         page.idle.setValue(15)
         old_live = app.live
         self.assertTrue(page.save())
         self.assertEqual((self.saved().my_characters, self.saved().idle_timeout_minutes),
-                         (["MyCharacter", "Alt Two"], 15))
+                         (mine, 15))
         self.assertIsNot(app.live, old_live)             # tracking restarted with new settings
 
     def test_start_with_windows_and_overlay_options_apply_at_once(self):
@@ -4013,6 +4013,151 @@ class PriceResultsTests(UiTestCase):
         self.assertEqual(transport.count("/search/"), 1)
         self.assertEqual(transport.count("/fetch/"), 0)
         self.assertEqual([r.key for r in w.view.rows if r.enabled], ticked)   # nothing unticked
+
+    def _refusing(self, message, status=400):
+        from tests.pricing_fakes import ok
+        return ok({"error": {"code": 2, "message": message}}, status=status)
+
+    def _end_holds(self, app, seconds=61):
+        """The refused queries' minute, and the first refusals, moved into the past."""
+        app._refused_until = {k: v - seconds for k, v in app._refused_until.items()}
+        app._stat_first_refused = {k: v - seconds for k, v in app._stat_first_refused.items()}
+        client = app.trade_client()   # 1.0.6.2: the trade client holds them too
+        client._refused = {k: v - seconds for k, v in client._refused.items()}
+        app.update_budget()
+
+    def test_the_trade_clients_hold_is_said_calmly_in_the_price_window(self):
+        """1.0.6.2: the client holds a refused search for every caller; should the window's
+        own hold not know it (here: forgotten), Search still sends nothing and says so
+        calmly, never "Search failed" or "Press Search to try again"."""
+        from windhover.pricing.trade import REFUSED_HOLD_SECONDS, REPEAT_TEXT
+        from windhover.ui import app as app_module
+        self.assertEqual(app_module.REFUSED_HOLD_SECONDS, REFUSED_HOLD_SECONDS)
+        self.assertEqual(app_module.REPEAT_TEXT, REPEAT_TEXT)
+        transport = RoutingTransport(search=self._refusing("Invalid query"))
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 1)
+        app._refused_until.clear()                    # only the client's hold is left
+        app.run_search()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 1)
+        self.assertTrue(w.results.notice.text().startswith(REPEAT_TEXT.split("{")[0]))
+        self.assertEqual(w.results.notice.property("level"), "amber")
+        self.assertNotIn("Search failed", w.results.notice.text())
+        self.assertEqual(w.results.placeholder.text(), "")
+
+    def test_an_unknown_stat_is_named_highlighted_and_held_for_a_minute(self):
+        """fix/unknown-stat (a friend's three "Unknown stat provided" in 6 s on 1.0.2, a
+        valid stat refused for about half a minute): the mod is named and its row
+        highlighted, never unticked; the same query can't go again for 60 s whatever is
+        clicked (Search shows the countdown); unticking it makes a new search at once;
+        refused again more than 10 minutes after the first time, the notice offers Update
+        trade data, only on its click."""
+        from unittest import mock
+        from tests.pricing_fakes import fixture, ok
+        from windhover.ui.app import REPEAT_TEXT, UNKNOWN_STAT_AGAIN, UNKNOWN_STAT_TEXT
+        transport = RoutingTransport()
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        row = next(r for r in w.view.rows if r.enabled and r.stat_id
+                   and r.stat_id.startswith("explicit."))
+        refused = self._refusing(f"Unknown stat provided: {row.stat_id}")
+        transport.answers["/api/trade2/search/"] = refused
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual((transport.count("/search/"), transport.count("/fetch/")), (1, 0))
+        self.assertEqual(w.results.notice.text(), UNKNOWN_STAT_TEXT.format(name=row.text))
+        self.assertEqual(w.results.notice.property("level"), "amber")   # calm, not red
+        self.assertEqual(w.results.placeholder.text(), "")   # no "Press Search to try again"
+        self.assertTrue(row.enabled)                         # never unticked by itself
+        self.assertTrue(w.row_widgets[row.key].box.isChecked())
+        self.assertTrue(row.refused)
+        self.assertIn("not accepted by the trade site just now",
+                      w.row_widgets[row.key].text.text())
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertRegex(w.search_button.text(), r"^Wait (59 s|1:00)$")
+        app.run_search()                                     # whatever is clicked
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 1)
+        self.assertTrue(w.results.notice.text().startswith(REPEAT_TEXT.split("{")[0]))
+        app.show_price_check(item_text("rare_ring"))         # the same item again: held too
+        self.assertFalse(w.search_button.isEnabled())
+        row = next(r for r in w.view.rows if r.key == row.key)
+        # untick it and search now: a new search goes at once
+        transport.answers.update({"/api/trade2/search/": ok(fixture("trade_search.json")),
+                                  "/api/trade2/fetch/": ok(fixture("trade_fetch.json")),
+                                  "/api/currency-exchange/": ok(self.digest())})
+        w.row_widgets[row.key].box.setChecked(False)
+        self.assertTrue(w.search_button.isEnabled())
+        self.assertEqual(w.search_button.text(), "Search")
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 2)
+        # ticked again: the refused query is still held; after the minute it may go
+        w.row_widgets[row.key].box.setChecked(True)
+        self.assertFalse(w.search_button.isEnabled())
+        self._end_holds(app)
+        self.assertTrue(w.search_button.isEnabled())
+        transport.answers["/api/trade2/search/"] = refused   # within 10 minutes: no offer
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 3)
+        self.assertNotIn("Update trade data", w.results.notice.text())
+        self._end_holds(app, 601)                            # more than 10 minutes later
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 4)
+        self.assertTrue(w.results.notice.text().endswith(UNKNOWN_STAT_AGAIN))
+        self.assertEqual(w.results.notice.textFormat(), Qt.TextFormat.RichText)
+        with mock.patch.object(app, "start_trade_data_update", return_value=None) as update:
+            self.qt.processEvents()
+            self.assertEqual(update.call_count, 0)           # never by itself
+            w.results.notice.linkActivated.emit("update-trade")
+        self.assertEqual(update.call_count, 1)
+        self.assertEqual(transport.count("/search/"), 4)
+
+    def test_any_refusal_shows_the_sites_words_and_holds_that_search(self):
+        """fix/unknown-stat: every 4xx counts toward GGG's invalid-request threshold. The
+        site's words, calmly; no "Press Search to try again"; nothing unticked; the same
+        query held for a minute, a changed one goes. "Too complex" keeps its own words."""
+        from windhover.pricing.http import HttpResponse
+        from windhover.ui.app import REJECTED_TEXT, TOO_COMPLEX
+        cases = ((self._refusing("Invalid query"),
+                  REJECTED_TEXT.format(said="HTTP 400: Invalid query")),
+                 (HttpResponse(403, {}, b"<html>Just a moment...</html>"),
+                  REJECTED_TEXT.format(said="HTTP 403")),
+                 (self._refusing("Query is too complex."), TOO_COMPLEX))
+        transport = RoutingTransport()
+        app = self.app_with(transport)
+        for answer, said in cases:
+            with self.subTest(said=said):
+                transport.answers["/api/trade2/search/"] = answer
+                transport.requests.clear()
+                self._end_holds(app)
+                app.show_price_check(item_text("rare_ring"))
+                w = app.price_window
+                ticked = [r.key for r in w.view.rows if r.enabled]
+                w.search_button.click()
+                self.wait_jobs(app)
+                self.assertEqual(w.results.notice.text(), said)
+                self.assertEqual(w.results.notice.textFormat(), Qt.TextFormat.PlainText)
+                self.assertEqual(w.results.notice.property("level"), "amber")   # calm
+                self.assertNotIn("try again", w.results.placeholder.text().lower())
+                self.assertEqual([r.key for r in w.view.rows if r.enabled], ticked)
+                self.assertFalse(w.search_button.isEnabled())
+                app.run_search()
+                self.wait_jobs(app)
+                self.assertEqual(transport.count("/search/"), 1)
+                w.row_widgets[ticked[0]].box.setChecked(False)   # a changed search goes
+                self.assertTrue(w.search_button.isEnabled())
+                w.search_button.click()
+                self.wait_jobs(app)
+                self.assertEqual(transport.count("/search/"), 2)
 
     def test_icons_load_only_on_hover_one_at_a_time_then_from_the_cache(self):
         import dataclasses

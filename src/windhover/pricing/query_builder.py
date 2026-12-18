@@ -116,6 +116,9 @@ def build_query(item: Item, view: PriceView, rules: MatchingRules,
         if (rarity_chip is not None and rarity_chip.enabled
                 and item.rarity in RARITY_ONLY):
             query.rarity(RARITY_ONLY[item.rarity][0])
+        elif item.rarity == "Currency":
+            pass   # 1.0.6.4: a currency-frame item off the exchange (a Wombgift) is searched by
+            # its type alone; "nonunique" may not take currency items, and no id is guessed
         elif item.rarity == "Rare" and unidentified:
             # 1.0.1.1: an unidentified rare is priced against unidentified rares only;
             # "nonunique" pulled in unidentified magic items of the same base

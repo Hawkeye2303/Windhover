@@ -1,0 +1,11 @@
+Item Class: Stackable Currency
+Rarity: Currency
+Ornate Wombgift
+--------
+Item Level: 74
+--------
+Requires 800 Hiveblood
+--------
+Item Level: 74
+--------
+Can grow into an Amulet on the Genesis Tree

@@ -139,6 +139,14 @@ class SettingsUseTheFinderTests(unittest.TestCase):
                              Path("E:/x/Client.txt"))
         self.assertEqual(find.call_count, 1)
 
+    def test_the_suite_never_looks_in_the_real_places(self):
+        """A test with an empty Client.txt field never reaches the player's own log."""
+        self.assertEqual(os.environ.get(finder.FIND_OFF_ENV), "1")
+        self.assertIsNone(Settings(client_txt="").resolve_client_txt())
+        self.assertIsNone(finder.find())
+        with mock.patch.object(finder, "candidates", side_effect=AssertionError("looked")):
+            self.assertIsNone(finder.find())
+
 
 if __name__ == "__main__":
     unittest.main()

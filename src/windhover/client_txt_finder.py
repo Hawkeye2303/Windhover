@@ -176,7 +176,16 @@ def newest(paths: Iterable[Path]) -> Path | None:
     return best
 
 
+FIND_OFF_ENV = "WINDHOVER_FIND_CLIENT_TXT_OFF"
+"""Set (by tests/__init__.py for the whole suite): the real places are never looked at, so no
+test can find and read the player's own Client.txt (feature/char-suggestions, 2026-12-18:
+a test saved an empty Client.txt field and its scan read the real log). Tests of the finder
+pass their own registry and environment readers and are not affected."""
+
+
 def find(read: RegistryReader = read_registry,
          env: Mapping[str, str] = os.environ) -> Path | None:
     """The game's Client.txt, or None when none of the places has one."""
+    if read is read_registry and env is os.environ and os.environ.get(FIND_OFF_ENV):
+        return None
     return newest(candidates(read, env))

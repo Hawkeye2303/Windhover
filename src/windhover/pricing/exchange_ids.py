@@ -11,6 +11,9 @@ a trade search. Matching (docs/research/trade-api.md section 8):
    user) outside `catalogue_exclude_groups` (Waystones): an exchange item whose id we don't
    know yet. It gets the exchange layout with "no exchange price known yet", never a trade
    search (decided by the maintainer 2026-12-05).
+Before all of these, `trade_search_names` (1.0.6.4): whole-name patterns never priced on the
+exchange although the names file and the catalogue list them (Wombgifts: listed on the trade
+site as items with an item level); they get a trade search.
 """
 import json
 import re
@@ -21,6 +24,15 @@ from pathlib import Path
 from ..config.paths import DATA_DIR
 
 PRICING_FILE = DATA_DIR / "pricing.json"
+
+
+def trade_search_patterns(cx: Mapping) -> tuple[re.Pattern, ...]:
+    """pricing.json's `trade_search_names` (1.0.6.4), compiled."""
+    return tuple(re.compile(p) for p in cx.get("trade_search_names", ()))
+
+
+def _trade_only(patterns: Iterable[re.Pattern], name: str) -> bool:
+    return any(p.fullmatch(name) for p in patterns)
 
 
 @dataclass(frozen=True)
@@ -49,6 +61,8 @@ class ExchangeIds:
     by_name: dict[str, str]
     rules: tuple[IdRule, ...]
     manual: frozenset[str] = frozenset()
+    trade_only: tuple[re.Pattern, ...] = ()
+    """1.0.6.4: names never priced on the exchange (pricing.json `trade_search_names`)."""
 
     @classmethod
     def from_file(cls, path: Path = PRICING_FILE,
@@ -61,7 +75,9 @@ class ExchangeIds:
             names = json.loads(names_path.read_text(encoding="utf-8"))["names"]
         except FileNotFoundError:   # not generated yet (1.0.1.46, as PricingConfig.from_file)
             names = {}
-        by_name = {name: item_id for item_id, name in names.items()}
+        trade_only = trade_search_patterns(cx)
+        by_name = {name: item_id for item_id, name in names.items()
+                   if not _trade_only(trade_only, name)}
         manual = {k: v for k, v in cx.get("manual_names", {}).items() if not k.startswith("_")}
         by_name.update(manual)
         rules = []
@@ -69,10 +85,12 @@ class ExchangeIds:
             verified = r.get("verified", "all")
             rules.append(IdRule(re.compile(r["pattern"]), r["id"],
                                 None if verified == "all" else frozenset(map(str, verified))))
-        return cls(by_name, tuple(rules), frozenset(manual))
+        return cls(by_name, tuple(rules), frozenset(manual), trade_only)
 
     def match(self, name: str) -> ExchangeMatch | None:
         """The exchange id for an item's name (its base type for currency-like items)."""
+        if _trade_only(self.trade_only, name):
+            return None
         for rule in self.rules:
             if m := rule.pattern.fullmatch(name):
                 value = m.group(1)
@@ -95,15 +113,18 @@ class ExchangeCatalogue:
     """Trade-site currency id ('exalted') -> name ('Exalted Orb'), from the Currency group."""
 
     @classmethod
-    def from_data(cls, data: Mapping, exclude_groups: Iterable[str] = ()) -> "ExchangeCatalogue":
+    def from_data(cls, data: Mapping, exclude_groups: Iterable[str] = (),
+                  trade_only: Iterable[re.Pattern] = ()) -> "ExchangeCatalogue":
+        """trade_only: names left out though listed (1.0.6.4, `trade_search_names`)."""
         names, currencies = set(), {}
+        trade_only = tuple(trade_only)
         excluded = set(exclude_groups)
         for group in data.get("result") or ():
             for entry in group.get("entries") or ():
                 text = entry.get("text")
                 if not text:
                     continue
-                if group.get("id") not in excluded:
+                if group.get("id") not in excluded and not _trade_only(trade_only, text):
                     names.add(text)
                 if group.get("id") == "Currency" and entry.get("id"):
                     currencies[entry["id"]] = text
@@ -113,7 +134,7 @@ class ExchangeCatalogue:
     def from_file(cls, path: Path, pricing_file: Path = PRICING_FILE) -> "ExchangeCatalogue":
         cx = json.loads(pricing_file.read_text(encoding="utf-8"))["currency-exchange"]
         return cls.from_data(json.loads(path.read_text(encoding="utf-8")),
-                             cx.get("catalogue_exclude_groups", ()))
+                             cx.get("catalogue_exclude_groups", ()), trade_search_patterns(cx))
 
     def match(self, name: str) -> ExchangeMatch | None:
         """An exchange item without a known id (ExchangeIds found none)."""

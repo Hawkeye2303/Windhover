@@ -55,6 +55,7 @@ from PySide6.QtWidgets import (
 from . import ingame, kit, theme, themes
 from ..number_format import plain
 from .build_panel import BuildPanel, slot_words, tone_colour
+from .fresh_show import show_fresh
 from .outside_click import OutsideClicks
 from .price_window import OPEN_LISTING_TIP, PANEL_MARGINS, WIDTH
 
@@ -453,7 +454,7 @@ class CompareWindow(QWidget):
         self._width_floor = WIDTH
         self.build._body([])
         self._fit()
-        self.show()
+        show_fresh(self)   # 1.0.6.5: never the previous item's picture for a frame
         self.raise_()   # on top, never activated: the game keeps focus and the hotkeys
         self.start_watching()
         QTimer.singleShot(0, self, self._refit)

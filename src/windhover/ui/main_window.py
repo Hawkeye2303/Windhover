@@ -25,6 +25,7 @@ from .pages.regex import RegexPage
 from .pages.runs import RunsPage
 from .pages.session import SessionPage
 from .pages.settings import SettingsPage
+from .character_hint import CharacterHint
 from .update_banner import UpdateBanner
 
 LIVE_REFRESH_MS = 1000
@@ -107,6 +108,10 @@ class MainWindow(QWidget):
         column.setSpacing(0)
         if self.update_banner is not None:
             column.addWidget(self.update_banner)
+        # "New character seen" (feature/char-suggestions): once per name, main window only
+        self.character_hint = CharacterHint(app) if hasattr(app, "character_hint") else None
+        if self.character_hint is not None:
+            column.addWidget(self.character_hint)
         # the room above the pages for the Yule theme's swags (ui/festive.py sets its height:
         # 0 without them)
         self.garland_room = QWidget(objectName="garlandRoom")
@@ -155,6 +160,8 @@ class MainWindow(QWidget):
         room = self._nav.footprint()
         banner = self.update_banner
         tall = banner.sizeHint().height() if banner is not None and banner.wanted() else 0
+        hint = getattr(self, "character_hint", None)
+        tall += hint.sizeHint().height() if hint is not None and hint.chain is not None else 0
         tall += self.garland_room.maximumHeight() if hasattr(self, "garland_room") else 0
         self.stack.setMinimumSize(MIN_SIZE[0] - room.width(), MIN_SIZE[1] - room.height() - tall)
 
@@ -163,6 +170,13 @@ class MainWindow(QWidget):
         if self.update_banner is None:
             return
         self.update_banner.refresh()
+        self._fit_minimum()
+
+    def refresh_character_hint(self) -> None:
+        """The hint after a scan, Add, Not me or its ✕ (the app calls it), and on show."""
+        if self.character_hint is None:
+            return
+        self.character_hint.refresh()
         self._fit_minimum()
 
     def set_theme(self, key: str) -> None:
@@ -249,6 +263,7 @@ class MainWindow(QWidget):
         super().showEvent(event)
         self.current_page().refresh()
         self.update_status()
+        self.refresh_character_hint()
         self.timer.start()
 
     def hideEvent(self, event) -> None:

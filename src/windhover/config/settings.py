@@ -129,6 +129,17 @@ DISCORD_KEYS = ("discord_presence", "discord_show_time", "discord_show_character
                 "playing_as")
 """Settings → Discord (feature/discord-presence): Rich Presence and its parts."""
 
+CHARACTER_SUGGESTION_KEYS = ("hidden_characters", "character_hints_shown")
+"""Settings → Tracking's "Seen in your log" (feature/char-suggestions,
+docs/discord-presence.md "Seen in your log"): the names hidden with "Not me" and the names
+the main window's hint was shown for."""
+
+CHARACTER_PICKER_KEYS = ("characters", "seen_leagues")
+"""The character picker (feature/char-suggestions, docs/discord-presence.md "The character
+picker"): My characters as records with the league the user picked (`characters`; the
+names are still written to `my_characters` for older versions), and league picks for names
+not in My characters (`seen_leagues`)."""
+
 NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("v0.64.0", ("upgrade_show_worse",)), ("v0.74.0", ("first_notice_shown",)),
                  ("v0.75.0", ("update_check_daily", "update_last_check", "update_repository")),
@@ -142,7 +153,8 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("1.0.2.15", ("price_req_level_ticked",)),
                  ("1.0.4.5", ("update_check_periodic",)),
                  ("1.0.4.6", ("update_notified_version",)),
-                 ("1.0.5.2", DISCORD_KEYS))
+                 ("1.0.5.2", DISCORD_KEYS),
+                 ("1.0.6.8", CHARACTER_SUGGESTION_KEYS + CHARACTER_PICKER_KEYS))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -165,7 +177,12 @@ minutes; main 1.0.4 ignores and keeps it, and checks only at start). 1.0.4.6:
 1.0.4 ignores and keeps it). 1.0.5.2 (`feature/discord-presence`, merged for 1.0.6;
 its label was `discord-presence`): the six `discord_` keys and `playing_as` (Settings →
 Discord and "Playing as", docs/discord-presence.md; main 1.0.5 ignores and keeps them,
-and never talks to Discord)."""
+and never talks to Discord). 1.0.6.8 (`feature/char-suggestions`, merged for 1.0.7; its labels were
+`char-suggestions` and `char-picker`): `hidden_characters` and `character_hints_shown` ("Seen
+in your log"; main 1.0.6 ignores and keeps them, and lists no names), `characters` and
+`seen_leagues` (the character picker; `my_characters` is still written with the names, so
+main 1.0.6 reads My characters as before and ignores and keeps the two keys; an edit 1.0.6
+makes to My characters wins at the next load here, the leagues kept by name)."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -510,6 +527,22 @@ class Settings:
     discord_defaults_given: bool = False
     """The presence was turned on once: its first turn-on ticks the area, the timer and the
     button (FIRST_ON_PARTS in ui/app.py); from then on the parts stay as the user set them."""
+    hidden_characters: list[str] = field(default_factory=list)
+    """Names hidden from "Seen in your log" with "Not me", as the log wrote them: never listed
+    or hinted again, their level chain deleted from the database; "Show again" undoes it
+    (feature/char-suggestions). Never in an export or a diagnostics copy."""
+    character_hints_shown: list[str] = field(default_factory=list)
+    """Casefolded names the main window's "New character seen" hint was shown for: once per
+    name."""
+    characters: list[dict] = field(default_factory=list)
+    """My characters as records, {"name", "league"} (the league the user picked in the
+    character picker; "" = the app's guess from when it was first seen): the storage of the
+    picker (feature/char-suggestions). `my_characters` stays the list of names the rest of
+    the app reads and is written beside it for older versions; `sync_characters` keeps the
+    two the same (an older version's edit of `my_characters` wins, leagues kept by name)."""
+    seen_leagues: dict = field(default_factory=dict)
+    """League picks for names not in My characters (casefolded name → league): moved into
+    `characters` on Add, back here on Remove, dropped on Not me."""
     playing_as: dict = field(default_factory=dict)
     """The character being played, {"name", "at"} (live.CurrentCharacter): the pick in the
     Session page's or the tray's "Playing as", or the last of My characters a level-up, death
@@ -607,6 +640,13 @@ class Settings:
         from ..migration import update_settings
         update_settings(settings)   # values of older versions (a saved issues-page contact)
         settings.my_characters = [str(n).strip() for n in settings.my_characters if str(n).strip()]
+        if "characters" not in data:   # the comma list's names, into the new storage
+            settings.characters = [{"name": n, "league": ""} for n in settings.my_characters]
+        settings.sync_characters()
+        for key in CHARACTER_SUGGESTION_KEYS:   # a hand-edited file: names only
+            value = getattr(settings, key)
+            setattr(settings, key, [str(n).strip() for n in value if str(n).strip()]
+                    if isinstance(value, list) else [])
         settings.pob_idle_minutes = pob_keep_minutes(settings.pob_idle_minutes)
         if not settings.pob_keep_chosen and settings.pob_idle_minutes == 10.0:
             settings.pob_idle_minutes = POB_KEEP_DEFAULT   # the old default, never picked
@@ -663,6 +703,7 @@ class Settings:
         version doesn't know (from a newer version) are kept, not dropped; those of removed
         features (`REMOVED_KEYS`) are dropped."""
         path.parent.mkdir(parents=True, exist_ok=True)
+        self.sync_characters()   # My characters' records and names the same on disk
         data = asdict(self)
         _backup_before_new_format(path)   # v0.50 (log_point)
         on_disk, full = _read_json(path), _read_json(full_copy_path(path))
@@ -680,6 +721,48 @@ class Settings:
             tmp = target.with_suffix(".tmp")
             tmp.write_text(text, encoding="utf-8")
             tmp.replace(target)
+
+    def sync_characters(self) -> None:
+        """`characters` (records) follows `my_characters` (names, the list the app and older
+        versions edit): a name's league is kept by name; a new name takes its pick from
+        `seen_leagues`; a removed name's pick goes back there. Hand-edited values are cleaned
+        (a record needs a name; leagues are text)."""
+        leagues: dict[str, str] = {}
+        for record in self.characters if isinstance(self.characters, list) else []:
+            if isinstance(record, dict) and str(record.get("name", "")).strip():
+                leagues[str(record["name"]).strip().casefold()] = str(record.get("league") or "")
+        given = self.seen_leagues if isinstance(self.seen_leagues, dict) else {}
+        seen = {str(k).casefold(): str(v) for k, v in given.items() if v}
+        mine = [str(n).strip() for n in self.my_characters if str(n).strip()]
+        keys = {n.casefold() for n in mine}
+        records = []
+        for name in mine:
+            key = name.casefold()
+            picked_while_seen = seen.pop(key, "")   # a mine name never stays in Seen's picks
+            records.append({"name": name, "league": leagues.get(key) or picked_while_seen})
+        for key, league in leagues.items():   # removed from My characters: back to Seen
+            if key not in keys and league:
+                seen[key] = league
+        self.my_characters, self.characters, self.seen_leagues = mine, records, seen
+
+    def league_pick(self, name: str) -> str:
+        """The league the user picked for a character ("" = none: the app guesses)."""
+        key = name.casefold()
+        for record in self.characters:
+            if record["name"].casefold() == key:
+                return record["league"]
+        return self.seen_leagues.get(key, "")
+
+    def set_league_pick(self, name: str, league: str) -> None:
+        key, league = name.casefold(), league.strip()
+        for record in self.characters:
+            if record["name"].casefold() == key:
+                record["league"] = league
+                return
+        if league:
+            self.seen_leagues[key] = league
+        else:
+            self.seen_leagues.pop(key, None)
 
     def resolve_pob_folder(self) -> Path | None:
         """The chosen PoB folder, or its usual place if that exists."""

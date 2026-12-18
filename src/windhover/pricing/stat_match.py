@@ -190,6 +190,9 @@ class MatchingRules:
     level_ranges: dict[str, tuple[int, int]] = field(default_factory=dict)
     """A level chip's slider range, lowest and highest (1.0.3.1: 'gem_level', 'ilvl',
     'req_level', 'area_level', 'skill'; sources in data/trade_matching.json)."""
+    opposite_exact: dict[str, str] = field(default_factory=dict)
+    """1.0.6.6: more opposite words (item line -> stat text, value negated), tried only at
+    the exact level after every form as written ('fewer' -> 'additional')."""
 
     @classmethod
     def from_file(cls, path: Path = MATCHING_FILE,
@@ -226,7 +229,8 @@ class MatchingRules:
                    {k: tuple(v) for k, v in plain(d.get("number_filters", {})).items()},
                    plain(d.get("granted_skill", {})),
                    {k: (int(v[0]), int(v[1]))
-                    for k, v in plain(d.get("level_ranges", {})).items()})
+                    for k, v in plain(d.get("level_ranges", {})).items()},
+                   plain(d.get("opposite_exact", {})))
 
     def prefers_local(self, text: str, item_class: str | None) -> bool:
         """Use 'text (Local)' before 'text' on this class: attack stats on weapons only,
@@ -554,8 +558,12 @@ class TradeStats:
         negate = any(re.search(rf"\b{re.escape(w)}\b", template)
                      and re.search(rf"\b{re.escape(r)}\b", text)
                      and not re.search(rf"\b{re.escape(w)}\b", text)
-                     for w, r in self.rules.negate.items())
+                     for w, r in self._opposites())
         return _Hit(stat_id, text, negate, None, "evidence")
+
+    def _opposites(self):
+        """Every opposite word pair: 'negate''s, then 'opposite_exact''s (1.0.6.6)."""
+        return [*self.rules.negate.items(), *self.rules.opposite_exact.items()]
 
     def _result(self, hits: list[_Hit], evidence: Mapping[str, int] | None = None,
                 template: str = "") -> StatMatch | None:
@@ -614,6 +622,13 @@ class TradeStats:
                     yield swapped, True, None, "exact"
         if base != text or base.startswith("#"):   # a few site texts keep the '+'
             yield "+" + base, False, None, "exact"
+        # 1.0.6.6: the other opposite words, only now (nothing above is on the site), and
+        # only a text the site lists exactly (_exact's lookup): never a guess
+        for variant in self._singular(base):
+            for word, replacement in self.rules.opposite_exact.items():
+                swapped = re.sub(rf"\b{re.escape(word)}\b", replacement, variant)
+                if swapped != variant:
+                    yield swapped, True, None, "exact"
 
     def _singular(self, text: str) -> list[str]:
         out = [text]
