@@ -69,7 +69,7 @@ The pictures use made-up runs, builds and prices.
 - The map timer pauses while you are in your hideout or a town (a switch in Settings); the session still counts that time.
 - Sessions and runs kept on your PC; maps played while the app was closed (up to 7 days) are added at the next start.
 - "Playing as" on the Session page and in the tray menu: the character you're playing, which follows your level-ups, deaths and your own local chat, or is picked by hand. Add your characters in Settings → Tracking → Manage characters: it also lists the characters found in your game log, marks the ones likely yours, and keeps a league for each of yours. Each character's level and class come from the whole game log.
-- Optional Discord status (Settings → Discord, off by default): your character's level and class, the area, your play time and a Get Windhover button on your Discord profile. It talks only to the Discord app on your PC, never over the internet.
+- Optional Discord status (Settings → Discord, off by default): your character's level and class, the area (in a map with its area level), your play time, optionally your maps this session, and a Get Windhover button on your Discord profile. It talks only to the Discord app on your PC, never over the internet.
 
 **Price checks**
 - Ctrl+D on any item: its stats as filters, one trade search, the 10 cheapest listings and an estimate; "Load 10 more" at the end of the list for the next 10. Gem, item, skill, area and an optional required level as filters too, each with a min and a max set in a small panel under its chip.
@@ -169,7 +169,7 @@ it. The details: [docs/rules.md](docs/rules.md).
 - **It never reads the game's memory or the game's files**, and injects nothing into the game. From the game it reads its log file.
 - **The screen only with the Runeshape option on** (Settings → Hotkeys, under the price key; off by default): once per press of the price key, one picture of the game window's left part, where the Runeshape panel is. The picture stays in memory and is dropped after the read.
 - **Price checks use the trade site's own search**, the way your browser does. It isn't an official, documented API. Windhover searches only when you press the price key or click, follows the limits the site sends in its answers and sends no login cookie.
-- **Discord only with its option on** (Settings → Discord; off by default): your character's level and class, the area's name and your play time, all from the game's log, sent only to the Discord app on your PC through its local connection, never over the internet. Cleared when the game or Windhover closes.
+- **Discord only with its option on** (Settings → Discord; off by default): your character's level and class, the area's name and level, your play time and, if you choose, your maps this session, all from the game's log, sent only to the Discord app on your PC through its local connection, never over the internet. Cleared when the game or Windhover closes.
 - **Everything stays on your PC.** No account, no login, no telemetry.
 
 The in-app page "What this tool reads" lists everything it reads, sends and writes, and
@@ -266,8 +266,11 @@ signature that the app's updater checks.
 Logged out, the trade site refuses some searches the app would like to run (Best mix's
 weighted searches above all). The optional browser extension in `extension/` passes the
 listings your own, logged-in browser loaded back to the app, which compares them with your
-build like its own results. It sends no request of its own, never clicks, searches or
-whispers, never reads cookies, ignores live searches and works only on
+build like its own results; only for a search Windhover opened itself ("Open this search on
+the trade site"), never for a search you open. It also puts small **Compare** and **Copy for
+PoB** buttons under every listing: Compare shows the item against your build, Copy for PoB puts
+it on the clipboard for Path of Building. It sends no request of its own, never clicks,
+searches or whispers, never reads cookies, ignores live searches and works only on
 the Path of Exile 2 trade site's search pages (`www.pathofexile.com/trade2/search/poe2`);
 everywhere else it does nothing and its icon is grey.
 

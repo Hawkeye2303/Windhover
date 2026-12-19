@@ -174,6 +174,13 @@ class OverlayApp:
         self.startup = startup if startup is not None else StartWithWindows()
         self.main_window = None   # built on first open
         self._browser_inbox = None   # the browser extension's messages (v0.74.0)
+        # feature/trade-site-compare: a Compare click in the browser places the comparison
+        # at the browser's right edge (tests give a stand-in rectangle), Copy for PoB writes
+        # the clipboard (tests give a stand-in writer)
+        self.browser_rect_source = None
+        self.clipboard_write = None
+        self._clipboard_owner = None
+        self._compare_near = None
         self._shipped_extension: str | None = None   # its shipped version (1.0.1.14)
         self._extension_note_shown = False   # the once-after-an-update note this session
         self._browser_install = None
@@ -715,6 +722,11 @@ class OverlayApp:
         used (else the price window's)."""
         self._compare_generation += 1
         window = self.compare_window_widget()
+        near, self._compare_near = self._compare_near, None
+        if near is not None:            # a Compare click in the browser
+            window.place_beside_browser(near)
+        elif window.from_browser:       # anything else: the usual place and close rules
+            window.leave_browser(self._compare_position())
         window.gen = self._compare_generation
         window.item_text, window.source = text, source
         window.listing = listing if source == "listing" else None
@@ -2158,10 +2170,12 @@ class OverlayApp:
         QDesktopServices.openUrl(QUrl.fromEncoded(url.encode("ascii"), QUrl.ParsingMode.StrictMode))
         return True
 
-    def open_search(self, query) -> str:
+    def open_search(self, query, marker: str = "") -> str:
         """"Open this search on the trade site" (the upgrade search, v0.51.0): the query in
         the search page's address (`?q=`), opened once in the user's browser; the browser,
-        not this tool, then sends the search. "" when it opened, else why not."""
+        not this tool, then sends the search. `marker`: the one-time marker that lets the
+        browser extension pass this search's listings back (browser/inbox.py). "" when it
+        opened, else why not."""
         from PySide6.QtCore import QUrl
         from PySide6.QtGui import QDesktopServices
         from ..pricing.upgrade_query import search_url
@@ -2169,7 +2183,7 @@ class OverlayApp:
         if problem:
             return problem
         try:
-            url = search_url(self.trade_limiter()[1], self.pricing_league(), query)
+            url = search_url(self.trade_limiter()[1], self.pricing_league(), query, marker)
         except ValueError as exc:   # never opened: something about it wasn't right
             print(f"open search on trade site: not opened ({exc})", file=sys.stderr)
             return "This search can't be opened on the trade site."
@@ -2214,11 +2228,13 @@ class OverlayApp:
 
     def receive_browser(self, message) -> None:
         """One message from the browser extension's native host, already checked against
-        the strict format by the pipe (None: it didn't fit and was dropped). A search is
-        noted (and matched with a search opened from Find upgrades); listings go to the
-        Find upgrades panel when it is open for the slot of the search they belong to,
-        otherwise to the Build page's "From the browser" list. Nothing is sent anywhere
+        the strict format by the pipe (None: it didn't fit and was dropped). A search and
+        its listings are taken only with a live marker this app issued when it opened that
+        search in the browser (feature/trade-site-compare, browser/inbox.py); the listings
+        go to the Find upgrades panel when it is open for that search's slot, else nowhere.
+        Without such a marker they are refused (counted only). Nothing is sent anywhere
         and nothing is written to disk."""
+        from ..browser import messages
         inbox = self.browser_inbox()
         if message is None:
             inbox.dropped += 1
@@ -2232,6 +2248,9 @@ class OverlayApp:
             inbox.touch()
             self._browser_changed(listings=False)
             return
+        if kind in messages.CLICK_TYPES:   # feature/trade-site-compare: a button's click
+            self.browser_click(message)
+            return
         if kind == "search":
             inbox.on_search(message)
             self._browser_changed(listings=False)
@@ -2239,14 +2258,77 @@ class OverlayApp:
         if kind != "listings":
             return
         found, listings = inbox.on_listings(message)
+        if found is None:   # not asked for by this app: refused, counted only
+            self._browser_changed(listings=False)
+            return
         if listings:
             panel = self._open_upgrade_panel()
-            if (found.opened is not None and panel is not None and panel.target is not None
+            if (panel is not None and panel.target is not None
                     and panel.target.key == found.opened.slot_key):
                 panel.add_browser_listings(found, listings)
             else:
-                inbox.keep_loose(found, listings)
+                inbox.unshown += len(listings)
+        self._browser_changed(listings=False)
+
+    def browser_click(self, message: dict) -> None:
+        """The extension's Compare or Copy for PoB button, clicked on one trade listing
+        (feature/trade-site-compare): the listing came with the click, from the JSON the page
+        had loaded; nothing is requested. Compare: the build comparison window at the
+        browser's right edge, without focus, and the listing on top of the Build page's
+        Browser tab (the Compare history). Copy for PoB: its item text on the clipboard
+        (one write for the click). Works with the game closed: no hotkey, no game check."""
+        inbox = self.browser_inbox()
+        listing = inbox.clicked_listing(message)
+        if listing is None:
+            self._browser_changed(listings=False)
+            return
+        if message["type"] == "copy":
+            self.copy_listing_for_pob(listing)
+            return
+        inbox.add_history(message["league"], listing)
+        self._compare_near = self.browser_window_rect()
+        self.compare_listing(listing)
+        self._compare_near = None
         self._browser_changed()
+
+    def browser_window_rect(self):
+        """The browser window in front, as a rectangle in Qt's coordinates (its size and
+        position only), or None when the window in front isn't a Chromium browser's (Chrome,
+        Edge and Brave share the class): then the comparison opens at its usual place."""
+        if self.browser_rect_source is not None:
+            return self.browser_rect_source()
+        from PySide6.QtGui import QGuiApplication
+        if QGuiApplication.platformName() != "windows":
+            return None
+        from ..hotkeys.win32 import foreground_window_rect
+        from .compare_window import BROWSER_CLASSES, logical_rect
+        found = foreground_window_rect()
+        if found is None or found[0] not in BROWSER_CLASSES:
+            return None
+        return logical_rect(found[1])
+
+    def copy_listing_for_pob(self, listing) -> bool:
+        """Copy for PoB: the listing's item as the game's advanced copy text, the way Path of
+        Building reads it (items/from_listing.py, then pob/rules.py to_pob_text: the text the
+        build comparison gives PoB), written to the clipboard once. Nothing is read. False
+        when the item can't be written (unidentified) or Windows kept the clipboard busy."""
+        from ..items.from_listing import ListingTextError, listing_text
+        from ..pob.rules import to_pob_text
+        try:
+            text = to_pob_text(listing_text(listing.item))
+        except ListingTextError as exc:
+            print(f"copy for PoB: not copied ({exc})", file=sys.stderr)
+            return False
+        except Exception:   # noqa: BLE001  (odd data from the site, review C-1: not copied)
+            print("copy for PoB: not copied (odd data from the site)", file=sys.stderr)
+            return False
+        write = self.clipboard_write
+        if write is None:
+            from ..hotkeys.clipboard import write_clipboard_text as write
+        if self._clipboard_owner is None:   # Windows wants an owner window: ours, never shown
+            from PySide6.QtWidgets import QWidget
+            self._clipboard_owner = QWidget()
+        return bool(write(int(self._clipboard_owner.winId()), text))
 
     def _open_upgrade_panel(self):
         """The Find upgrades panel when it is open (also behind the browser), else None."""
@@ -3686,7 +3768,8 @@ class OverlayApp:
         from ..discord_presence.presence import Parts
         s = self.settings
         return Parts(session_time=s.discord_show_time, character=s.discord_show_character,
-                     area=s.discord_show_area, button=s.discord_show_button)
+                     area=s.discord_show_area, button=s.discord_show_button,
+                     area_level=s.discord_show_area_level, map_count=s.discord_show_map_count)
 
     def discord_facts(self):
         """What the tracker already knows, for Discord: nothing is read for it. Not playing
@@ -3698,9 +3781,11 @@ class OverlayApp:
             return Facts()
         current = self.live.current_record() if self.live is not None else None
         level_up = current[1] if current else None
+        maps = sum(1 for r in tracker.session.runs if r.run_type == "map")   # as summarize
         return Facts(playing=True, session_start=tracker.session.started_at,
                      in_area=tracker.location_category is not None,
                      area_category=tracker.location_category, area_name=tracker.location_name,
+                     area_level=tracker.location_level, maps=maps,
                      level=level_up.level if level_up else None,
                      char_class=level_up.char_class if level_up else None)
 

@@ -1,24 +1,35 @@
 """Which search a browser message belongs to, in memory only (v0.74.0). Qt-free.
 
-- **Opened searches:** each click on "Open this search on the trade site" (Find upgrades)
-  is noted with the query it put into the address, the league, the slot and the panel's
-  settings: at most 10, for 3 hours.
-- **A search the page ran** belongs to an opened one when the page was opened with that
-  exact query (`?q=`, the extension reads it once at the page's start: the JSON this app
-  wrote), else when the query the page sent has the same stats, groups, weights, type and
-  category (the page may write the same query a little differently). Otherwise it is one of
-  the user's own searches.
-- **Listings** of a search are parsed like the app's own (pricing/trade.py parse_listing),
-  marked "browser", and each listing id is taken once per search (the page may fetch it
-  again). Those that don't go to the Find upgrades panel are kept in the Build page's
-  "From the browser" list: at most 50, newest first, gone when the app closes or on Clear.
+**Markers** (`feature/trade-site-compare`, the user's design of 2026-12-18): listings come
+to the app only when it asked for them.
+- Each "Open this search on the trade site" (Find upgrades, a mix's ↗, Best mix's Search
+  with the extension in use) gets a new one-time marker (`new_marker`, 22 random characters)
+  that the app puts into the address's fragment (`#windhover-ask=<marker>`: the trade site
+  never receives a fragment). The opened search is noted with it: at most 10.
+- The extension passes a search and its listings only from a page opened with a marker,
+  and only for that page's first search; the marker rides along on every message.
+- The app takes a search only with a marker it issued and that is still live: unused, its
+  first search must come within `MARKER_FIRST` (2 minutes); that search binds it, and from
+  then on only that search id is accepted (the site's Load more fetches the same id), for
+  `MARKER_IDLE` (30 minutes) after the last listings. A second search with the same marker
+  (a reload, a changed search, the address copied) is refused. A new search opened for the
+  same slot, or the panel moving to another slot, retires the slot's older markers at once.
+- Everything else (any trade page the user opened, an old or forged marker) is refused and
+  only counted (`refused`).
 
-Nothing here is written to disk; the seller's name stays with the listing in memory, as
-for the app's own searches.
+**The Compare history** (the Build page's Browser tab, since `feature/trade-site-compare`):
+the listings the user clicked **Compare** on in the browser, newest first, at most 50, each
+reopening its comparison; gone when the app closes or on Clear. (Before, the tab held every
+listing of the user's own searches.)
+
+Listings are parsed like the app's own (pricing/trade.py parse_listing), marked "browser",
+and each listing id is taken once per search (the page may fetch it again). Nothing here is
+written to disk; the seller's name stays with the listing in memory, as for the app's own
+searches.
 """
 from __future__ import annotations
 
-import json
+import secrets
 import time
 from collections import Counter, OrderedDict
 from dataclasses import dataclass, field, replace
@@ -27,59 +38,24 @@ from typing import Any, Callable
 from . import messages
 
 MAX_OPENED = 10
-OPENED_FOR = 3 * 3600.0
+MARKER_FIRST = 120.0
+"""Seconds an issued marker waits for its page's first search."""
+MARKER_IDLE = 30 * 60.0
+"""Seconds a bound marker stays live after its last listings (or its search)."""
 MAX_SEARCHES = 50
-MAX_LOOSE = 50
+MAX_HISTORY = 50
 SOURCE = "browser"
-
-
-def canonical(query: Any) -> str:
-    return json.dumps(query, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-
-
-def fingerprint(body: Any) -> tuple | None:
-    """What makes a search this search, however the page writes it: the base type and
-    name, the category and rarity, and each stat group's type with its stats (and
-    weights). None when there is nothing to tell it by."""
-    if not isinstance(body, dict):
-        return None
-    query = body.get("query")
-    if not isinstance(query, dict):
-        return None
-    filters = query.get("filters") if isinstance(query.get("filters"), dict) else {}
-    type_filters = (filters.get("type_filters") or {}).get("filters") or {} \
-        if isinstance(filters.get("type_filters"), dict) else {}
-
-    def option(name: str):
-        value = type_filters.get(name) if isinstance(type_filters, dict) else None
-        return value.get("option") if isinstance(value, dict) else None
-
-    groups = []
-    for group in query.get("stats") or []:
-        if not isinstance(group, dict) or group.get("disabled") is True:
-            continue
-        stats = []
-        for f in group.get("filters") or []:
-            if not isinstance(f, dict) or f.get("disabled") is True or "id" not in f:
-                continue
-            value = f.get("value") if isinstance(f.get("value"), dict) else {}
-            weight = value.get("weight")
-            stats.append((str(f["id"]), round(float(weight), 4)
-                          if isinstance(weight, (int, float)) else None))
-        if stats:
-            groups.append((str(group.get("type")), tuple(sorted(stats))))
-    print_ = (query.get("type"), query.get("name"), option("category"), option("rarity"),
-              tuple(sorted(groups)))
-    return print_ if any(print_[:4]) or groups else None
 
 
 @dataclass
 class OpenedSearch:
-    """One "Open this search on the trade site" click."""
+    """One "Open this search on the trade site" click, with its marker."""
     query: dict
     """The TradeQuery's JSON as put into the address (`?q=`)."""
     league: str
     slot_key: str
+    marker: str = ""
+    """The one-time marker in the address's fragment (`Inbox.new_marker`)."""
     mode: str = "normal"
     name: str = ""
     tip: str = ""
@@ -87,6 +63,10 @@ class OpenedSearch:
     sent: object = None
     """The TradeQuery itself (the mix's ↗ opens it again)."""
     at: float = 0.0
+    search_id: str | None = None
+    """The trade site's id of the page's first search: the only one this marker accepts."""
+    last: float = 0.0
+    """When its search or listings last came (the idle time counts from here)."""
 
 
 @dataclass
@@ -106,13 +86,19 @@ class Inbox:
         self.clock = clock
         self.opened: list[OpenedSearch] = []
         self.searches: OrderedDict[str, BrowserSearch] = OrderedDict()
-        self.loose: list[tuple[BrowserSearch, object]] = []
-        """The Build page's list: (search, Listing), newest first."""
+        self.history: list[tuple[str, object]] = []
+        """The Build page's Browser tab: (league, Listing) compared from the browser,
+        newest first."""
         self.last_contact: float | None = None
         self.received = 0
         """Listings received since the app started."""
         self.dropped = 0
         """Messages that didn't fit the format."""
+        self.refused = 0
+        """Search and listings messages without a live marker of this app's (refused)."""
+        self.unshown = 0
+        """Listings of a marked search that came while its Find upgrades panel was closed
+        or on another slot (dropped: the app asked for them for that panel only)."""
         self.extension_version: str | None = None
         """The version the running extension told (1.0.1.14, messages.py "version"); None
         until it does (an extension from before 1.0.1.14 never does)."""
@@ -120,36 +106,57 @@ class Inbox:
         """Listings skipped because the app can't read their item (review C-1): reason ->
         count (messages.item_problem's words)."""
 
-    # ---- opened from the app ----
+    # ---- opened from the app: the markers ----
+
+    @staticmethod
+    def new_marker() -> str:
+        """A one-time marker for the address's fragment (22 random URL-safe characters)."""
+        return secrets.token_urlsafe(16)
 
     def note_opened(self, opened: OpenedSearch) -> None:
-        opened.at = self.clock()
-        text = canonical(opened.query)
-        self.opened = [o for o in self.opened if canonical(o.query) != text
-                       or o.slot_key != opened.slot_key] + [opened]
+        """A search was opened in the browser with `opened.marker`: the slot's older
+        markers are retired (the panel moved on to this search)."""
+        opened.at = opened.last = self.clock()
+        opened.search_id = None
+        self.opened = [o for o in self.opened if o.slot_key != opened.slot_key
+                       and o.marker != opened.marker] + [opened]
         self.opened = self.opened[-MAX_OPENED:]
+
+    def retire_slot(self, slot_key: str) -> None:
+        """The Find upgrades panel moved to another slot (or closed): that slot's markers
+        accept nothing more."""
+        self.opened = [o for o in self.opened if o.slot_key != slot_key]
+
+    def _alive(self, o: OpenedSearch, now: float) -> bool:
+        if o.search_id is None:
+            return now - o.at <= MARKER_FIRST
+        return now - o.last <= MARKER_IDLE
 
     def _live_opened(self) -> list[OpenedSearch]:
         now = self.clock()
-        self.opened = [o for o in self.opened if now - o.at <= OPENED_FOR]
-        return list(reversed(self.opened))   # the newest first
+        self.opened = [o for o in self.opened if self._alive(o, now)]
+        return list(self.opened)
 
-    def match(self, league: str, page_q: str | None, body: Any) -> OpenedSearch | None:
-        candidates = [o for o in self._live_opened()
-                      if o.league.casefold() == (league or "").casefold()]
-        if page_q:
-            try:
-                text = canonical(json.loads(page_q))
-            except ValueError:
-                text = None
-            for o in candidates:
-                if text is not None and canonical(o.query) == text:
-                    return o
-        mark = fingerprint(body)
-        if mark is not None:
-            for o in candidates:
-                if fingerprint(o.query) == mark:
-                    return o
+    def asked(self, marker: str, league: str, search_id: str,
+              bind: bool = False) -> OpenedSearch | None:
+        """The opened search this marker belongs to when the app issued it, it is still
+        live, the league is the same and the search is its own (`bind`: a search message
+        binds an unused marker to its search id). None: refused."""
+        if not marker:
+            return None
+        for o in self._live_opened():
+            if not secrets.compare_digest(o.marker, marker):
+                continue
+            if o.league.casefold() != (league or "").casefold():
+                return None
+            if o.search_id is None:
+                if not bind:
+                    return None
+                o.search_id = search_id
+            elif o.search_id != search_id:
+                return None
+            o.last = self.clock()
+            return o
         return None
 
     # ---- messages ----
@@ -157,32 +164,44 @@ class Inbox:
     def touch(self) -> None:
         self.last_contact = time.time()
 
-    def on_search(self, message: dict) -> BrowserSearch:
+    def on_search(self, message: dict) -> BrowserSearch | None:
+        """A marked page's search: noted for its opened search, or None (refused)."""
         self.touch()
+        opened = self.asked(message.get("marker", ""), message["league"],
+                            message["search_id"], bind=True)
+        if opened is None:
+            self.refused += 1
+            return None
         found = self.searches.get(message["search_id"])
-        opened = self.match(message["league"], message.get("page_q"), message.get("query"))
         if found is None:
             found = BrowserSearch(message["search_id"], message["league"])
             self.searches[found.search_id] = found
         found.total = int(message["total"])
-        found.opened = opened or found.opened
+        found.opened = opened
         found.at = self.clock()
         self.searches.move_to_end(found.search_id)
         while len(self.searches) > MAX_SEARCHES:
             self.searches.popitem(last=False)
         return found
 
-    def on_listings(self, message: dict) -> tuple[BrowserSearch, list]:
-        """The search (known, or a new one without a match: the extension may have missed
-        its start) and its listings not taken before, as Listings marked "browser"."""
+    def on_listings(self, message: dict) -> tuple[BrowserSearch | None, list]:
+        """The marked search and its listings not taken before, as Listings marked
+        "browser"; (None, []) when the marker isn't a live one of this app's for this
+        search (refused)."""
         from ..pricing.trade import parse_listing
         self.touch()
+        opened = self.asked(message.get("marker", ""), message["league"],
+                            message["search_id"])
+        if opened is None:
+            self.refused += 1
+            return None, []
         found = self.searches.get(message["search_id"])
-        if found is None:
+        if found is None:   # the extension's search message was missed: the marker says it
             found = BrowserSearch(message["search_id"], message["league"], at=self.clock())
             self.searches[found.search_id] = found
             while len(self.searches) > MAX_SEARCHES:
                 self.searches.popitem(last=False)
+        found.opened = opened
         new = []
         for entry in message["listings"]:
             if entry["id"] in found.seen:
@@ -200,14 +219,30 @@ class Inbox:
         self.received += len(new)
         return found, new
 
-    # ---- the Build page's list ----
+    def clicked_listing(self, message: dict):
+        """A Compare or Copy for PoB click's listing as a Listing marked "browser", or None
+        when the app can't read its item."""
+        from ..pricing.trade import parse_listing
+        self.touch()
+        entry = message["listing"]
+        problem = messages.item_problem(entry.get("item"))
+        if problem is not None:
+            self.skipped[problem] += 1
+            return None
+        listing = parse_listing(entry)
+        return None if listing is None else replace(listing, source=SOURCE)
 
-    def keep_loose(self, found: BrowserSearch, listings: list) -> None:
-        self.loose = [(found, l) for l in listings] + self.loose   # the site's order kept
-        del self.loose[MAX_LOOSE:]
+    # ---- the Build page's list: the Compare history ----
 
-    def clear_loose(self) -> None:
-        self.loose = []
+    def add_history(self, league: str, listing) -> None:
+        """A listing compared from the browser goes to the top (once: a second Compare of
+        the same listing moves it up)."""
+        self.history = [(league, listing)] + [
+            (lg, l) for lg, l in self.history if l.id != listing.id]
+        del self.history[MAX_HISTORY:]
+
+    def clear_history(self) -> None:
+        self.history = []
 
     def skipped_text(self) -> str:
         """"2 listings skipped: odd data from the site (an odd field (name))", or ""."""

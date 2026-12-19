@@ -18,6 +18,10 @@ class StatLine:
     """(low, high) for each value, as written in the copy (reversed for 'less'/'reduced' mods,
     e.g. 29(30-25)); None when the copy shows no range."""
     unscalable: bool = False
+    rolled_choice: bool = False
+    """1.0.8.2: the advanced copy marked rolled words, not a number, with "(…)"
+    (data/item_text.json "rolled_choice"; Pale Sovereign's Demand's affinities): the marker
+    is taken off `raw`, `text` and `template`, and the line is rolled like one with a range."""
 
 
 @dataclass(frozen=True)
@@ -87,6 +91,9 @@ class Item:
     """Text the parser kept but couldn't place (v0.25.4): an unknown property name, a line
     that looks like data in a section it would otherwise skip, an unknown flag or modifier
     header, an extra name line. Shown in the price window; never searched."""
+    price_note: str = ""
+    """1.0.8.6: the seller's note of a listed item, "Note: ~b/o 330 chaos" -> "~b/o 330
+    chaos" (a merchant's or the trade site's copy); never a mod, never searched."""
     granted_skills: list[str] = field(default_factory=list)
     uses_remaining: int | None = None
     waystone_tier: int | None = None

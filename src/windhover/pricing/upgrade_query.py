@@ -345,12 +345,16 @@ def readable(query: TradeQuery) -> str:
     return "\n".join(lines)
 
 
-def search_url(config: TradeConfig, league: str, query: TradeQuery) -> str:
+def search_url(config: TradeConfig, league: str, query: TradeQuery, marker: str = "") -> str:
     """The trade site's search page with this query in its address (`?q=`, v0.51.0: "Open
     this search on the trade site"), as the Trade ↗ link and Path of Building build it: the
     official host only (https and a host in ALLOWED_HOSTS), the league and the query's JSON
     percent-encoded, then split again and checked, so nothing in a stat or league can change
-    the host or the path. Builds it; sends nothing. ValueError when anything is off."""
+    the host or the path. Builds it; sends nothing. ValueError when anything is off.
+
+    `marker` (feature/trade-site-compare): the one-time marker the browser extension needs
+    to pass this search's listings back (browser/inbox.py), as the address's fragment
+    `#windhover-ask=<marker>`; a browser never sends a fragment to the site."""
     from .listing_link import official_base
     league = (league or "").strip()
     if not league:
@@ -359,9 +363,16 @@ def search_url(config: TradeConfig, league: str, query: TradeQuery) -> str:
     path = config.browser_search_path.format(league=quote(league, safe=""))
     text = json.dumps(query.to_json(), separators=(",", ":"), ensure_ascii=False)
     url = f"{official_base(config)}{path}?q={quote(text, safe='')}"
+    fragment = ""
+    if marker:
+        from ..browser.messages import FORMAT, valid_marker
+        if not valid_marker(marker):
+            raise ValueError("not a marker")
+        fragment = f"{FORMAT['marker_key']}={marker}"
+        url += "#" + fragment
     parts, expected = urlsplit(url), urlsplit(official_base(config) + path)
     if (parts.scheme, parts.netloc, parts.path, parts.fragment) != (
-            expected.scheme, expected.netloc, expected.path, ""):
+            expected.scheme, expected.netloc, expected.path, fragment):
         raise ValueError("the search's address left the trade site")
     return url
 

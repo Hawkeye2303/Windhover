@@ -129,6 +129,10 @@ DISCORD_KEYS = ("discord_presence", "discord_show_time", "discord_show_character
                 "playing_as")
 """Settings → Discord (feature/discord-presence): Rich Presence and its parts."""
 
+DISCORD_AREA_KEYS = ("discord_show_area_level", "discord_show_map_count")
+"""Settings → Discord's two area options (1.0.8.3): the map's area level and this session's
+map count."""
+
 CHARACTER_SUGGESTION_KEYS = ("hidden_characters", "character_hints_shown")
 """Settings → Tracking's "Seen in your log" (feature/char-suggestions,
 docs/discord-presence.md "Seen in your log"): the names hidden with "Not me" and the names
@@ -155,7 +159,8 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("1.0.4.6", ("update_notified_version",)),
                  ("1.0.5.2", DISCORD_KEYS),
                  ("1.0.6.8", CHARACTER_SUGGESTION_KEYS + CHARACTER_PICKER_KEYS),
-                 ("1.0.7.1", ("trade_pacing",)))
+                 ("1.0.7.1", ("trade_pacing",)),
+                 ("1.0.8.3", DISCORD_AREA_KEYS))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -185,7 +190,8 @@ in your log"; main 1.0.6 ignores and keeps them, and lists no names), `character
 main 1.0.6 reads My characters as before and ignores and keeps the two keys; an edit 1.0.6
 makes to My characters wins at the next load here, the leagues kept by name). 1.0.7.1:
 `trade_pacing` (Trade pacing; main 1.0.7 ignores and keeps it, and always paces as
-Careful)."""
+Careful). 1.0.8.3: `discord_show_area_level` and `discord_show_map_count` (Settings →
+Discord's area options; main 1.0.8 ignores and keeps them, and shows the plain area name)."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -532,6 +538,12 @@ class Settings:
     characters)."""
     discord_show_area: bool = False
     """Its part: the area's name, as its loading screen says."""
+    discord_show_area_level: bool = True
+    """With the area (1.0.8.3): in a map, "Burial Chambers · Area level 79" (the log's area
+    level). On by default: shown only while the area part is on."""
+    discord_show_map_count: bool = False
+    """With the area (1.0.8.3): "· 12 maps", this session's maps (as the Session page counts
+    them; Restart session starts at 0); nothing for 0. Off by default."""
     discord_show_button: bool = True
     """Its "Get <app>" link button (the user's choice: on once the presence is on)."""
     discord_defaults_given: bool = False

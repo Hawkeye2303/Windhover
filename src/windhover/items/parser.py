@@ -67,6 +67,8 @@ class ItemText:
     known_properties: frozenset[str] = frozenset()
     unidentified_tier: tuple[re.Pattern, ...] = ()
     """Lines that give an unidentified item's tier (UNVERIFIED wording, 1.0.1.5)."""
+    rolled_choice_markers: tuple[str, ...] = ()
+    """1.0.8.2: "(…)" after rolled words in an advanced copy (`StatLine.rolled_choice`)."""
 
     @classmethod
     def from_file(cls, path: Path = ITEM_TEXT_FILE) -> "ItemText":
@@ -90,6 +92,7 @@ class ItemText:
             known_properties=frozenset(raw.get("known_properties", {}).get("names", ())),
             unidentified_tier=tuple(re.compile(p) for p in
                                     raw.get("unidentified_tier", {}).get("patterns", ())),
+            rolled_choice_markers=tuple(raw.get("rolled_choice", {}).get("markers", ())),
         )
 
 
@@ -111,6 +114,11 @@ def parse_stat_line(line: str, rules: ItemText | None = None) -> StatLine:
     unscalable = line.endswith(rules.unscalable_suffix)
     if unscalable:
         line = line[:-len(rules.unscalable_suffix)]
+    rolled_choice = False
+    for marker in rules.rolled_choice_markers:   # 1.0.8.2: 'Grants Lesser Impact Affinity(…)'
+        if marker in line:
+            line = " ".join(line.replace(marker, " ").split())
+            rolled_choice = True
     values, ranges = [], []
 
     def text_part(m: re.Match) -> str:
@@ -126,7 +134,8 @@ def parse_stat_line(line: str, rules: ItemText | None = None) -> StatLine:
 
     template = _NUMBER.sub(template_part, line)
     return StatLine(raw=line, text=_NUMBER.sub(text_part, line), template=template,
-                    values=tuple(values), ranges=tuple(ranges), unscalable=unscalable)
+                    values=tuple(values), ranges=tuple(ranges), unscalable=unscalable,
+                    rolled_choice=rolled_choice)
 
 
 def _annotation(line: str, known: Collection[str]) -> tuple[str, str | None]:
@@ -327,6 +336,10 @@ def parse_item(text: str, base_types: Collection[str] | None = None,
             # yet beside "Unidentified": the item stays unidentified)
             item.flags.update(rules.flags[line] for line in sec if line in rules.flags)
             item.unrecognised.extend(line for line in sec if line not in rules.flags)
+        elif all(line.startswith(rules.labels["price_note"]) for line in sec):
+            # 1.0.8.6: the seller's price note of a listed item ("Note: ~b/o 330 chaos",
+            # a merchant's or the trade site's copy): not a mod and not new game text
+            item.price_note = "\n".join(line[len(rules.labels["price_note"]):] for line in sec)
         elif first.startswith(rules.labels["item_level"]):
             item.item_level = int(_PLAIN_NUMBER.search(first).group())
             in_top = False

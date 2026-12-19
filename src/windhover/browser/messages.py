@@ -12,18 +12,25 @@ What a message may carry (FORMAT, the same as clean.js's; a test compares the tw
   answer to a hello asked for it ("ask_version": true), so an older app, whose helper never
   asks, never gets a message it doesn't know. The app compares it with the version of the
   extension folder it ships ("Press Reload …", browser/ext_version.py).
-- {"v": 1, "type": "search", "league", "search_id", "total", "page_q"?, "query"?}: a search
-  the page ran: its id, how many it found, the address the page was opened with (`?q=`)
-  and the query the page sent.
+- {"v": 1, "type": "search", "league", "search_id", "total", "marker"}: a search the page
+  ran: its id and how many it found, sent only from a page the app opened with a marker
+  (`feature/trade-site-compare`, 2026-12-18: `#windhover-ask=<marker>` in the address's
+  fragment; the app accepts it only for a marker it issued and that is still live). Until
+  then it also carried the page's `?q=` and the query the page sent; the marker replaces
+  both.
 - {"v": 1, "type": "dropped", "what": "search" | "fetch", "seen", "passed", "reasons":
   {code: count}} (v0.74.2): what the extension left out of one answer of the page and why,
   counts and codes of FORMAT["drop_reasons"] only; the host writes it to its log and
   forwards nothing.
-- {"v": 1, "type": "listings", "league", "search_id", "listings": [...]}: up to 20 fetched
-  listings, each {"id", "listing": {"indexed"?, "price"?: {"type"?, "currency"?, "amount"?},
+- {"v": 1, "type": "listings", "league", "search_id", "marker", "listings": [...]}: up to 20
+  fetched listings of the marked page's one search, each {"id", "listing": {"indexed"?, "price"?: {"type"?, "currency"?, "amount"?},
   "fee"?, "account": {"name"?, "online": null | {"status"?}}}, "item": {the item's own
   data}}. The seller's account name stays in the app's memory only (pricing/trade.py
   Listing.seller), as for the app's own searches.
+- {"v": 1, "type": "compare" | "copy", "league", "listing": {one listing, as above}}
+  (`feature/trade-site-compare`): the user clicked the extension's Compare or Copy for PoB
+  button on that listing's row: the app compares it with the build, or writes its item text
+  to the clipboard. One listing per click, on any trade search page, without a marker.
 """
 from __future__ import annotations
 
@@ -70,6 +77,7 @@ FORMAT: dict[str, Any] = {
         "odd_value": "an odd value",
         "over_count": "more than 20 in one answer",
         "over_size": "message over 1 MB",
+        "not_asked": "not asked for by the app",
     },
     "max_reported": 1000,
     "max_listings": 20,
@@ -81,9 +89,10 @@ FORMAT: dict[str, Any] = {
     "max_keys": 64,
     "max_key": 64,
     "max_depth": 8,
-    "max_query": 65536,
-    "max_page_q": 65536,
     "max_message": 1048576,
+    "marker_key": "windhover-ask",
+    "marker_length": [16, 64],
+    "click_types": ["compare", "copy"],
 }
 
 HOST_NAME = FORMAT["host"]
@@ -147,6 +156,9 @@ HOST_REASONS = {
 _LISTING_ID = re.compile(r"[A-Za-z0-9]+")
 _SEARCH_ID = re.compile(r"[A-Za-z0-9+/_=-]+")
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+_MARKER = re.compile(r"[A-Za-z0-9_-]+")
+CLICK_TYPES = tuple(FORMAT["click_types"])
+TYPES = ("hello", "version", "search", "listings", "dropped") + CLICK_TYPES
 
 
 def _plain(value: Any, depth: int) -> bool:
@@ -179,6 +191,13 @@ def _number(value: Any) -> bool:
 
 def valid_league(value: Any) -> bool:
     return _text(value, FORMAT["max_league"]) and not _CONTROL.search(value)
+
+
+def valid_marker(value: Any) -> bool:
+    """A marker as the app issues them (secrets.token_urlsafe): letters, digits, - and _."""
+    low, high = FORMAT["marker_length"]
+    return isinstance(value, str) and low <= len(value) <= high \
+        and bool(_MARKER.fullmatch(value))
 
 
 def valid_search_id(value: Any) -> bool:
@@ -247,27 +266,29 @@ def clean(message: Any) -> dict | None:
         return (message if set(message) == {"v", "type", "extension"}
                 and isinstance(version, str) and VERSION_RE.fullmatch(version) else None)
     if kind == "search":
-        if not _keys(message, {"v", "type", "league", "search_id", "total", "page_q",
-                               "query"}, {"v", "type", "league", "search_id", "total"}):
+        keys = {"v", "type", "league", "search_id", "total", "marker"}
+        if not _keys(message, keys, keys):
             return None
         total = message["total"]
         if not (isinstance(total, int) and not isinstance(total, bool) and total >= 0):
             return None
-        if not (valid_league(message["league"]) and valid_search_id(message["search_id"])):
+        if not (valid_league(message["league"]) and valid_search_id(message["search_id"])
+                and valid_marker(message["marker"])):
             return None
-        if "page_q" in message and not _text(message["page_q"], FORMAT["max_page_q"]):
+        return message
+    if kind in CLICK_TYPES:
+        keys = {"v", "type", "league", "listing"}
+        if not _keys(message, keys, keys):
             return None
-        if "query" in message:
-            query = message["query"]
-            if not (isinstance(query, dict) and _plain(query, 0)
-                    and len(json.dumps(query)) <= FORMAT["max_query"]):
-                return None
+        if not (valid_league(message["league"]) and _listing_entry(message["listing"])):
+            return None
         return message
     if kind == "listings":
-        if not _keys(message, {"v", "type", "league", "search_id", "listings"},
-                     {"v", "type", "league", "search_id", "listings"}):
+        keys = {"v", "type", "league", "search_id", "marker", "listings"}
+        if not _keys(message, keys, keys):
             return None
-        if not (valid_league(message["league"]) and valid_search_id(message["search_id"])):
+        if not (valid_league(message["league"]) and valid_search_id(message["search_id"])
+                and valid_marker(message["marker"])):
             return None
         listings = message["listings"]
         if not (isinstance(listings, list) and 0 < len(listings) <= FORMAT["max_listings"]):
@@ -307,11 +328,14 @@ def why(data: Any) -> str:
     if not isinstance(message, dict) or message.get("v") != FORMAT["version"] \
             or isinstance(message.get("v"), bool):
         return "version"
-    if message.get("type") not in ("hello", "version", "search", "listings", "dropped"):
+    if message.get("type") not in TYPES:
         return "unknown_type"
     listings = message.get("listings")
     if message["type"] == "listings" and isinstance(listings, list) \
             and not all(_listing_entry(e) for e in listings):
+        return "listing"
+    if message["type"] in CLICK_TYPES and "listing" in message \
+            and not _listing_entry(message["listing"]):
         return "listing"
     return "fields"
 

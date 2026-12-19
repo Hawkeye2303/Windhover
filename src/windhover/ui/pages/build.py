@@ -989,10 +989,10 @@ class BuildPage(QWidget):
         self.browser_box.refresh_note()
 
     def refresh_browser(self) -> None:
-        """The Browser tab's list again (a message from the browser extension arrived,
-        v0.74.0); its tab names how many listings wait there."""
+        """The Browser tab's list again (an item was compared from the browser, v0.74.0;
+        since feature/trade-site-compare the Compare history); its tab names how many."""
         self.browser_box.refresh()
-        count = len(self.app.browser_inbox().loose)
+        count = len(self.app.browser_inbox().history)
         self.tabs.buttons()[2].setText(f"Browser ({count})" if count else "Browser")
 
     def _stars(self) -> list[str]:

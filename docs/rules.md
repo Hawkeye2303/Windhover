@@ -110,8 +110,10 @@ and each list is used only by the code that needs it (tests check this).
   checksum match.
 - **Discord status** (optional, off by default): only to the Discord app on this PC, through
   its local connection (never the internet), and only what the game's log already gives: the
-  character's level and class, the area's name and the play time. Updated only on an area
-  change, a level-up or a change of character, cleared when the game or the tool closes.
+  character's level and class, the area's name (in a map with its area level), the play time
+  and, optionally, the number of maps this session. Updated only on an area change, a level-up,
+  a change of character or the player's own Restart session, cleared when the game or the tool
+  closes.
 - poe.ninja is not used: its API asks desktop apps to go through their own backend, and this
   tool has none.
 
@@ -121,9 +123,21 @@ The extension in `extension/` works only on the Path of Exile 2 trade site's sea
 It reads only what the player's own trade page already loaded, by observing the page's own
 answers. It **never sends a request**, never clicks, searches, whispers or loads more, ignores
 live searches and never reads cookies or account data beyond what a listing shows (a seller's
-name is kept in the app's memory only). It talks to the app only through the browser's native
-messaging and a local pipe, never a network port; the app accepts only this extension and only
-its strict, size-limited listing format.
+name is kept in the app's memory only). It passes listings to the app **only from a trade page
+the app opened for its own search**, marked with a one-time marker in the address's fragment
+(which the site never receives), and only for that search; the app accepts only listings that
+carry a marker it issued and that is still live. A trade page the player opens passes nothing.
+
+The extension may add its own small, clearly marked buttons (Compare, Copy for PoB) to listing
+rows. It never clicks, submits or changes the site's own elements, and never reads item data
+from the page's markup: item data comes only from the JSON the page already loaded. It reads a
+row's listing id only to attach its buttons, and finds which of the row's elements are buttons
+only to place its own under them. A button sends only the clicked listing, only on that click,
+and the popup's switch turns the buttons off at once.
+
+It talks to the app only through the browser's native messaging and a local pipe, never a
+network port; the app accepts only this extension and only its strict, size-limited listing
+format.
 
 ## On the player's PC
 

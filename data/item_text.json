@@ -19,6 +19,10 @@
     "Fractured Item": "fractured",
     "Unidentified": "unidentified"
   },
+  "rolled_choice": {
+    "_comment": "1.0.8.2: in an advanced copy a line whose roll is a choice of words, not a number, ends its rolled words with this marker in place of a number range (Pale Sovereign's Demand's affinities, seen in Windhover's price window for an in-game copy: \"Grants Lesser Impact Affinity(…)\"; RePoE: the mod's one stat is a selection, 1-19 Lesser and Greater, 1-59 Moderate, and the trade site lists each choice as its own entry, explicit.stat_1867001943|5 \"Grants Lesser Impact Affinity\"). The marker is taken off the line (shown and matched without it) and the line counts as rolled, not as a unique's fixed line. Whether the game writes one ellipsis character or three dots isn't known from the picture: both are read. Fix here once a real copy is saved (docs/pending-tests.md 1.0.9).",
+    "markers": ["(\u2026)", "(...)"]
+  },
   "unidentified_tier": {
     "_comment": "UNVERIFIED (1.0.1.5): how an advanced copy writes an unidentified item's tier. The trade site's listings carry \"unidentifiedTier\" (seen on a magic Abyss Tablet, samples/trade_fetch, 2026-12-07) and /data/filters has misc_filters.unidentified_tier, but no copy with the line has been seen yet. These are guesses: a line that fits one whole sets Item.unidentified_tier and is not reported as unrecognised; any other wording shows under 'Not recognised' (Save item text keeps it). Fix them here once a real 1.0 copy shows the line (docs/pending-tests.md).",
     "patterns": [
@@ -36,7 +40,8 @@
     "quality": "Quality",
     "gem_level": "Level: ",
     "area_level": "Area Level",
-    "skill_level": "Level "
+    "skill_level": "Level ",
+    "price_note": "Note: "
   },
   "attributes": {
     "Str": "strength", "Strength": "strength",

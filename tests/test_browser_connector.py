@@ -6,6 +6,7 @@ listings end up (the Find upgrades panel with the "from browser" tag, else the B
 Browser tab). Nothing here reaches the network or the real registry."""
 import io
 import json
+import re
 import struct
 import tempfile
 import time
@@ -20,6 +21,8 @@ from windhover.pricing import trade
 
 LEAGUE = "Standard"
 SEARCH_ID = "H4sIAAAA+/x_=-1"
+MARKER = "Mk3r-_aZ09QwErTyUiOpAs"
+"""A marker of the form the app issues (22 URL-safe characters)."""
 
 
 def listing_entry(i: int = 0, amount: float = 3, name: str = "Seller#1234") -> dict:
@@ -35,14 +38,20 @@ def listing_entry(i: int = 0, amount: float = 3, name: str = "Seller#1234") -> d
                      "pseudoMods": ["Sum: 123"]}}
 
 
-def listings_message(*entries, search_id=SEARCH_ID, league=LEAGUE) -> dict:
+def listings_message(*entries, search_id=SEARCH_ID, league=LEAGUE, marker=MARKER) -> dict:
     return {"v": 1, "type": "listings", "league": league, "search_id": search_id,
-            "listings": list(entries) or [listing_entry()]}
+            "marker": marker, "listings": list(entries) or [listing_entry()]}
 
 
-def search_message(search_id=SEARCH_ID, league=LEAGUE, total=40, **extra) -> dict:
+def search_message(search_id=SEARCH_ID, league=LEAGUE, total=40, marker=MARKER,
+                   **extra) -> dict:
     return {"v": 1, "type": "search", "league": league, "search_id": search_id,
-            "total": total, **extra}
+            "total": total, "marker": marker, **extra}
+
+
+def click_message(kind="compare", entry=None, league=LEAGUE) -> dict:
+    """A Compare or Copy for PoB click on one listing (feature/trade-site-compare)."""
+    return {"v": 1, "type": kind, "league": league, "listing": entry or listing_entry()}
 
 
 def chrome_frame(data: bytes) -> bytes:
@@ -70,8 +79,8 @@ class FormatTests(unittest.TestCase):
 
     def test_good_messages_pass_unchanged(self):
         for message in ({"v": 1, "type": "hello"}, search_message(),
-                        search_message(page_q='{"query":{}}', query={"query": {"stats": []}}),
-                        listings_message(listing_entry(0), listing_entry(1))):
+                        listings_message(listing_entry(0), listing_entry(1)),
+                        click_message("compare"), click_message("copy")):
             self.assertEqual(messages.clean(message), message)
             self.assertEqual(messages.parse(messages.encode(message)), message)
 
@@ -87,6 +96,21 @@ class FormatTests(unittest.TestCase):
             search_message(search_id="x" * 4097), search_message(league=""),
             search_message(league="L" * 65), search_message(league="Std\n"),
             search_message(cookie="POESESSID=1"),
+            # feature/trade-site-compare: a search or listings only with a marker, which
+            # replaced the page's ?q= and query
+            search_message(page_q='{"query":{}}'), search_message(query={"query": {}}),
+            {k: v for k, v in search_message().items() if k != "marker"},
+            {k: v for k, v in listings_message().items() if k != "marker"},
+            search_message(marker="short"), search_message(marker="x" * 65),
+            search_message(marker="has space in it, oh no"), search_message(marker=7),
+            listings_message(marker="../../etc/passwd....."),
+            # a click: one listing, nothing else
+            click_message("whisper"), {**click_message(), "listings": [listing_entry()]},
+            {**click_message(), "marker": MARKER}, click_message(league=""),
+            {"v": 1, "type": "compare", "listing": listing_entry()},
+            click_message(entry={**entry, "listing": {**entry["listing"],
+                                                       "whisper": "@Seller Hi"}}),
+            click_message(entry={**entry, "item": {**entry["item"], "note": "~b/o 1"}}),
             listings_message(search_id="../x"),
             {"v": 1, "type": "listings", "league": LEAGUE, "search_id": SEARCH_ID,
              "listings": []},
@@ -486,9 +510,9 @@ class Clock:
         return self.now
 
 
-def opened(query, league=LEAGUE, slot="Ring 2", name="Best mix"):
+def opened(query, league=LEAGUE, slot="Ring 2", name="Best mix", marker=MARKER):
     return inbox.OpenedSearch(query=query, league=league, slot_key=slot, mode="mix",
-                              name=name)
+                              name=name, marker=marker)
 
 
 QUERY = {"query": {"status": {"option": "online"}, "stats": [
@@ -501,49 +525,98 @@ QUERY = {"query": {"status": {"option": "online"}, "stats": [
 
 
 class InboxTests(unittest.TestCase):
+    """Markers (feature/trade-site-compare): a search and its listings only when the app
+    asked for them."""
+
     def setUp(self):
         self.clock = Clock()
         self.inbox = inbox.Inbox(self.clock)
 
-    def page_q(self, query=QUERY):
-        return json.dumps(query, separators=(",", ":"), ensure_ascii=False)
+    def mine(self, **kw):
+        found = opened(QUERY, **kw)
+        self.inbox.note_opened(found)
+        return found
 
-    def test_the_address_matches_exactly(self):
-        mine = opened(QUERY)
-        self.inbox.note_opened(mine)
-        self.inbox.note_opened(opened({"query": {"type": "Ruby Ring"}}, slot="Ring 1"))
-        found = self.inbox.on_search(search_message(page_q=self.page_q()))
+    def test_new_markers_are_long_random_and_of_the_format(self):
+        markers = {self.inbox.new_marker() for _ in range(50)}
+        self.assertEqual(len(markers), 50)
+        for m in markers:
+            self.assertEqual(len(m), 22)
+            self.assertTrue(messages.valid_marker(m), m)
+
+    def test_the_marker_finds_its_search_and_binds_it(self):
+        mine = self.mine()
+        other = self.mine(slot="Ring 1", marker="Other-marker-0123456789")
+        found = self.inbox.on_search(search_message())
         self.assertIs(found.opened, mine)
+        self.assertEqual(mine.search_id, SEARCH_ID)
+        self.assertIsNone(other.search_id)
 
-    def test_the_same_stats_written_differently_match(self):
-        mine = opened(QUERY)
-        self.inbox.note_opened(mine)
-        body = json.loads(json.dumps(QUERY))
-        body["query"]["stats"][0]["filters"].reverse()
-        body["query"]["stats"][0]["filters"][0]["value"] = {"weight": 2.5, "min": None}
-        body["sort"] = {"statgroup.0": "desc"}
-        self.assertIs(self.inbox.on_search(search_message(query=body)).opened, mine)
+    def test_no_marker_or_one_not_issued_is_refused(self):
+        self.mine()
+        for message in (search_message(marker="Forged-marker-ABCDEFGHIJ"),
+                        {**search_message(), "marker": ""}):
+            self.assertIsNone(self.inbox.on_search(message))
+        self.assertEqual(self.inbox.on_listings(listings_message(
+            marker="Forged-marker-ABCDEFGHIJ")), (None, []))
+        self.assertEqual(self.inbox.refused, 3)
+        self.assertIsNone(self.inbox.opened[0].search_id)   # still unused
 
-    def test_other_searches_dont_match(self):
-        self.inbox.note_opened(opened(QUERY))
-        other = json.loads(json.dumps(QUERY))
-        other["query"]["stats"][0]["filters"][0]["value"]["weight"] = 11
-        self.assertIsNone(self.inbox.on_search(search_message(query=other)).opened)
+    def test_another_league_is_refused(self):
+        self.mine()
+        self.assertIsNone(self.inbox.on_search(search_message(league="Hardcore")))
+
+    def test_the_marker_takes_only_its_first_search(self):
+        """A reload, a changed search or the address copied elsewhere runs a new search
+        with the same marker: refused; the first search's listings still come."""
+        self.mine()
+        self.inbox.on_search(search_message())
+        self.assertIsNone(self.inbox.on_search(search_message("Another1")))
+        self.assertEqual(self.inbox.on_listings(listings_message(search_id="Another1")),
+                         (None, []))
+        found, new = self.inbox.on_listings(listings_message())
+        self.assertEqual(len(new), 1)
+
+    def test_listings_need_their_search_first(self):
+        self.mine()
+        self.assertEqual(self.inbox.on_listings(listings_message()), (None, []))
+
+    def test_an_unused_marker_lives_two_minutes(self):
+        self.mine()
+        self.clock.now += inbox.MARKER_FIRST + 1
+        self.assertIsNone(self.inbox.on_search(search_message()))
+        self.assertEqual(self.inbox.opened, [])
+
+    def test_a_bound_marker_lives_thirty_minutes_after_its_last_listings(self):
+        self.mine()
+        self.inbox.on_search(search_message())
+        self.clock.now += inbox.MARKER_IDLE - 10        # Load more within the time
+        self.assertEqual(len(self.inbox.on_listings(listings_message(listing_entry(1)))[1]),
+                         1)
+        self.clock.now += inbox.MARKER_IDLE - 10        # counted from the last listings
+        self.assertEqual(len(self.inbox.on_listings(listings_message(listing_entry(2)))[1]),
+                         1)
+        self.clock.now += inbox.MARKER_IDLE + 1
+        self.assertEqual(self.inbox.on_listings(listings_message(listing_entry(3))),
+                         (None, []))
+
+    def test_a_new_search_for_the_slot_or_the_panel_moving_retires_the_marker(self):
+        self.mine()
+        self.inbox.on_search(search_message())
+        self.mine(marker="Second-marker-0123456789")          # the same slot opens again
+        self.assertEqual(self.inbox.on_listings(listings_message()), (None, []))
+        self.inbox.retire_slot("Ring 2")
         self.assertIsNone(self.inbox.on_search(search_message(
-            "Other1", league="Hardcore", page_q=self.page_q())).opened)
-        self.assertIsNone(self.inbox.on_search(search_message("Other2")).opened)
-
-    def test_an_opened_search_is_kept_three_hours(self):
-        self.inbox.note_opened(opened(QUERY))
-        self.clock.now += inbox.OPENED_FOR + 1
-        self.assertIsNone(self.inbox.on_search(search_message(page_q=self.page_q())).opened)
+            "Third1", marker="Second-marker-0123456789")))
 
     def test_at_most_ten_opened(self):
         for i in range(12):
-            self.inbox.note_opened(opened({"query": {"type": f"Ring {i}"}}))
+            self.inbox.note_opened(opened({"query": {"type": f"Ring {i}"}}, slot=f"S{i}",
+                                          marker=f"marker-number-{i:010d}"))
         self.assertEqual(len(self.inbox.opened), inbox.MAX_OPENED)
 
     def test_listings_are_marked_and_taken_once(self):
+        self.mine()
         self.inbox.on_search(search_message())
         found, new = self.inbox.on_listings(listings_message(listing_entry(0),
                                                              listing_entry(1)))
@@ -557,10 +630,6 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(self.inbox.received, 3)
         self.assertIsNotNone(self.inbox.last_contact)
 
-    def test_listings_of_an_unknown_search(self):
-        found, new = self.inbox.on_listings(listings_message(search_id="Unseen1"))
-        self.assertIsNone(found.opened)
-        self.assertEqual(len(new), 1)
 
     def test_every_kept_field_has_the_type_the_app_reads(self):
         """Review C-1 (v0.76.7): the type table covers exactly the kept fields, and the
@@ -577,6 +646,8 @@ class InboxTests(unittest.TestCase):
         odd["item"]["name"] = True
         message = messages.clean(listings_message(listing_entry(0), odd, listing_entry(2)))
         self.assertIsNotNone(message)                # the format itself lets it through
+        self.mine()
+        self.inbox.on_search(search_message())
         _, new = self.inbox.on_listings(message)
         self.assertEqual([l.id for l in new], [f"{0:064x}", f"{2:064x}"])
         self.assertEqual(dict(self.inbox.skipped), {"an odd field (name)": 1})
@@ -585,16 +656,23 @@ class InboxTests(unittest.TestCase):
         self.assertEqual(self.inbox.skipped_text(),
                          "1 listing skipped: odd data from the site (an odd field (name))")
 
-    def test_the_loose_list_keeps_the_newest_fifty(self):
-        found, _ = self.inbox.on_listings(listings_message())
-        for i in range(30):
-            _, new = self.inbox.on_listings(listings_message(listing_entry(2 * i + 1),
-                                                             listing_entry(2 * i + 2)))
-            self.inbox.keep_loose(found, new)
-        self.assertEqual(len(self.inbox.loose), inbox.MAX_LOOSE)
-        self.assertEqual(self.inbox.loose[0][1].id, f"{59:064x}")   # the newest page first
-        self.inbox.clear_loose()
-        self.assertEqual(self.inbox.loose, [])
+    def test_a_clicked_listing_and_the_compare_history(self):
+        listing = self.inbox.clicked_listing(click_message())
+        self.assertEqual((listing.source, listing.seller), ("browser", "Seller#1234"))
+        odd = listing_entry(1)
+        odd["item"]["name"] = True
+        self.assertIsNone(self.inbox.clicked_listing(click_message(entry=odd)))
+        for i in range(60):
+            self.inbox.add_history(LEAGUE, self.inbox.clicked_listing(click_message(
+                entry=listing_entry(i))))
+        self.assertEqual(len(self.inbox.history), inbox.MAX_HISTORY)
+        self.assertEqual(self.inbox.history[0][1].id, f"{59:064x}")   # the newest first
+        self.inbox.add_history(LEAGUE, self.inbox.clicked_listing(click_message(
+            entry=listing_entry(20))))                         # compared again: moves up
+        self.assertEqual(self.inbox.history[0][1].id, f"{20:064x}")
+        self.assertEqual(len(self.inbox.history), inbox.MAX_HISTORY)
+        self.inbox.clear_history()
+        self.assertEqual(self.inbox.history, [])
 
 
 try:
@@ -619,10 +697,19 @@ class ExtensionToAppTests(unittest.TestCase):
         engine.globalObject().setProperty("data", json.dumps(
             {"result": [fetch_entry(i) for i in range(3)]}))
         result = engine.evaluate("JSON.stringify(clean.buildListings(JSON.parse(data), "
-                                 f"'{LEAGUE}', '{SEARCH_ID}'))")
+                                 f"'{LEAGUE}', '{SEARCH_ID}', '{MARKER}'))")
         message = json.loads(result.toString())
         self.assertEqual(messages.clean(message), message)
         self.assertEqual(len(message["listings"]), 3)
+        for kind in ("compare", "copy"):           # a click's message fits too
+            result = engine.evaluate(f"JSON.stringify(clean.buildClick('{kind}', "
+                                     f"JSON.parse(data).result[0], '{LEAGUE}', {{}}))")
+            message = json.loads(result.toString())
+            self.assertEqual(messages.clean(message), message)
+        result = engine.evaluate("JSON.stringify(clean.buildSearch({id: "
+                                 f"'{SEARCH_ID}', total: 4}}, '{LEAGUE}', '{MARKER}'))")
+        message = json.loads(result.toString())
+        self.assertEqual(messages.clean(message), message)
 
 
 @unittest.skipIf(QApplication is None, "PySide6 not installed (use the .venv interpreter)")
@@ -663,6 +750,14 @@ try:
     from tests.test_upgrade_panel import PanelBase, fetch_answer
 except ImportError:   # pragma: no cover
     PanelBase = unittest.TestCase
+
+
+def marker_of(url: str) -> str:
+    """The one-time marker the app put into an opened search's address (its fragment)."""
+    from urllib.parse import urlsplit
+    key, _, value = urlsplit(url).fragment.partition("=")
+    assert key == messages.FORMAT["marker_key"], url
+    return value
 
 
 def as_extension_passes(entry: dict) -> dict:
@@ -712,22 +807,24 @@ class AppRoutingTests(PanelBase):
         self.addCleanup(patcher.stop)
         panel.open_button.click()
         self.assertEqual(len(urls), 1)
-        return app, panel, parse_qs(urlsplit(urls[0]).query)["q"][0]
+        self.assertTrue(parse_qs(urlsplit(urls[0]).query)["q"][0])   # the search itself
+        return app, panel, marker_of(urls[0])
 
     @staticmethod
-    def page(app, start, count, search_id=SEARCH_ID):
+    def page(app, start, count, search_id=SEARCH_ID, marker=MARKER):
         ids = [f"{i:064x}" for i in range(start, start + count)]
         return listings_message(*[as_extension_passes(e)
                                   for e in fetch_answer(ids)["result"]],
-                                search_id=search_id, league=app.pricing_league())
+                                search_id=search_id, league=app.pricing_league(),
+                                marker=marker)
 
     def test_the_opened_searchs_listings_come_to_the_panel(self):
         from windhover.ui.upgrade_panel import FROM_BROWSER, ListingRow
-        app, panel, page_q = self.opened_panel()
+        app, panel, marker = self.opened_panel()
         sent = list(self.transport.requests)
         app.receive_browser(messages.clean(search_message(
-            league=app.pricing_league(), total=25, page_q=page_q)))
-        app.receive_browser(messages.clean(self.page(app, 1, 10)))
+            league=app.pricing_league(), total=25, marker=marker)))
+        app.receive_browser(messages.clean(self.page(app, 1, 10, marker=marker)))
         self.compared(app, panel)
         self.assertEqual(len(panel.listings), 10)
         self.assertTrue(all(r.listing.source == "browser" for r in panel.listings))
@@ -750,11 +847,12 @@ class AppRoutingTests(PanelBase):
                 if w.text() == FROM_BROWSER]
         self.assertEqual(len(tags), len(rows))
         # the site's "Load more", clicked in the browser: the next listings join
-        app.receive_browser(messages.clean(self.page(app, 9, 6)))   # 9 and 10 again
+        app.receive_browser(messages.clean(self.page(app, 9, 6, marker=marker)))   # 9, 10 again
         self.compared(app, panel)
         self.assertEqual(len(panel.listings), 14)
         self.assertEqual(self.transport.requests, sent)            # the app sent nothing
-        self.assertEqual(app.browser_inbox().loose, [])
+        self.assertEqual(app.browser_inbox().history, [])
+        self.assertEqual(app.browser_inbox().refused, 0)
 
     def test_a_browser_run_of_the_same_search_joins_its_row(self):
         """v1.0.0.15: a kept search is what was asked, so the browser's run of a search the
@@ -770,11 +868,11 @@ class AppRoutingTests(PanelBase):
         self.assertEqual((len(panel.mix_rows()), own.browser, own.runs), (1, "", 1))
         urls = self.open_urls()
         panel.open_button.click()                      # the same search, in the browser
-        page_q = parse_qs(urlsplit(urls[0]).query)["q"][0]
+        marker = marker_of(urls[0])
         sent = list(self.transport.requests)
         app.receive_browser(messages.clean(search_message(
-            league=app.pricing_league(), total=25, page_q=page_q)))
-        app.receive_browser(messages.clean(self.page(app, 1, 10)))
+            league=app.pricing_league(), total=25, marker=marker)))
+        app.receive_browser(messages.clean(self.page(app, 1, 10, marker=marker)))
         self.compared(app, panel)
         mix = panel.shown_mix
         self.assertEqual([r.mix for r in panel.mix_rows()], [mix])      # still one row
@@ -784,7 +882,7 @@ class AppRoutingTests(PanelBase):
         self.assertRegex(panel.mix_rows()[0].name.toolTip(),
                          r"Searched again \d\d:\d\d by your browser \(2 times\)")
         self.assertTrue(all(r.listing.source == "browser" for r in panel.listings))
-        app.receive_browser(messages.clean(self.page(app, 11, 5)))      # the site's Load more
+        app.receive_browser(messages.clean(self.page(app, 11, 5, marker=marker)))  # Load more
         self.compared(app, panel)
         self.assertEqual((len(panel.mix_rows()), len(mix.listings)), (1, 15))
         self.assertEqual(self.transport.requests, sent)                 # nothing sent for it
@@ -830,10 +928,10 @@ class AppRoutingTests(PanelBase):
         self.assertEqual(len(urls), 1)
         self.assertIn("/trade2/search/poe2/", urls[0])
         self.assertEqual(panel.search_note.text(), BRIDGE_SEARCH_NOTE)
-        page_q = parse_qs(urlsplit(urls[0]).query)["q"][0]
+        marker = marker_of(urls[0])
         app.receive_browser(messages.clean(search_message(
-            league=app.pricing_league(), total=10, page_q=page_q)))
-        app.receive_browser(messages.clean(self.page(app, 1, 10)))
+            league=app.pricing_league(), total=10, marker=marker)))
+        app.receive_browser(messages.clean(self.page(app, 1, 10, marker=marker)))
         self.compared(app, panel)
         self.assertEqual(len(panel.listings), 10)              # they came back here
         self.assertTrue(panel.shown_mix.name.startswith("Browser · "))
@@ -866,23 +964,143 @@ class AppRoutingTests(PanelBase):
         self.assertEqual(urls, [])
         self.assertEqual(self.transport.count("/search/"), 1)
 
-    def test_other_searches_go_to_the_build_pages_browser_tab(self):
-        app, panel, page_q = self.opened_panel()
+    def test_searches_the_app_didnt_ask_for_are_refused(self):
+        """feature/trade-site-compare: listings come only with a live marker this app issued
+        for that search; the user's own searches, an old marker and another slot's give
+        nothing (counted only), and the Browser tab stays the Compare history."""
+        app, panel, marker = self.opened_panel()
         sent = list(self.transport.requests)
-        app.receive_browser(messages.clean(search_message("Mine1", league=app.pricing_league(),
-                                                          total=3)))
-        app.receive_browser(messages.clean(self.page(app, 1, 3, search_id="Mine1")))
-        page = app.main_window.build_page
-        self.assertEqual(len(app.browser_inbox().loose), 3)
-        self.assertEqual(page.tabs.buttons()[2].text(), "Browser (3)")
-        self.assertEqual(page.browser_box.entries(), [])      # not built while hidden
-        self.assertTrue(page.browser_box.stale)
-        page.tabs.buttons()[2].click()                          # the Browser tab
-        self.assertEqual(len(page.browser_box.entries()), 3)
+        league = app.pricing_league()
+        inbox = app.browser_inbox()
+        for m in ("Forged-marker-ABCDEFGHIJ", "x" * 22):          # never issued
+            app.receive_browser(messages.clean(search_message("Mine1", league=league,
+                                                              marker=m)))
+            app.receive_browser(messages.clean(self.page(app, 1, 3, search_id="Mine1",
+                                                         marker=m)))
+        self.assertEqual(inbox.refused, 4)
+        app.receive_browser(messages.clean(search_message(league=league, marker=marker)))
+        app.receive_browser(messages.clean(self.page(app, 1, 2, search_id="Other2",
+                                                     marker=marker)))  # not its search
+        self.assertEqual(inbox.refused, 5)
         self.assertEqual(panel.listings, [])
-        page.browser_box.clear_button.click()
-        self.assertEqual(page.browser_box.entries(), [])
-        self.assertEqual(page.tabs.buttons()[2].text(), "Browser")
+        self.assertEqual(inbox.history, [])
+        self.assertEqual(app.main_window.build_page.tabs.buttons()[2].text(), "Browser")
+        self.assertEqual(self.transport.requests, sent)
+
+    def test_listings_for_a_closed_panel_are_dropped(self):
+        app, panel, marker = self.opened_panel()
+        league = app.pricing_league()
+        app.receive_browser(messages.clean(search_message(league=league, marker=marker)))
+        panel.hide()
+        app.receive_browser(messages.clean(self.page(app, 1, 4, marker=marker)))
+        self.assertEqual(app.browser_inbox().unshown, 4)
+        self.assertEqual(app.browser_inbox().history, [])
+
+    def click(self, app, kind="compare", entry=None):
+        app.receive_browser(messages.clean(click_message(
+            kind, entry or as_extension_passes(fetch_answer([f"{7:064x}"])["result"][0]),
+            league=app.pricing_league())))
+
+    def test_a_compare_click_opens_the_window_at_the_browsers_edge(self):
+        """The window opens at the browser window's right edge (its size and position only),
+        never takes focus, stays open on clicks outside, and the listing joins the Browser
+        tab's history; the next comparison from the app goes back to the usual place."""
+        from PySide6.QtCore import Qt
+        app, panel = self.open()
+        self.ranked(app, panel)
+        sent = list(self.transport.requests)
+        browser = self.browser_rect()
+        app.browser_rect_source = lambda: browser
+        self.click(app)
+        window = app.compare_windows.current
+        self.qt.processEvents()
+        self.assertTrue(window.isVisible())
+        self.assertTrue(window.from_browser)
+        self.assertEqual(window.geometry().right() + 1, browser.right() + 1 - 16)
+        self.assertLessEqual(window.y(), browser.top() + 110)    # (kept on a small screen)
+        self.assertTrue(window.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating))
+        self.assertTrue(window.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus)
+        self.assertFalse(window.watching())                 # clicks outside don't close it
+        window._outside_click()
+        app.compare_windows._peer_outside()
+        self.qt.processEvents()
+        self.assertTrue(window.isVisible())
+        self.settle(app, panel, lambda: window.build.state != "running")
+        self.assertEqual(window.geometry().right() + 1, browser.right() + 1 - 16)  # kept
+        inbox = app.browser_inbox()
+        self.assertEqual(len(inbox.history), 1)
+        self.assertEqual(app.main_window.build_page.tabs.buttons()[2].text(), "Browser (1)")
+        self.assertEqual(self.transport.requests, sent)     # nothing sent for it
+        # the Browser tab's Compare (a click in the app): the usual place and rules
+        app.browser_rect_source = lambda: None
+        page = app.main_window.build_page
+        page.tabs.buttons()[2].click()
+        page.browser_box.entries()[0].compare.click()
+        self.qt.processEvents()
+        self.assertFalse(window.from_browser)
+        self.assertEqual(window.pos(), app._compare_position())
+
+    @staticmethod
+    def browser_rect():
+        """A browser window inside the (offscreen) screen, away from its edges."""
+        from PySide6.QtGui import QGuiApplication
+        area = QGuiApplication.primaryScreen().availableGeometry()
+        return area.adjusted(20, 10, -40, -10)
+
+    def test_a_compare_click_without_a_browser_in_front_opens_at_the_usual_place(self):
+        app, panel = self.open()
+        self.ranked(app, panel)
+        app.browser_rect_source = lambda: None
+        self.click(app)
+        window = app.compare_windows.current
+        self.assertFalse(window.from_browser)
+        self.assertEqual(window.pos(), app._compare_position())
+
+    def test_a_dragged_browser_window_stays_where_it_was_put_and_isnt_remembered(self):
+        from PySide6.QtCore import QPoint
+        app, panel = self.open()
+        self.ranked(app, panel)
+        app.browser_rect_source = self.browser_rect
+        self.click(app)
+        window = app.compare_windows.current
+        before = (app.settings.compare_window_x, app.settings.compare_window_y)
+        window._drag_offset, window._drag_start = QPoint(5, 5), QPoint(window.pos())
+        window.move(30, 30)
+        window.mouseReleaseEvent(None)
+        self.assertIsNone(window.anchor_right)
+        window._fit()
+        self.assertEqual(window.pos(), QPoint(30, 30))
+        self.assertEqual((app.settings.compare_window_x, app.settings.compare_window_y),
+                         before)
+
+    def test_copy_for_pob_writes_the_items_text_once(self):
+        app, panel = self.open()
+        written = []
+        app.clipboard_write = lambda hwnd, text: written.append((hwnd, text)) or True
+        from windhover.items.from_listing import listing_text
+        from windhover.pob.rules import to_pob_text
+        sent = list(self.transport.requests)
+        entry = listing_entry()
+        entry["item"]["explicitMods"] = [   # the shape the trade site sends (samples)
+            {"description": "+57 to maximum [EnergyShield|Energy Shield]",
+             "domain": "explicit", "mods": [{"name": "Shimmering", "tier": "P2"}]}]
+        self.click(app, "copy", entry)
+        self.assertEqual(len(written), 1)
+        text = written[0][1]
+        # the text the build comparison gives PoB: one converter (items/from_listing.py)
+        self.assertEqual(text, to_pob_text(listing_text(entry["item"])))
+        self.assertTrue(text.startswith("Item Class: Gloves\nRarity: Rare\nGale Grip\n"
+                                        "Sirenscale Gloves\n"), text)
+        self.assertIn('{ Prefix Modifier "Shimmering" (Tier: 2) }\n'
+                      "+57 to maximum Energy Shield", text)
+        self.assertNotIn("Sum: 123", text)                  # the site's weighted sum isn't
+        self.assertNotIn(entry["listing"]["account"].get("name") or "Seller#", text)
+        self.assertEqual(app.browser_inbox().history, [])   # Copy isn't a comparison
+        self.assertIsNone(app.compare_windows)              # no window either
+        unidentified = listing_entry(1)
+        unidentified["item"]["identified"] = False
+        self.click(app, "copy", unidentified)
+        self.assertEqual(len(written), 1)                   # nothing written for it
         self.assertEqual(self.transport.requests, sent)
 
     def test_odd_listings_never_empty_the_browser_tab(self):
@@ -894,6 +1112,8 @@ class AppRoutingTests(PanelBase):
         from windhover.ui import browser_list
         app, panel, _ = self.opened_panel()
         sent = list(self.transport.requests)
+        app.clipboard_write = lambda hwnd, text: True
+        inbox = app.browser_inbox()
         odd_values = (True, 7, -1.5, "x", [1], [[]], {"a": 1}, None, [{"values": 5}])
         n = 0
         for key in sorted(messages.ITEM_KEYS):
@@ -901,9 +1121,14 @@ class AppRoutingTests(PanelBase):
                 n += 1
                 entry = listing_entry(n)
                 entry["item"][key] = value
-                message = messages.clean(listings_message(entry, listing_entry(5000 + n),
-                                                          league=app.pricing_league()))
+                message = messages.clean(click_message("copy", entry,
+                                                       league=app.pricing_league()))
                 app.receive_browser(message)   # None (dropped whole) is fine too
+                if message is not None:        # what a Compare click would keep
+                    listing = inbox.clicked_listing(message)
+                    if listing is not None:
+                        inbox.add_history(app.pricing_league(), listing)
+        app._browser_changed()
         page = app.main_window.build_page
         page.tabs.buttons()[2].click()                          # the Browser tab
         rows = page.browser_box.entries()
@@ -941,12 +1166,14 @@ class AppRoutingTests(PanelBase):
         page = app.main_window.build_page
         box = page.browser_box
         league = app.pricing_league()
-        app.receive_browser(messages.clean(search_message("Mine1", league=league, total=50)))
-        for start in range(0, 50, 10):
-            app.receive_browser(messages.clean(listings_message(
-                *[listing_entry(start + i) for i in range(10)], search_id="Mine1",
-                league=league)))
-        self.assertEqual(len(app.browser_inbox().loose), 50)
+        inbox = app.browser_inbox()
+
+        def compared(*ids):   # what Compare clicks keep, without opening their windows
+            for i in ids:
+                inbox.add_history(league, inbox.clicked_listing(click_message(
+                    entry=listing_entry(i), league=league)))
+            app._browser_changed()
+        compared(*range(50))
         self.assertEqual(box.built, 0)                          # hidden: nothing built
         self.assertEqual(page.tabs.buttons()[2].text(), "Browser (50)")
         page.tabs.buttons()[2].click()
@@ -955,15 +1182,13 @@ class AppRoutingTests(PanelBase):
         app.receive_browser({"v": 1, "type": "hello"})
         app.receive_browser(messages.clean(search_message("Mine2", league=league)))
         self.assertEqual(box.built, 50)                         # nothing for these
-        app.receive_browser(messages.clean(listings_message(
-            listing_entry(100), search_id="Mine1", league=league)))
+        compared(100)
         rows = box.entries()
         self.assertEqual((box.built, len(rows)), (51, 50))      # one new, the oldest gone
         self.assertIs(rows[1], first)                           # the others kept
         self.assertEqual(rows[0].row.listing.id, f"{100:064x}")
         page.tabs.buttons()[0].click()                          # hidden again
-        app.receive_browser(messages.clean(listings_message(
-            listing_entry(101), listing_entry(102), search_id="Mine1", league=league)))
+        compared(102, 101)
         self.assertEqual(box.built, 51)
         page.tabs.buttons()[2].click()                          # caught up when shown
         self.assertEqual(box.built, 53)
@@ -1177,10 +1402,18 @@ class ReadsPageTests(unittest.TestCase):
         self.assertIn("Browser extension helper", entries)
         self.assertTrue({"Browser extension", "Browser extension helper"} <= set(SUMMARIES))
         text = entries["Browser extension"]
-        for words in ("www.pathofexile.com/trade2", "?q=", "Live searches are ignored",
+        for words in ("www.pathofexile.com/trade2", "#windhover-ask=", "Live searches are ignored",
                       "cookies", "whispers", "native messaging", "local pipe",
-                      "No network port"):
+                      "No network port", "one-time mark", "passes nothing on",
+                      "Copy for PoB", "never a picture of the screen"):
             self.assertIn(words, text)
+        # the narrow rule (CLAUDE.md section 1), in its own words
+        plain = " ".join(re.sub(r"<[^>]+>", "", text).split())
+        self.assertIn("It never clicks, submits or changes the site's own elements, and never "
+                      "reads item data from the page's markup: item data only comes from the "
+                      "JSON the page already loaded. It reads a row's listing id only to "
+                      "attach its buttons.", plain)
+        self.assertIn("Copy for PoB", entries["Clipboard (written)"])
         helper = entries["Browser extension helper"]
         for key in install.BROWSERS.values():
             self.assertIn("HKCU\\" + key, helper)

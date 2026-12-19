@@ -9,23 +9,31 @@
   <p id="elsewhere" class="elsewhere" hidden>Active only on the Path of Exile 2 trade site</p>
   <main id="main" hidden>
   <header>
-    <img src="icons/icon-32.png" alt="" width="24" height="24">
+    <img src="icons/icon-24.png" srcset="icons/icon-24.png 1x, icons/icon-48.png 2x" alt="" width="24" height="24">
     <h1>Windhover trade bridge</h1>
   </header>
   <p id="status" class="status">…</p>
   <label class="switch">
     <input type="checkbox" id="on">
-    <span>Pass trade listings to Windhover</span>
+    <span>Allow Windhover to read listings when it asks</span>
   </label>
+  <p class="note">Only the search Windhover opened (Find upgrades, Best mix): its address
+    carries a one-time mark. Searches you open yourself pass nothing.</p>
+  <label class="switch">
+    <input type="checkbox" id="buttons">
+    <span>Show Compare and Copy buttons on trade listings</span>
+  </label>
+  <p class="note">A click sends only that listing to Windhover: Compare opens the build
+    comparison, Copy for PoB puts the item's text on the clipboard.</p>
   <details id="saw">
     <summary>What it saw</summary>
     <pre id="diag"></pre>
     <button type="button" id="reset">Count again</button>
   </details>
-  <p class="help">Only on www.pathofexile.com/trade2/search/poe2. It reads the listings your trade page
-    already loaded and passes them to Windhover on this PC. It sends no requests, never
-    clicks, searches or loads more, never reads cookies, and stores nothing. Live searches
-    are left alone.</p>
+  <p class="help">Only on www.pathofexile.com/trade2/search/poe2. It uses only what your trade
+    page already loaded and passes it to Windhover on this PC. It sends no requests, never
+    clicks, searches or loads more, never reads cookies, and stores nothing. Its buttons are
+    its own; it changes nothing else on the page. Live searches are left alone.</p>
   <p class="help">This product isn't affiliated with or endorsed by Grinding Gear Games in
     any way.</p>
   </main>

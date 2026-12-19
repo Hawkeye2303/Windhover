@@ -1,7 +1,8 @@
 // Windhover trade bridge: the strict message format (used by background.js).
 //
-// What leaves the browser is only what is built here: a search's id, total and the query
-// the page itself sent, and per listing its id, price, listed time, buyout fee, the seller's
+// What leaves the browser is only what is built here: a search's id and total and the
+// marker of the page the app opened (feature/trade-site-compare: listings go to the app only
+// when it asked for them), and per listing its id, price, listed time, buyout fee, the seller's
 // account name and online state, and the item's own data. Everything else the page received
 // (whispers and their tokens, stash names, character names, notes, any unknown field) is
 // dropped here. The native host and the app check the same format again
@@ -43,7 +44,8 @@ export const FORMAT = {
     "key_too_long": "a field name too long",
     "odd_value": "an odd value",
     "over_count": "more than 20 in one answer",
-    "over_size": "message over 1 MB"
+    "over_size": "message over 1 MB",
+    "not_asked": "not asked for by the app"
   },
   "max_reported": 1000,
   "max_listings": 20,
@@ -55,9 +57,10 @@ export const FORMAT = {
   "max_keys": 64,
   "max_key": 64,
   "max_depth": 8,
-  "max_query": 65536,
-  "max_page_q": 65536,
-  "max_message": 1048576
+  "max_message": 1048576,
+  "marker_key": "windhover-ask",
+  "marker_length": [16, 64],
+  "click_types": ["compare", "copy"]
 };
 
 const LISTING_ID = /^[A-Za-z0-9]+$/;
@@ -177,9 +180,10 @@ export function cleanListing(entry, problem) {
   return { id, listing, item };
 }
 
-// The page's fetch answer as a "listings" message, or null. `report`, when given, gets
-// {seen, passed, reasons: {reason: how many}} for what was left out (v0.74.2).
-export function buildListings(data, league, searchId, report) {
+// The page's fetch answer as a "listings" message for the app's marked search, or null.
+// `report`, when given, gets {seen, passed, reasons: {reason: how many}} for what was left
+// out (v0.74.2).
+export function buildListings(data, league, searchId, marker, report) {
   const r = report || {};
   r.seen = data && Array.isArray(data.result) ? data.result.length : 0;
   r.passed = 0;
@@ -197,6 +201,10 @@ export function buildListings(data, league, searchId, report) {
     drop("no_search_id", Math.max(r.seen, 1));
     return null;
   }
+  if (!validMarker(marker)) {
+    drop("not_asked", Math.max(r.seen, 1));
+    return null;
+  }
   if (r.seen > FORMAT.max_listings) drop("over_count", r.seen - FORMAT.max_listings);
   const listings = [];
   for (const entry of data.result.slice(0, FORMAT.max_listings)) {
@@ -207,7 +215,7 @@ export function buildListings(data, league, searchId, report) {
   }
   while (listings.length) {
     const message = { v: FORMAT.version, type: "listings", league, search_id: searchId,
-                      listings };
+                      marker, listings };
     if (JSON.stringify(message).length <= FORMAT.max_message) {
       r.passed = listings.length;
       return message;
@@ -231,26 +239,55 @@ export function buildDropped(what, seen, passed, reasons) {
            seen: count(seen), passed: count(passed), reasons: kept };
 }
 
-// The page's search answer (and the query the page sent, and the address it was opened
-// with) as a "search" message, or null.
-export function buildSearch(data, league, body, pageQ) {
-  if (!data || typeof data !== "object" || !validSearchId(data.id) || !validLeague(league)) {
+// The page's search answer as a "search" message for the app's marked search, or null.
+// (Until feature/trade-site-compare it also carried the page's ?q= and the query the page
+// sent, so the app could tell which search it was; the marker says that now.)
+export function buildSearch(data, league, marker) {
+  if (!data || typeof data !== "object" || !validSearchId(data.id) || !validLeague(league)
+      || !validMarker(marker)) {
     return null;
   }
   const total = Number.isInteger(data.total) && data.total >= 0 ? data.total : 0;
-  const message = { v: FORMAT.version, type: "search", league, search_id: data.id, total };
-  if (typeof pageQ === "string" && pageQ.length > 0 && pageQ.length <= FORMAT.max_page_q) {
-    message.page_q = pageQ;
+  return { v: FORMAT.version, type: "search", league, search_id: data.id, total, marker };
+}
+
+// One clicked listing (the extension's Compare or Copy for PoB button) as a "compare" or
+// "copy" message, or null (then `problem.reason` says why). Built from the listing's JSON
+// the page loaded, through the same cleaner as every listing.
+export function buildClick(type, entry, league, problem) {
+  if (!FORMAT.click_types.includes(type)) return null;
+  if (!validLeague(league)) {
+    if (problem && !problem.reason) problem.reason = "no_league";
+    return null;
   }
-  if (typeof body === "string" && body.length <= FORMAT.max_query) {
-    try {
-      const query = cleanValue(JSON.parse(body), 0);
-      if (query && typeof query === "object" && !Array.isArray(query)) message.query = query;
-    } catch (_) {
-      // not JSON: sent without the query
-    }
+  const listing = cleanListing(entry, problem);
+  if (!listing) return null;
+  const message = { v: FORMAT.version, type, league, listing };
+  if (JSON.stringify(message).length > FORMAT.max_message) {
+    if (problem && !problem.reason) problem.reason = "over_size";
+    return null;
   }
   return message;
+}
+
+// The marker the app put into the address's fragment ("#windhover-ask=<marker>"), or null.
+// Only its form is checked here; only the app knows which markers it issued.
+export function markerOf(hash) {
+  const text = String(hash || "").replace(/^#/, "");
+  for (const part of text.split("&")) {
+    const at = part.indexOf("=");
+    if (at > 0 && part.slice(0, at) === FORMAT.marker_key) {
+      const value = part.slice(at + 1);
+      return validMarker(value) ? value : null;
+    }
+  }
+  return null;
+}
+
+export function validMarker(value) {
+  const [low, high] = FORMAT.marker_length;
+  return typeof value === "string" && value.length >= low && value.length <= high
+    && /^[A-Za-z0-9_-]+$/.test(value);
 }
 
 export function validSearchId(value) {

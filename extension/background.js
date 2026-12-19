@@ -12,17 +12,37 @@
 // or leaves the site. The connection to Windhover is opened when the first trade tab
 // connects and closed when the last one goes (the helper process then ends). The toolbar
 // icon is grey everywhere (the manifest's default) and in colour only on a trade tab.
-import { FORMAT, buildDropped, buildListings, buildSearch, isLivePath, leagueOf }
-  from "./clean.js";
+//
+// Two switches (feature/trade-site-compare): "Allow Windhover to read listings when it asks"
+// (state.on: the answers of a search Windhover opened with a marker go on) and "Show Compare
+// and Copy buttons on trade listings" (state.buttons, on by default: buttons.js on every
+// trade search page; a click sends only that listing). Each click waits for the helper's
+// answer to it (every message gets exactly one, in order) and is answered with the line the
+// page shows beside the buttons.
+import { FORMAT, buildClick, buildDropped, buildListings, buildSearch, isLivePath, leagueOf,
+  validMarker } from "./clean.js";
 
 const TAG = "windhover-trade-bridge/1";
 const PAGE_START = FORMAT.origin + FORMAT.page_prefix;
-const ICON_ON = { 16: "icons/icon-16.png", 32: "icons/icon-32.png" };
-const ICON_OFF = { 16: "icons/icon-grey-16.png", 32: "icons/icon-grey-32.png" };
+const ICON_ON = { 16: "icons/icon-16.png", 24: "icons/icon-24.png", 32: "icons/icon-32.png", 48: "icons/icon-48.png", 128: "icons/icon-128.png" };
+const ICON_OFF = { 16: "icons/icon-grey-16.png", 24: "icons/icon-grey-24.png", 32: "icons/icon-grey-32.png", 48: "icons/icon-grey-48.png", 128: "icons/icon-grey-128.png" };
 const ELSEWHERE = "Active only on the Path of Exile 2 trade site";
 const tradeTabs = new Map();   // tab id -> its relay's port, while its trade page is open
 
-const state = { on: true, status: "unknown", passed: 0, dropped: 0, diag: newDiag() };
+const state = { on: true, buttons: true, status: "unknown", passed: 0, dropped: 0,
+                diag: newDiag() };
+
+// The lines a click's answer shows beside the buttons.
+const CLICK_TEXT = {
+  compare: "Sent to Windhover",
+  copy: "Sent to Windhover: paste it into PoB",
+  appClosed: "Windhover isn't running",
+  notInstalled: "Not installed in Windhover (Settings → Browser extension)",
+  hostError: "The connection to Windhover failed",
+  refused: "Windhover didn't take it",
+  off: "The buttons are switched off",
+  live: "Not on live searches",
+};
 
 // "What it saw" in the popup (v0.74.2): counts and reason codes only, never listing data,
 // so a test can tell where listings stop: the page's own requests (timing), the hooks' view
@@ -41,6 +61,7 @@ function tally(group, key) {
 }
 const ready = chrome.storage.session.get("state").then((saved) => {
   if (saved && saved.state) Object.assign(state, saved.state);
+  if (typeof state.buttons !== "boolean") state.buttons = true;
   if (!state.diag || typeof state.diag !== "object") state.diag = newDiag();
   badge();
 });
@@ -58,7 +79,7 @@ function badge() {
                     hostError: "#b00020", unknown: "#616161" };
   let text = "";
   let colour = colours[state.status] || colours.unknown;
-  if (!state.on) {
+  if (!state.on && !state.buttons) {
     text = "off";
     colour = colours.unknown;
   } else if (state.status === "connected") {
@@ -102,18 +123,32 @@ function lastLoss() {
 }
 
 function describe() {
-  if (!state.on) return "switched off";
+  if (!state.on && !state.buttons) return "switched off";
+  const passed = `${state.passed} listing${state.passed === 1 ? "" : "s"} passed on`;
   const text = {
-    connected: `connected; ${state.passed} listing${state.passed === 1 ? "" : "s"} passed on`,
+    connected: state.on ? `connected; ${passed}` : "connected; reading listings is off",
     appClosed: "Windhover isn't running",
     notInstalled: "not installed in Windhover (Settings → Browser extension → Install)",
     hostError: "the connection to Windhover failed",
     unknown: "waiting for a trade search",
   }[state.status] || "";
-  return text + lastLoss();
+  return text + (state.on ? lastLoss() : "");
+}
+
+// One entry per message sent to the helper, in order: a click's answer function, or null.
+// The helper answers every message once, in order; a closed connection answers the rest.
+const pending = [];
+
+function flush() {
+  const text = CLICK_TEXT[state.status] || CLICK_TEXT.hostError;
+  while (pending.length) {
+    const answer = pending.shift();
+    if (answer) answer({ ok: false, text });
+  }
 }
 
 function closePort() {
+  flush();
   if (port) {
     const p = port;
     port = null;
@@ -140,29 +175,34 @@ function connect() {
   p.onMessage.addListener(onHostMessage);
   p.onDisconnect.addListener(() => {
     const error = chrome.runtime.lastError;
-    if (port === p) port = null;
+    if (port !== p) return;
+    port = null;
     if (error) {
       state.status = /not found|forbidden/i.test(error.message || "") ? "notInstalled"
         : "hostError";
       state.diag.lastError = String(error.message || "").slice(0, 200);
       save();
     }
+    flush();
   });
   return p;
 }
 
-function send(message) {
+// `answer`: a click's answer function, called with the helper's answer to this message.
+function send(message, answer = null) {
   const p = connect();
-  if (!p) return;
+  if (!p) return false;
   try {
     p.postMessage(message);
   } catch (error) {
     state.status = "hostError";
     state.diag.lastError = String((error && error.message) || error).slice(0, 200);
     save();
-    return;
+    return false;
   }
+  pending.push(answer);
   if (message.type === "search" || message.type === "listings") state.diag.sent += 1;
+  return true;
 }
 
 // The extension's version, told once per connection and only when the helper asks for it
@@ -180,8 +220,13 @@ function tellVersion() {
 function onHostMessage(answer) {
   if (!answer || typeof answer !== "object" || answer.type !== "status") return;
   state.status = answer.app ? "connected" : "appClosed";
+  const waiting = pending.shift();
   if (answer.ask_version === true) tellVersion();
-  if (Number.isInteger(answer.accepted) && answer.accepted > 0) {
+  if (waiting) {   // a click: its line beside the buttons; not counted as listings passed on
+    waiting(answer.dropped === true ? { ok: false, text: CLICK_TEXT.refused }
+      : answer.app !== true ? { ok: false, text: CLICK_TEXT.appClosed }
+        : { ok: true, text: null });
+  } else if (Number.isInteger(answer.accepted) && answer.accepted > 0) {
     state.passed += answer.accepted;
     state.diag.accepted += answer.accepted;
   }
@@ -229,14 +274,20 @@ function record(what, seen, passed, reasons) {
   for (const k of Object.keys(reasons)) d.dropped[k] = (d.dropped[k] || 0) + reasons[k];
   d.last = { what, seen, passed, reasons };
   save();
-  if (reasons.off || reasons.live) return;
+  if (reasons.off || reasons.live || reasons.not_asked) return;   // the helper hears nothing
   const note = buildDropped(what, seen, passed, reasons);
   if (note) send(note);
 }
 
+// A page's answer. Only a page Windhover opened with a marker passes its search's answers on
+// (relay.js decides and sends the rest as "unasked": a count, never the answer).
 function handlePage(m) {
-  const what = m.kind === "search" ? "search" : "fetch";
+  const what = m.kind === "search" || m.what === "search" ? "search" : "fetch";
   if (!state.on) return record(what, 0, 0, { off: 1 });
+  if (m.kind === "unasked" || !validMarker(m.marker)) {
+    const seen = Number.isInteger(m.seen) && m.seen >= 0 ? Math.min(m.seen, 1000) : 0;
+    return record(what, seen, 0, { not_asked: Math.max(seen, 1) });
+  }
   if (isLivePath(m.path)) return record(what, 0, 0, { live: 1 });
   if (!String(m.path).startsWith(FORMAT.page_prefix)) return record(what, 0, 0, { not_trade2: 1 });
   let data;
@@ -257,7 +308,7 @@ function handlePage(m) {
   if (what === "search") {
     const league = leagueOf(api.pathname) || leagueOf(m.path);
     if (!league) return all("no_league");
-    const message = buildSearch(data, league, m.body, m.pageQ);
+    const message = buildSearch(data, league, m.marker);
     if (!message) return all("no_search_id");
     state.diag.built.search = (state.diag.built.search || 0) + 1;
     send(message);
@@ -268,7 +319,7 @@ function handlePage(m) {
   const searchId = api.searchParams.get("query");
   if (!searchId) return all("no_search_id");
   const report = {};
-  const message = buildListings(data, league, searchId, report);
+  const message = buildListings(data, league, searchId, m.marker, report);
   if (message) {
     state.diag.built.listings = (state.diag.built.listings || 0) + 1;
     send(message);
@@ -276,13 +327,54 @@ function handlePage(m) {
   return record(what, report.seen, report.passed, report.reasons);
 }
 
+// A click on a row's Compare or Copy for PoB (buttons.js, through relay.js): that one listing
+// goes to Windhover; `reply` gets the line the page shows beside the buttons.
+function handleClick(m, sender, reply) {
+  if (!state.buttons) return reply({ ok: false, text: CLICK_TEXT.off });
+  let path = "";
+  try {
+    path = new URL(sender.url).pathname;
+  } catch (_) {
+    path = "";
+  }
+  if (isLivePath(path)) return reply({ ok: false, text: CLICK_TEXT.live });
+  const problem = {};
+  const message = buildClick(m.action, m.entry, leagueOf(path), problem);
+  if (!message) {
+    const why = FORMAT.drop_reasons[problem.reason] || "an odd listing";
+    return reply({ ok: false, text: `Not sent: ${why}` });
+  }
+  tally("built", message.type);
+  save();
+  const done = (answer) => reply(answer.ok ? { ok: true, text: CLICK_TEXT[message.type] }
+    : answer);
+  if (!send(message, done)) {
+    reply({ ok: false, text: CLICK_TEXT[state.status] || CLICK_TEXT.hostError });
+  }
+}
+
+// Every trade tab hears whether the buttons are on.
+function tellButtons() {
+  for (const tabPort of tradeTabs.values()) {
+    try {
+      tabPort.postMessage({ buttons: state.buttons });
+    } catch (_) {
+      // the tab is going
+    }
+  }
+}
+
 function handlePopup(m) {
-  if (m.ask === "set") {
-    state.on = m.on === true;
-    if (!state.on) closePort();
+  if (m.ask === "set" || m.ask === "buttons") {
+    if (m.ask === "set") state.on = m.on === true;
+    else {
+      state.buttons = m.on === true;
+      tellButtons();
+    }
+    if (!state.on && !state.buttons) closePort();
     else if (tradeTabs.size) send({ v: FORMAT.version, type: "hello" });
     save();
-  } else if (m.ask === "check" && state.on && tradeTabs.has(m.tabId)) {
+  } else if (m.ask === "check" && (state.on || state.buttons) && tradeTabs.has(m.tabId)) {
     send({ v: FORMAT.version, type: "hello" });   // only asks whether Windhover is running
   }
   if (m.ask === "reset") {
@@ -291,7 +383,8 @@ function handlePopup(m) {
     save();
   }
   if (!tradeTabs.has(m.tabId)) return { trade: false, text: ELSEWHERE };
-  return { trade: true, on: state.on, status: state.status, passed: state.passed,
+  return { trade: true, on: state.on, buttons: state.buttons, status: state.status,
+           passed: state.passed,
            text: describe(), diag: state.diag, reasons: FORMAT.drop_reasons };
 }
 
@@ -313,12 +406,22 @@ chrome.runtime.onConnect.addListener((tabPort) => {
   });
   ready.then(() => {
     tabOn(tabId);
-    if (state.on && tradeTabs.has(tabId)) send({ v: FORMAT.version, type: "hello" });
+    if (!tradeTabs.has(tabId)) return;
+    try {
+      tabPort.postMessage({ buttons: state.buttons });
+    } catch (_) {
+      // the tab is going
+    }
+    if (state.on || state.buttons) send({ v: FORMAT.version, type: "hello" });
   });
 });
 
 chrome.runtime.onMessage.addListener((m, sender, reply) => {
   if (!m || typeof m !== "object") return false;
+  if (m.tag === TAG && m.kind === "click" && fromTradePage(sender)) {
+    ready.then(() => handleClick(m, sender, reply));
+    return true;   // the answer comes after the helper's
+  }
   if (m.tag === TAG && fromTradePage(sender)) {
     ready.then(() => {   // after the session state is read
       if (m.kind === "diag") {

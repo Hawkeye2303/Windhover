@@ -31,7 +31,7 @@ PICTURES = {".png", ".jpg", ".jpeg", ".webp", ".dds", ".gif", ".bmp", ".ico", ".
 ALLOWED_PICTURES = ("_internal/windhover/ui/assets/", "_internal/extension/icons/",
                     "browser-extension/icons/")   # made from our logo (tools/logo)
 EXTENSIONS = ("browser-extension/", "_internal/extension/")
-EXTENSION_NEEDED = ("manifest.json", "background.js", "page.js", "relay.js", "clean.js",
+EXTENSION_NEEDED = ("manifest.json", "background.js", "page.js", "buttons.js", "relay.js", "clean.js",
                     "popup.html", "popup.js")
 ALLOWED_TESTS = ("_internal/tests/fixtures/items/", "_internal/tests/fixtures/regex/trade_texts.json")
 

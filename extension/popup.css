@@ -34,6 +34,12 @@ h1 {
   gap: 8px;
   cursor: pointer;
 }
+.note {
+  color: #a8a294;
+  font-size: 12px;
+  line-height: 1.35;
+  margin: 3px 0 10px 24px;
+}
 .help {
   color: #a8a294;
   font-size: 12px;

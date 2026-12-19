@@ -990,7 +990,10 @@ class IsolationTests(unittest.TestCase):
         only in hotkeys/clipboard.py, Qt's clipboard is never used, and only the hotkeys
         package calls the read. Writing (v0.10.0): only the regex picker and (v0.12.0) the Regex
         page's builder Copy call write_clipboard_text; neither reads the clipboard or sends input.
-        (v0.25.4) Settings' Copy of the unknown areas list does the same."""
+        (v0.25.4) Settings' Copy of the unknown areas list does the same.
+        (feature/trade-site-compare) The browser extension's Copy for PoB: only the app's
+        copy_listing_for_pob, which writes once per click and reads nothing."""
+        import ast
         for path in SRC.rglob("*.py"):
             text = self.code_only(path)
             for word in ("QClipboard", ".clipboard()", "AddClipboardFormatListener",
@@ -1002,7 +1005,17 @@ class IsolationTests(unittest.TestCase):
                     self.assertNotIn(word, text, f"{word} used in {path}")
             if path.parent.name != "hotkeys":
                 self.assertNotIn("read_clipboard_text", text, path)
-            if (path.name not in ("clipboard.py", "regex_picker.py", "regex.py")
+            if path == SRC / "ui" / "app.py":
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                writers = {node.name for node in ast.walk(tree)
+                           if isinstance(node, ast.FunctionDef)
+                           and "write_clipboard_text" in ast.unparse(node)
+                           and not any(isinstance(inner, ast.FunctionDef) and inner is not node
+                                       and "write_clipboard_text" in ast.unparse(inner)
+                                       for inner in ast.walk(node))}
+                self.assertEqual(writers, {"copy_listing_for_pob"})
+                self.assertNotIn("read_clipboard_text", text)
+            elif (path.name not in ("clipboard.py", "regex_picker.py", "regex.py")
                     and path != SRC / "ui" / "pages" / "settings.py"):
                 self.assertNotIn("write_clipboard_text", text, f"write_clipboard_text used in {path}")
 

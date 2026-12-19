@@ -4,6 +4,9 @@ with hotkeys/clipboard.py, the only place that touches the clipboard.
 Exactly these, nothing else:
 - GetForegroundWindow, GetWindowTextW, GetClassNameW: which window is in front
   (title and class only; the game process is never opened or touched).
+- GetWindowRect (feature/trade-site-compare): the size and position of the window in front,
+  only right after a Compare click in the browser, so the build comparison opens at the
+  browser's right edge (`foreground_window_rect`). Nothing of its content is read.
 - RegisterHotKey / UnregisterHotKey: bind one key combination while PoE2 is in front.
   Not a keyboard hook: Windows only reports that one combination, never other keys.
 - SendInput: keyboard input for one chat command or one item copy (Ctrl+Alt+C), called
@@ -60,6 +63,8 @@ _user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
 _user32.GetWindowTextW.restype = ctypes.c_int
 _user32.GetClassNameW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
 _user32.GetClassNameW.restype = ctypes.c_int
+_user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+_user32.GetWindowRect.restype = wintypes.BOOL
 _user32.RegisterHotKey.argtypes = (wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT)
 _user32.RegisterHotKey.restype = wintypes.BOOL
 _user32.UnregisterHotKey.argtypes = (wintypes.HWND, ctypes.c_int)
@@ -82,6 +87,20 @@ def to_inputs(events: list[KeyEvent]) -> ctypes.Array:
         slot.ki = KEYBDINPUT(wVk=e.vk, wScan=e.scan, dwFlags=e.flags, time=0,
                              dwExtraInfo=OWN_INPUT_MARKER)
     return array
+
+
+def foreground_window_rect() -> tuple[str, tuple[int, int, int, int]] | None:
+    """(window class, (left, top, right, bottom) in screen pixels) of the window in front,
+    or None. Its size and position only: never its title, content or process."""
+    hwnd = _user32.GetForegroundWindow()
+    if not hwnd:
+        return None
+    cls = ctypes.create_unicode_buffer(256)
+    _user32.GetClassNameW(hwnd, cls, len(cls))
+    rect = wintypes.RECT()
+    if not _user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return None
+    return cls.value, (rect.left, rect.top, rect.right, rect.bottom)
 
 
 class Win32Backend:

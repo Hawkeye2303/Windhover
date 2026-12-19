@@ -50,6 +50,7 @@ class _Location:
     category: AreaCategory
     run: Run | None  # run owning this instance, if any (may be ended)
     name: str | None = None  # display name from the loading screen
+    level: int | None = None  # the "Generating level N area" line's level (1.0.8.3)
 
 
 @dataclass(slots=True)
@@ -448,6 +449,11 @@ class Tracker:
         """Display name of the current area (from its loading screen), if seen."""
         return self._location.name if self._location else None
 
+    @property
+    def location_level(self) -> int | None:
+        """The current area's level, as the log's "Generating level N area" line gave it."""
+        return self._location.level if self._location else None
+
     def session_seconds_by_category(self, now: datetime) -> Counter:
         """Current session's time per bucket up to `now` (sums to its duration so far)."""
         if self.session is None:
@@ -513,7 +519,7 @@ class Tracker:
         if run is None and info.category not in _HUBS:
             self._only_hubs_since_run = False
 
-        self._location = _Location(key, info.category, run)
+        self._location = _Location(key, info.category, run, level=e.area_level)
         self._loading_from = e.time
         self._run_since = e.time if run is not None and run.is_open else None
 

@@ -43,11 +43,14 @@ rolls are unknown). Normal items and gems have nothing to identify."""
 
 
 def _stat_filter(stat_id: str, low, high) -> StatFilter:
-    stat_id, _, option = stat_id.partition("|")
-    if option:   # 'Allocates <notable>': one /data/stats entry per notable, listed as
-        # '<stat>|<notable>'; sent as the stat with that option
-        # (UNVERIFIED: check with the Trade button, docs/research/trade-api.md 9)
-        return StatFilter(stat_id, option=int(option) if option.isdigit() else option)
+    """The stat as the site lists it. 1.0.8.6: an id with a choice built in,
+    '<stat>|<choice>' ('Allocates <notable>', 'Grants Lesser Bewitchment Affinity'
+    explicit.stat_1867001943|19, 'Legacy of Basalt'), is sent whole, as /data/stats lists it
+    and as the site's own listings name the mod (their `hash` and `extended.hashes`:
+    "explicit.stat_264262054|2"). Until 1.0.8.5 it was split into the stat and
+    {"option": <choice>}, an id the site's list doesn't have: its search page showed
+    "Unavailable Stat" and found nothing (the user's Pale Sovereign's Demand, 2026-12-19;
+    docs/research/trade-api.md 9)."""
     return StatFilter(stat_id, min=low, max=high)
 
 

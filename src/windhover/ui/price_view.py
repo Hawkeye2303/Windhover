@@ -729,6 +729,9 @@ class _Line:
 NO_MATCH = "no match known"
 NOT_ON_SITE = "not on the trade site"
 FIXED_UNIQUE = "fixed on this unique, not searchable"
+NOT_LISTED_NOW = "not searchable on the trade site right now"
+"""1.0.8.6: a rolled choice ('Grants Lesser Impact Affinity(…)') whose words the downloaded
+stat list doesn't have: never guessed, left unticked (Update trade data may bring it)."""
 FIXED_KINDS = ("unique", "implicit")
 """Mod kinds whose unranged lines are the same on every copy of a unique: its own mods and
 its base's implicits. Not runes, enchants or corruption's additions (they differ per copy),
@@ -739,11 +742,12 @@ def fixed_line(item: Item, mod, stat) -> bool:
     """fix/unknown-stat: a line every copy of this (identified) unique has with this very
     value: an advanced copy shows a roll range on every value that can differ ('15(10-20)%',
     and a corrupted value as '13(12)%'), so a line without one, or without numbers at all,
-    is fixed. A plain copy shows no ranges: never fixed there."""
+    is fixed. A plain copy shows no ranges: never fixed there. A line whose rolled words the
+    copy marks with "(…)" (1.0.8.2, `StatLine.rolled_choice`: an affinity) is rolled."""
     return (item.rarity == "Unique" and bool(item.name) and "unidentified" not in item.flags
             and item.copy_format == "advanced" and mod.header is not None
             and mod.kind in FIXED_KINDS and mod.origin is None
-            and all(r is None for r in stat.ranges))
+            and not stat.rolled_choice and all(r is None for r in stat.ranges))
 MANUAL_NOTE = "matched by you"
 
 
@@ -816,12 +820,14 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
             note = f"any of {len(match.ids)} stats, unverified"
         else:
             note = "unverified match" if unverified else ""
-        fixed_unique = bool(not searchable and not off_site and stats and single
+        rolled = single and first.stat.rolled_choice   # a choice of words, 1.0.8.2
+        fixed_unique = bool(not searchable and not off_site and stats and single and not rolled
                             and item.rarity == "Unique" and item.name
                             and not any_fit(stats, first.stat.template, first.mod.kind,
                                             item.item_class))
         if not searchable:
             note = ("" if not stats else NOT_ON_SITE if off_site
+                    else NOT_LISTED_NOW if rolled
                     else FIXED_UNIQUE if fixed_unique else NO_MATCH)
         negate = bool(match and match.negate)
         searched_as = ""

@@ -22,11 +22,6 @@
   const MAX_TEXT = 2 * 1024 * 1024;
   if (location.origin !== ORIGIN || !location.pathname.startsWith("/trade2/")) return;
 
-  // The address the page was opened with: for "Open this search on the trade site" its
-  // ?q= is exactly the search the app wrote (read once, before the page changes it).
-  const pageQ = new URLSearchParams(location.search).get("q");
-  let pageQPassed = false;
-
   function note(kind, fields) {
     try {
       window.postMessage(Object.assign({ tag: TAG, kind }, fields), ORIGIN);
@@ -56,15 +51,13 @@
     return m ? m[1] : null;
   }
 
-  function pass(kind, url, text, body) {
+  // (Until feature/trade-site-compare the search's body and the page's ?q= went along, so
+  // the app could tell which search it was; the marker in the address says that now, read
+  // by relay.js.)
+  function pass(kind, url, text) {
     try {
       if (typeof text !== "string" || text.length > MAX_TEXT) return;
       const message = { tag: TAG, kind, url: String(url), path: location.pathname, text };
-      if (kind === "search") {
-        if (typeof body === "string") message.body = body;
-        if (pageQ && !pageQPassed) message.pageQ = pageQ;
-        pageQPassed = true;
-      }
       window.postMessage(message, ORIGIN);
     } catch (_) {
       // never disturb the page
@@ -111,12 +104,11 @@
         const url = input instanceof Request ? input.url : String(input);
         const kind = kindOf(url);
         if (kind) {
-          const body = init && typeof init.body === "string" ? init.body : null;
           answer.then((response) => {
             note("seen", { api: kind, how: "fetch", status: response ? response.status : 0,
                            type: "" });
             if (response && response.ok) {
-              response.clone().text().then((text) => pass(kind, url, text, body), () => {});
+              response.clone().text().then((text) => pass(kind, url, text), () => {});
             }
           }, () => {});
         }
@@ -145,7 +137,6 @@
     try {
       const info = watched.get(this);
       if (info) {
-        info.body = typeof body === "string" ? body : null;
         this.addEventListener("load", function () {
           try {
             note("seen", { api: info.kind, how: "xhr", status: this.status,
@@ -159,10 +150,9 @@
             } else if (this.responseType === "arraybuffer" && this.response) {
               text = new TextDecoder().decode(this.response);
             } else if (this.responseType === "blob" && this.response) {
-              this.response.text().then((value) => pass(info.kind, info.url, value, info.body),
-                                        () => {});
+              this.response.text().then((value) => pass(info.kind, info.url, value), () => {});
             }
-            if (text !== null) pass(info.kind, info.url, text, info.body);
+            if (text !== null) pass(info.kind, info.url, text);
           } catch (_) {
             // never disturb the page
           }

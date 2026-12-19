@@ -12,7 +12,8 @@ install.py) and ends it when the extension disconnects:
   is dropped whole. A fitting one is written to the app's local pipe (pipe.frame), which
   only this Windows user can open; "hello" becomes a ping.
 - It answers each message with {"v": 1, "type": "status", "app": the pipe opened,
-  "accepted": listings passed on, "dropped": the message didn't fit}.
+  "accepted": listings passed on (1 for a Compare or Copy for PoB click), "dropped": the
+  message didn't fit}. The extension shows a click's answer on its button.
 - It keeps nothing: no listing data in memory beyond the message being handled, nothing on
   disk except userdata/browser_host.log, short fixed lines (what went wrong, never any
   listing data; since v0.74.2 with fixed reason words and counts: why a message was
@@ -168,7 +169,11 @@ def run(argv: list[str], stdin: BinaryIO, stdout: BinaryIO,
         sent = send(data)
         if not sent:
             log("no_app")
-        accepted = len(message["listings"]) if sent and message["type"] == "listings" else 0
+        accepted = 0
+        if sent and message["type"] == "listings":
+            accepted = len(message["listings"])
+        elif sent and message["type"] in messages.CLICK_TYPES:
+            accepted = 1   # the clicked listing (feature/trade-site-compare)
         status = {"v": 1, "type": "status", "app": sent, "accepted": accepted, "dropped": False}
         if message["type"] == "hello":
             # 1.0.1.14: this helper takes the extension's version (messages.py "version");

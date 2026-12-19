@@ -17,8 +17,10 @@ from windhover.discord_presence.ipc import (
     OP_CLOSE, OP_FRAME, OP_HANDSHAKE, OP_PING, OP_PONG, Connection, IpcError, PresenceLink,
 )
 from windhover.discord_presence.presence import (
-    BUTTON_LABEL, BUTTON_URL, Config, DiscordPresence, Facts, NO_ID, Parts, activity,
+    BUTTON_LABEL, BUTTON_URL, AreaShown, Config, DiscordPresence, Facts, NO_ID, Parts, activity,
+    area_line,
 )
+from windhover.tracker.summary import summarize
 
 START = datetime(2026, 12, 17, 20, 0, 0)
 CONFIG = Config("123456789012345678", "windhover")
@@ -813,8 +815,38 @@ class AppPresenceTests(UiTestCase):
         self.line("[INFO Client 1] : Osprey (Spirit Walker) is now level 95")
         app.refresh()
         self.assertEqual([(a["details"], a["state"]) for a in shown[1:]],
-                         [("Level 94 Spirit Walker", "Alpine Ridge"),
-                          ("Level 95 Spirit Walker", "Alpine Ridge")])
+                         [("Level 94 Spirit Walker", "Alpine Ridge · Area level 80"),
+                          ("Level 95 Spirit Walker", "Alpine Ridge · Area level 80")])
+
+    def test_the_map_line_from_the_log(self):
+        app = self.start(discord_show_area=True, discord_show_map_count=True)
+        shown = self.links[0].shown
+        # the test log's first area is a map (Crypt): this session has 1 map so far
+        self.assertEqual(shown[-1]["state"], "Frozen Lake Hideout · 1 map")
+        self.line('[DEBUG Client 1] Generating level 79 area "MapBurialChambers" with seed 7')
+        self.line("[INFO Client 1] [LOADING SCREEN] (Burial Chambers) Duration = 3.0 seconds")
+        app.refresh()
+        self.assertEqual(shown[-1]["state"], "Burial Chambers · Area level 79 · 2 maps")
+        self.line('[DEBUG Client 1] Generating level 65 area "HideoutFrozenLake" with seed 1')
+        self.line("[INFO Client 1] [LOADING SCREEN] (Frozen Lake Hideout) Duration = 3.0 seconds")
+        app.refresh()
+        self.assertEqual(shown[-1]["state"], "Frozen Lake Hideout · 2 maps")
+        sends = len(shown)
+        for _ in range(3):
+            app.refresh()
+        self.assertEqual(len(shown), sends)   # nothing while nothing changes
+        # Restart session: the open map moves whole into the new session, Crypt stays behind
+        self.assertTrue(app.restart_session())
+        self.assertEqual(shown[-1]["state"], "Frozen Lake Hideout · 1 map")
+        self.assertEqual(app.discord_facts().maps,
+                         summarize(app.tracker.session, datetime.now()).maps)
+
+    def test_off_by_default_the_count_and_on_the_level(self):
+        app = self.start(discord_show_area=True)
+        self.line('[DEBUG Client 1] Generating level 79 area "MapBurialChambers" with seed 7')
+        self.line("[INFO Client 1] [LOADING SCREEN] (Burial Chambers) Duration = 3.0 seconds")
+        app.refresh()
+        self.assertEqual(self.links[0].shown[-1]["state"], "Burial Chambers · Area level 79")
 
     def test_cleared_when_the_game_logs_its_close(self):
         app = self.start(discord_show_area=True)
@@ -1041,10 +1073,31 @@ class SettingsSectionTests(UiTestCase):
         from windhover.discord_presence.presence import OFF
         app, page = self.page()
         self.assertFalse(page.discord_on.isChecked())
-        self.assertEqual([b.isChecked() for b in page.discord_boxes.values()],
-                         [False, False, False, True])   # the button: on once the presence is
+        self.assertEqual({k: b.isChecked() for k, b in page.discord_boxes.items()},
+                         {"discord_show_character": False, "discord_show_area": False,
+                          "discord_show_area_level": True,   # 1.0.8.3: shown with the area
+                          "discord_show_map_count": False,
+                          "discord_show_time": False,
+                          "discord_show_button": True})   # the button: on once the presence is
         self.assertFalse(any(b.isEnabled() for b in page.discord_boxes.values()))
         self.assertEqual(page.discord_status.text(), OFF)   # the id is set: no red line
+
+    def test_the_two_options_need_the_area(self):
+        app, page = self.page()
+        app.discord = DiscordPresence(CONFIG, "Windhover", link_factory=Recorder)
+        page.discord_on.setChecked(True)   # the first turn-on ticks the area
+        level = page.discord_boxes["discord_show_area_level"]
+        count = page.discord_boxes["discord_show_map_count"]
+        self.assertTrue(level.isEnabled() and count.isEnabled())
+        self.assertEqual((level.isChecked(), count.isChecked()), (True, False))
+        count.setChecked(True)
+        level.setChecked(False)
+        saved = self.saved()
+        self.assertEqual((saved.discord_show_area_level, saved.discord_show_map_count),
+                         (False, True))
+        page.discord_boxes["discord_show_area"].setChecked(False)
+        self.assertFalse(level.isEnabled() or count.isEnabled())
+        self.assertEqual((level.isChecked(), count.isChecked()), (False, True))   # kept
 
     def test_ticking_saves_at_once_and_warns_without_characters(self):
         from windhover.ui.pages.settings import NO_CHARACTERS
@@ -1062,6 +1115,81 @@ class SettingsSectionTests(UiTestCase):
         self.assertFalse(self.saved().discord_presence)
         self.assertIsNone(app.discord)
         self.assertEqual(page.discord_no_characters.text(), "")
+
+
+class AreaLineTests(unittest.TestCase):
+    """1.0.8.3: "Map name and area level" and "Maps this session" on the area line."""
+
+    def line(self, name="Burial Chambers", category="map", level=79, maps=12, **parts):
+        return area_line(AreaShown(name, category, level, maps),
+                         Parts(area=True, **{"area_level": True, "map_count": True, **parts}))
+
+    def test_a_map_with_its_level_and_count(self):
+        self.assertEqual(self.line(), "Burial Chambers · Area level 79 · 12 maps")
+        self.assertEqual(self.line(maps=1), "Burial Chambers · Area level 79 · 1 map")
+        self.assertEqual(self.line(maps=0), "Burial Chambers · Area level 79")   # nothing for 0
+        self.assertEqual(self.line(map_count=False), "Burial Chambers · Area level 79")
+        self.assertEqual(self.line(area_level=False), "Burial Chambers · 12 maps")
+        self.assertEqual(self.line(area_level=False, map_count=False), "Burial Chambers")
+        self.assertEqual(self.line(category="boss", name="The Arbiter's Arena", maps=0),
+                         "The Arbiter's Arena · Area level 79")
+
+    def test_towns_hideouts_and_campaign_keep_the_plain_name(self):
+        for category, name in (("town", "The Ziggurat Refuge"), ("hideout", "Frozen Lake Hideout"),
+                               ("campaign", "Clearfell"), ("league", "Abyssal Depths"),
+                               ("unknown", "Somewhere New")):
+            self.assertEqual(self.line(name=name, category=category, maps=0), name, category)
+            self.assertEqual(self.line(name=name, category=category), f"{name} · 12 maps")
+
+    def test_no_level_logged_no_level_guessed(self):
+        self.assertEqual(self.line(level=None, maps=0), "Burial Chambers")
+
+    def test_within_discords_limit_the_count_goes_first_then_the_name_is_shortened(self):
+        long = "A" * 103
+        got = self.line(name=long)   # 103 + 16 + 10 > 128: the count goes
+        self.assertEqual(got, long + " · Area level 79")
+        longer = "B" * 125
+        got = self.line(name=longer)
+        self.assertEqual(len(got), 128)
+        self.assertTrue(got.endswith("…" + " · Area level 79"))
+        self.assertEqual(self.line(name=longer, area_level=False, map_count=False), longer)
+        self.assertEqual(len(self.line(name="D" * 140, area_level=False)), 128)   # clipped alone
+        fits = "C" * 102   # 102 + 16 + 10 == 128: everything stays
+        self.assertEqual(self.line(name=fits), fits + " · Area level 79 · 12 maps")
+
+
+class AreaUpdateTests(unittest.TestCase):
+    """Sent only on a change: a new map's level and count wait with its name."""
+
+    def setUp(self):
+        self.links = []
+        self.p = DiscordPresence(CONFIG, "Windhover",
+                                 link_factory=lambda: self.links.append(Recorder()) or self.links[-1])
+        self.parts = Parts(area=True, area_level=True, map_count=True)
+
+    def test_a_new_map_is_one_update(self):
+        hideout = facts(area_level=65, maps=3)
+        for _ in range(3):
+            self.p.refresh(hideout, self.parts)
+        self.p.refresh(facts(area_category="map", area_name=None, area_level=79, maps=4), self.parts)
+        self.p.refresh(facts(area_category="map", area_name="Burial Chambers", area_level=79,
+                             maps=4), self.parts)
+        self.p.refresh(facts(area_category="map", area_name="Burial Chambers", area_level=79,
+                             maps=4), self.parts)
+        self.assertEqual([a["state"] for a in self.links[0].shown],
+                         ["Frozen Lake Hideout · 3 maps",
+                          "Burial Chambers · Area level 79 · 4 maps"])
+
+    def test_restart_session_resets_the_count(self):
+        self.p.refresh(facts(maps=12), self.parts)
+        self.p.refresh(facts(maps=0), self.parts)   # Restart session: a new session
+        self.assertEqual([a["state"] for a in self.links[0].shown],
+                         ["Frozen Lake Hideout · 12 maps", "Frozen Lake Hideout"])
+
+    def test_the_switches_off_send_the_plain_name(self):
+        self.p.refresh(facts(area_category="map", area_name="Burial Chambers", area_level=79,
+                             maps=4), Parts(area=True, area_level=False))
+        self.assertEqual(self.links[0].shown[-1]["state"], "Burial Chambers")
 
 
 class FirstTimeDefaultsTests(UiTestCase):
@@ -1094,7 +1222,9 @@ class FirstTimeDefaultsTests(UiTestCase):
                   "discord_show_time": True, "discord_show_button": True}
         self.assertEqual(self.parts(self.saved()), expect)
         self.assertTrue(self.saved().discord_defaults_given)
-        self.assertEqual({k: b.isChecked() for k, b in page.discord_boxes.items()}, expect)
+        self.assertEqual({k: page.discord_boxes[k].isChecked() for k in expect}, expect)
+        self.assertEqual((self.saved().discord_show_area_level,
+                          self.saved().discord_show_map_count), (True, False))
 
     def test_after_that_the_users_choices_stay(self):
         app, page = self.page()

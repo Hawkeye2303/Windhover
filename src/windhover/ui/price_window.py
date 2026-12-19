@@ -350,8 +350,10 @@ class RowWidget(QWidget):
         if row.proven:
             tips.append(f"Confirmed by {row.proven} saved trade listing"
                         f"{'s' if row.proven != 1 else ''} with this stat.")
-        if row.stat_id and row.value is None:
-            tips.append("The trade site writes this number into its text: searched without a value.")
+        # 1.0.8.7 (the user's request): a row whose stat has its number in its own text (the
+        # affinities, "Allocates …") has no hover tip; until then "The trade site writes this
+        # number into its text: searched without a value." and the right-click hint below
+        text_stat = bool(row.stat_id) and row.value is None
         if row.manual:
             tips.append(f"Trade site: “{row.stat_text}” (matched by you; click "
                         "“change” to pick another stat or remove it)")
@@ -368,7 +370,7 @@ class RowWidget(QWidget):
             tips.append("Every copy of this unique has this line with this value: its name "
                         "already finds it, so it starts unticked. Tick it to search for it "
                         "anyway.")
-        if row.can_choose_stat and row.searchable and not row.manual:
+        if row.can_choose_stat and row.searchable and not row.manual and not text_stat:
             tips.append("Right-click: choose another trade stat for this line.")
         # the label defers right-clicks to the row (no menu of its own)
         self.text.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)

@@ -1,12 +1,15 @@
-"""The Build page's "Browser" tab (v0.74.0): the listings the browser extension passed on that
-didn't go to the Find upgrades panel (a search not opened from it, or the panel closed).
+"""The Build page's "Browser" tab (v0.74.0): since feature/trade-site-compare (the user's
+choice of 2026-12-18) the **history of the items compared from the browser**: each listing
+the user clicked the extension's Compare button on, on the trade site. (Before, it held
+every listing of the user's own trade searches; the extension now passes listings only when
+this app asked for them, browser/inbox.py "Markers".)
 
 In memory only (browser/inbox.py, at most 50, newest first; Clear empties it). Each row:
-the item's name, its search's league and age, the price (converted with the saved exchange
-rates, never downloaded here), **Compare** (the build comparison window, as a trade
-result's "Compare with build": PoB on this PC) and ↗ (that listing on the trade site, as
-everywhere). Hovering shows the item tooltip; a right-click the same two actions. Nothing
-here sends a request, reads the clipboard or sends input to the game.
+the item's name, its league and age, the price (converted with the saved exchange
+rates, never downloaded here), **Compare** (reopens its build comparison: PoB on this PC)
+and ↗ (that listing on the trade site, as everywhere). Hovering shows the item tooltip; a
+right-click the same two actions. Nothing here sends a request, reads the clipboard or
+sends input to the game.
 
 Speed (v1.0.0.7, review W-1): a browser message used to rebuild all rows on the UI thread
 (about 140 ms with 50 listings), also while the list wasn't shown. Now a hidden list only
@@ -23,9 +26,9 @@ from PySide6.QtWidgets import QFrame, QGridLayout, QMenu, QScrollArea, QVBoxLayo
 
 from . import kit
 
-EMPTY = ("Nothing from the browser yet. With the browser extension installed (Settings → "
-         "Browser extension), the listings your trade searches load show here; a search "
-         "opened from Find upgrades goes to its panel while the panel is open.")
+EMPTY = ("Nothing compared from the browser yet. With the browser extension installed "
+         "(Settings → Browser extension), click Compare on a listing on the trade site: "
+         "the item shows here, and a click on Compare opens its comparison again.")
 
 
 class BrowserRow(QFrame):
@@ -113,16 +116,16 @@ class BrowserList(QWidget):
         self.changed = changed
         """Called after Clear instead of refresh() (the Build page also renames its tab)."""
         self._tooltip = None
-        self._shown: dict[tuple[int, int], tuple[object, object, BrowserRow]] = {}
-        """The rows on screen by (id(search), id(listing)); each entry holds both objects,
-        so an id can't be reused by another listing while its row exists."""
+        self._shown: dict[tuple[str, int], tuple[str, object, BrowserRow]] = {}
+        """The rows on screen by (league, id(listing)); each entry holds the listing, so its
+        id can't be reused by another listing while its row exists."""
         self.stale = False
         """A message changed the list while it was hidden: rebuilt when it is shown."""
         self.built = 0
         """Rows built so far (for the tests: a message builds only the new ones)."""
-        self.intro = kit.text("Listings your browser's trade searches loaded, passed on by "
-                              "the browser extension. This tool sent no request for them.",
-                              "help", "small", wrap=True)
+        self.intro = kit.text("Items you compared from the trade site with the browser "
+                              "extension's Compare button, newest first. This tool sent "
+                              "no request for them.", "help", "small", wrap=True)
         self.count = kit.text("", "muted", "small", wrap=True)
         # 1.0.1.14: the extension the browser runs is older than this tool's (or, its
         # version unknown, once after an update): "Press Reload …"
@@ -183,7 +186,7 @@ class BrowserList(QWidget):
             self._tooltip.hide()
 
     def clear(self) -> None:
-        self.app.browser_inbox().clear_loose()
+        self.app.browser_inbox().clear_history()
         (self.changed or self.refresh)()
 
     def entries(self) -> list[BrowserRow]:
@@ -203,25 +206,25 @@ class BrowserList(QWidget):
         self.stale = False
         self.hide_tooltip()
         inbox = self.app.browser_inbox()
-        loose = inbox.loose
+        history = inbox.history
         now = datetime.now(timezone.utc)
         converters: dict[str, object] = {}
         while self.rows.count() > 1:   # out of the layout; the stretch at the end stays
             self.rows.takeAt(0)
         old, self._shown = self._shown, {}
         shown = unshown = 0
-        for found, listing in loose:
-            if found.league not in converters:
-                converters[found.league] = self._converter(found.league)
-            key = (id(found), id(listing))
+        for league, listing in history:
+            if league not in converters:
+                converters[league] = self._converter(league)
+            key = (league, id(listing))
             kept = old.pop(key, None)
             try:   # one odd listing never empties the list (review C-1, v0.76.7)
-                row = result_rows([listing], now, converters[found.league])[0]
+                row = result_rows([listing], now, converters[league])[0]
                 if kept is not None:
                     widget = kept[2]
                     widget.update(row)
                 else:
-                    widget = BrowserRow(row, found.league, self)
+                    widget = BrowserRow(row, league, self)
                     self.built += 1
             except Exception:   # noqa: BLE001  (counted and said below)
                 unshown += 1
@@ -229,7 +232,7 @@ class BrowserList(QWidget):
                     kept[2].hide()
                     kept[2].deleteLater()
                 continue
-            self._shown[key] = (found, listing, widget)
+            self._shown[key] = (league, listing, widget)
             self.rows.insertWidget(shown, widget)
             if kept is None:
                 widget.show()
@@ -237,14 +240,12 @@ class BrowserList(QWidget):
         for _found, _listing, widget in old.values():   # listings no longer in the list
             widget.hide()
             widget.deleteLater()
-        self.empty.setVisible(not loose)
-        self.scroll.setVisible(bool(loose))
-        self.clear_button.setVisible(bool(loose))
+        self.empty.setVisible(not history)
+        self.scroll.setVisible(bool(history))
+        self.clear_button.setVisible(bool(history))
         parts = []
-        if loose:
-            searches = len({id(found) for found, _l in loose})
-            parts.append(f"{shown} listing{'s' if shown != 1 else ''} from "
-                         f"{searches} search{'es' if searches != 1 else ''}")
+        if history:
+            parts.append(f"{shown} item{'s' if shown != 1 else ''} compared")
         if unshown:
             parts.append(f"{unshown} not shown: odd data from the site")
         if skipped := inbox.skipped_text():

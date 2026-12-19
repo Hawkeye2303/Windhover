@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Windhover trade bridge",
-  "version": "1.0.8",
-  "description": "Passes PoE2 trade listings your browser already loaded to the Windhover app on this PC. Sends no requests of its own.",
+  "version": "1.0.9",
+  "description": "Compare and Copy for PoB buttons on PoE2 trade listings, for the Windhover app on this PC. Sends no requests of its own.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAytApLSq6Is7xzIfNmIqIl1UxwsrdyvUM5uqEXi3UUcAWOrjttIkSdI0V5s9cO6sMz89ksf60f/lJTaeTuCBmTo8k7kauZp6EvG8r1zcPyfuKj0TInZ2bfXUyaY9wgbrQ36GrrcVe/9cNz5Uo/cnIUSqN1MLrs8LnSS1Un4qjL8Hoi27Cxkf6auYJ+3eBG2bW1mW/BjhilKXWYmHN1/BNW9uKAH1uNZYXtmIYH9e/cMrkatOhmY1FetPGD2mFY7POyCe3zDGhbePuB2dq+dNKIWbregTH8tXyc2RBJY3lAQDDTUqEgvZdIxaQgEXu39FjH5mGeqhkfNjd8GJFx+uNgwIDAQAB",
   "minimum_chrome_version": "111",
   "permissions": ["nativeMessaging", "storage"],
@@ -20,7 +20,7 @@
     },
     {
       "matches": ["https://www.pathofexile.com/trade2/search/poe2/*"],
-      "js": ["relay.js"],
+      "js": ["buttons.js", "relay.js"],
       "run_at": "document_start",
       "all_frames": false
     }
@@ -30,11 +30,15 @@
     "default_popup": "popup.html",
     "default_icon": {
       "16": "icons/icon-grey-16.png",
-      "32": "icons/icon-grey-32.png"
+      "24": "icons/icon-grey-24.png",
+      "32": "icons/icon-grey-32.png",
+      "48": "icons/icon-grey-48.png",
+      "128": "icons/icon-grey-128.png"
     }
   },
   "icons": {
     "16": "icons/icon-16.png",
+    "24": "icons/icon-24.png",
     "32": "icons/icon-32.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"

@@ -292,6 +292,14 @@ class CompareWindow(QWidget):
         """The user dragged this pinned window: nothing ever moves it."""
         self.gone = False
         """Closed for good (a pinned window): late answers are dropped."""
+        self.from_browser = False
+        """Opened by a Compare click on a trade listing in the browser
+        (feature/trade-site-compare): at the browser's right edge, and a click outside
+        doesn't close it (the user goes on clicking in the browser): only ✕, Esc or the next
+        comparison."""
+        self.anchor_right: int | None = None
+        """The browser's right edge the window keeps its right side at while it grows
+        (dropped when the user drags it)."""
 
         panel = self.panel_frame = QFrame(objectName="panel")
         outer = QVBoxLayout(self)
@@ -456,8 +464,32 @@ class CompareWindow(QWidget):
         self._fit()
         show_fresh(self)   # 1.0.6.5: never the previous item's picture for a frame
         self.raise_()   # on top, never activated: the game keeps focus and the hotkeys
-        self.start_watching()
+        if self.from_browser:   # clicks in the browser go on: they never close it
+            if self.watching():
+                self.outside_clicks.stop()
+        else:
+            self.start_watching()
         QTimer.singleShot(0, self, self._refit)
+
+    def place_beside_browser(self, browser: QRect) -> None:
+        """Opened from a Compare click in the browser: its right side at the browser
+        window's right edge (`browser`: that window's rectangle, from its size and position
+        only), a little below its top, on the browser's screen."""
+        self.from_browser = True
+        screen = QGuiApplication.screenAt(browser.center()) or QApplication.primaryScreen()
+        area = screen.availableGeometry() if screen is not None else browser
+        right = min(browser.right(), area.right()) + 1 - BROWSER_GAP
+        top = max(browser.top(), area.top()) + BROWSER_TOP
+        self.anchor_right = right
+        self.move(right - self.width(), top)
+        self.keep_on_screen()
+
+    def leave_browser(self, pos: QPoint) -> None:
+        """The next comparison isn't from the browser: back to the remembered place and the
+        usual click-outside close."""
+        self.from_browser = False
+        self.anchor_right = None
+        self.move(pos)
 
     @property
     def can_open(self) -> bool:
@@ -709,6 +741,8 @@ class CompareWindow(QWidget):
             self._width_floor = width
         self.setFixedWidth(width)
         self.setFixedHeight(height)
+        if self.anchor_right is not None and not self.pinned:   # grows to the left
+            self.move(self.anchor_right - width, self.y())
         # lay the content out now (nested wrapping rows too), not on a later event pass
         self.panel_frame.layout().activate()
         for child in self.build.findChildren(QWidget):
@@ -760,8 +794,9 @@ class CompareWindow(QWidget):
 
     def _outside_click(self) -> None:
         """A left press outside the window (and outside the cards and the price window):
-        closes it unless pinned. The press itself went on to where it was aimed either way."""
-        if not self.pinned:
+        closes it unless pinned (or opened from the browser). The press itself went on to
+        where it was aimed either way."""
+        if not self.pinned and not self.from_browser:
             self.close_window()
 
     def watching(self) -> bool:
@@ -816,6 +851,8 @@ class CompareWindow(QWidget):
                     else:   # the full view moved: the card returns to the same corner
                         self.card_pos = QPoint(self.pos())
                     self.dragged.emit(self)
+                elif self.from_browser:   # it stays where it was put, not remembered
+                    self.anchor_right = None
                 else:
                     self.moved.emit(self.pos())
             self._drag_start = None
@@ -869,6 +906,35 @@ def place_card(size: QSize, taken: list[QRect], area: QRect, near: QRect | None,
     start = columns[0] if columns else area.left()
     step = 28 * (len(taken) % 8)
     return clamp(QRect(start - step, area.top() + step, w, h), area)
+
+
+BROWSER_CLASSES = ("Chrome_WidgetWin_1",)
+"""The window class of Chrome's, Edge's and Brave's browser windows."""
+BROWSER_GAP = 16
+"""Pixels between the browser's right edge and a window opened from a Compare click."""
+BROWSER_TOP = 110
+"""Pixels below the browser window's top (under its tabs and address bar)."""
+
+
+def logical_rect(native: tuple[int, int, int, int]) -> QRect:
+    """A window's rectangle in screen pixels (GetWindowRect) in Qt's coordinates: on each
+    screen Qt keeps the top-left corner and divides the rest by the screen's scale."""
+    left, top, right, bottom = native
+    cx, cy = (left + right) // 2, (top + bottom) // 2
+    screens = QGuiApplication.screens()
+    chosen = screens[0] if screens else None
+    for screen in screens:
+        g, dpr = screen.geometry(), screen.devicePixelRatio() or 1.0
+        if (g.x() <= cx < g.x() + round(g.width() * dpr)
+                and g.y() <= cy < g.y() + round(g.height() * dpr)):
+            chosen = screen
+            break
+    if chosen is None:
+        return QRect(left, top, right - left, bottom - top)
+    g, dpr = chosen.geometry(), chosen.devicePixelRatio() or 1.0
+    x = g.x() + round((left - g.x()) / dpr)
+    y = g.y() + round((top - g.y()) / dpr)
+    return QRect(x, y, round((right - left) / dpr), round((bottom - top) / dpr))
 
 
 def default_position(width: int = WIDTH) -> QPoint:
@@ -972,6 +1038,7 @@ class CompareWindows(QObject):
             self.clicks.stop()   # no current window open now: no raw mouse input at all
         self.current = None
         self.pinned.append(window)
+        window.from_browser, window.anchor_right = False, None   # a card: placed as cards are
         window.set_pinned(True)
         # v0.46.1: the user's own item (Ctrl+Alt+B, the paste field) keeps Equip
         # in the pinned window's full view; a trade listing never has it
@@ -1054,7 +1121,9 @@ class CompareWindows(QObject):
 
     def _peer_outside(self) -> None:
         """The price window got a press outside it, the current window and the cards: the
-        current window closes (cards stay)."""
+        current window closes (cards stay), unless it was opened from the browser."""
+        if self.current is not None and self.current.from_browser:
+            return
         QTimer.singleShot(0, self, self.close_current)
 
     def quit(self) -> None:

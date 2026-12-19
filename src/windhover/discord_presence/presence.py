@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .. import APP_NAME, REPOSITORY_URL
 from ..config.paths import DATA_DIR
-from .ipc import CLEARED, PresenceLink, clip
+from .ipc import CLEARED, TEXT_MAX, PresenceLink, clip
 
 CONFIG_FILE = DATA_DIR / "discord.json"
 PLACEHOLDER = "PUT-THE-DISCORD-APPLICATION-ID-HERE"
@@ -56,6 +56,11 @@ class Parts:
     button: bool = True
     """The "Get <app>" link button: on by default once the presence is on; shown only with
     at least one of the three parts."""
+    area_level: bool = True
+    """With the area (1.0.8.3): in a map, "Burial Chambers · Area level 79". On by default:
+    it shows only while the area part is on."""
+    map_count: bool = False
+    """With the area (1.0.8.3): "· 12 maps", this session's maps; nothing for 0."""
 
     @property
     def any(self) -> bool:
@@ -73,14 +78,55 @@ class Facts:
     area_category: str | None = None
     area_name: str | None = None
     """From the area's loading-screen line; None until it is logged."""
+    area_level: int | None = None
+    """The area's level from the log's "Generating level N area" line (None: not logged)."""
+    maps: int = 0
+    """This session's maps, counted like the Session page (Restart session starts at 0)."""
     level: int | None = None
     char_class: str | None = None
     """The current character's last level-up (one of My characters; None: none known)."""
 
 
+LEVEL_CATEGORIES = frozenset({"map", "boss"})
+"""Where "Map name and area level" adds the level (1.0.8.3): maps and the pinnacle boss
+arenas entered like one. Towns, hideouts, campaign, league and unknown areas keep the plain
+name."""
+SEP = " · "
+
+
+@dataclass(frozen=True)
+class AreaShown:
+    """The area line's facts, taken together when the area's name is known (so a new
+    area's level never shows beside the last area's name)."""
+    name: str
+    category: str | None = None
+    level: int | None = None
+    maps: int = 0
+
+
 def area_text(category: str | None, name: str) -> str:
     """The area as the game names it on its loading screen ("Frozen Lake Hideout")."""
     return name
+
+
+def area_line(area: AreaShown, parts: Parts) -> str:
+    """The second line: "Burial Chambers · Area level 79 · 12 maps" (1.0.8.3). The level
+    only in a map (`LEVEL_CATEGORIES`) and only when logged; the count only when not 0.
+    Within Discord's 128 characters: the count goes first, then the name is shortened."""
+    name = area_text(area.category, area.name)
+    level = (f"Area level {area.level}" if parts.area_level and area.level
+             and area.category in LEVEL_CATEGORIES else "")
+    maps = (f"{area.maps} map" + ("" if area.maps == 1 else "s")
+            if parts.map_count and area.maps > 0 else "")
+    tail = [t for t in (level, maps) if t]
+    if len(SEP.join([name, *tail])) > TEXT_MAX and maps:
+        tail.remove(maps)
+    if not tail:
+        return clip(name)
+    rest = SEP + SEP.join(tail)
+    if len(name) + len(rest) > TEXT_MAX:
+        name = name[:TEXT_MAX - len(rest) - 1] + "…"
+    return name + rest
 
 
 def activity(facts: Facts, parts: Parts, large_image: str, large_text: str,
@@ -122,7 +168,7 @@ class DiscordPresence:
         self._link_factory = link_factory or (lambda: PresenceLink(config.application_id))
         self._link = None
         self._sent = _NOTHING   # what Discord was last asked to show (None: cleared)
-        self._area: str | None = None   # the last area's text
+        self._area: AreaShown | None = None   # the last area's line facts
         self.sends = 0
 
     @property
@@ -138,9 +184,12 @@ class DiscordPresence:
         if not facts.playing or not facts.in_area:
             self._area = None
         elif facts.area_name:
-            self._area = area_text(facts.area_category, facts.area_name)
-        # else: a new area whose name isn't logged yet: the last one stays until it is
-        wish = activity(facts, parts, self.config.large_image, self.large_text, self._area)
+            self._area = AreaShown(facts.area_name, facts.area_category, facts.area_level,
+                                   facts.maps)
+        # else: a new area whose name isn't logged yet: the last one stays until it is, with
+        # its level and count, so one area change is one update
+        line = area_line(self._area, parts) if self._area is not None else None
+        wish = activity(facts, parts, self.config.large_image, self.large_text, line)
         if wish == self._sent or (wish is None and self._sent is _NOTHING):
             return False
         self._sent = wish

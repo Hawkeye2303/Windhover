@@ -238,12 +238,33 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
             "It runs "
             "only on the Path of Exile 2 trade site's search pages "
             "(<i>www.pathofexile.com/trade2/search/poe2</i>), in the tab you opened; "
-            "everywhere else it does nothing and its icon is grey.")
+            "everywhere else it does nothing and its icon is grey. Its popup has two "
+            f"switches: <b>Allow {escape(APP_NAME)} to read listings when it asks</b> and "
+            "<b>Show "
+            "Compare and Copy buttons on trade listings</b> (both on until you turn them "
+            "off).")
          + _ul("<b>What it reads:</b> the trade site's own answers to the searches and "
-               "fetches the page itself makes (the search's id and how many it found, the "
-               "query the page sent, and up to 20 listings per fetch), and once, when the "
-               "page opens, the address's <i>?q=</i> part (the search this tool opened, if "
-               "it did). Live searches are ignored.",
+               "fetches the page itself makes (the search's id and how many it found, and up "
+               "to 20 listings per fetch), and once, when the page opens, the address's "
+               "<i>#windhover-ask=</i> mark (never sent to the site). Live searches are "
+               "ignored.",
+               "<b>Listings only when this tool asks:</b> when you open a search from Find "
+               "upgrades or Best mix, this tool puts a one-time mark into the address. Only "
+               "that page's search passes its listings on, and this tool takes only marks it "
+               "made and hasn't used up (unused for 2 minutes, or 30 minutes after the last "
+               "listings, a mark is void; a new search from the same slot ends it). A search "
+               "you open yourself passes nothing on: the extension only counts it for its "
+               "<i>What it saw</i>.",
+               "<b>The buttons:</b> the extension adds its own small, clearly marked "
+               "<b>Compare</b> and <b>Copy for PoB</b> buttons to listing rows. It never "
+               "clicks, submits or changes the site's own elements, and never reads item data "
+               "from the page's markup: item data only comes from the JSON the page already "
+               "loaded. It reads a row's listing id only to attach its buttons. A click sends "
+               "only that one listing: <b>Compare</b> opens the build comparison beside the "
+               "browser (placed by the browser window's size and position, which this tool "
+               "asks Windows for; never a picture of the screen), <b>Copy for PoB</b> has "
+               "this tool put the item's text on the clipboard. Unidentified items can't be "
+               "compared: their buttons are greyed out.",
                "<b>What it passes on:</b> per listing its id, price, listed time, buyout fee, "
                "the seller's account name and online state, and the item's own data (name, "
                "base, rarity, item level, mods, properties, requirements, sockets); never "
@@ -259,12 +280,15 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "<b>What it never does:</b> send a request of its own, click, search, whisper, "
                "load more or change the page; read or store cookies or account data; work on "
                "any other site.",
-               "<b>Kept:</b> in this tool's memory only, until it quits: the listings (the "
-               "Find upgrades panel when they belong to the search you opened from it, else "
-               "the Build page's Browser tab, at most 50; the seller's name only for the "
-               "<b>↗</b> button, as for this tool's own searches) and the last 10 searches "
-               "you opened with <b>Open this search on the trade site</b>, for 3 hours. The "
-               "extension keeps its on/off switch and counter in the browser's memory only.")),
+               "<b>Kept:</b> in this tool's memory only, until it quits: the listings of a "
+               "search it asked for (in the Find upgrades panel while it is open for that "
+               "slot; otherwise they are dropped), the last 50 items you compared from the "
+               "browser (the Build page's Browser tab; a click there shows the comparison "
+               "again), the seller's name only for the <b>↗</b> button, as for this tool's "
+               "own searches, and the marks of the last 10 searches it opened. The extension "
+               "keeps the listings of the open page in that page's memory for its buttons, "
+               "and its switches and counters in the browser's memory only; nothing on "
+               "disk.")),
         ("Screen", "Only the Runeshape check, off by default", False,
          _p("Only with Settings → Hotkeys → <b>Read the Runeshape panel</b> (under the price "
             "key) on (off by default): a press of the <b>price key</b> (Ctrl+D unless you "
@@ -302,7 +326,10 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
         ("Clipboard (written)", "Only when you click a regex or Copy", True,
          _p("Only when you click an entry in the regex picker, or <b>Copy</b> in a Regex "
             "builder or on a saved regex's card: that regex is put on the clipboard, <b>once "
-            "per click</b>, replacing what was there.")
+            "per click</b>, replacing what was there. Also when you click <b>Copy for "
+            "PoB</b> on a trade listing (the browser extension's button): this tool writes "
+            "that one listing's item text, made from the data the trade page loaded, once "
+            "per click.")
          + _p("The tool then does nothing else: it never pastes or types it into the game (you "
               "paste it yourself, Ctrl+V in a search box), and neither the picker nor the "
               "builders read the clipboard. A regex longer than the game's search box limit "
@@ -538,14 +565,16 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
             "you play is the last of them a level-up, a death or your own local chat line "
             "names, only the speaker's name is looked at, never the text; or your pick in the "
             "tray menu's Playing as), the "
-            "area's name from its loading screen, how long the play session has run (Discord "
+            "area's name from its loading screen (in a map with its area level from the log, "
+            "and, if you tick it, this session's map count), how long the play session has "
+            "run (Discord "
             "counts the time itself from its start) and a link button to this tool's "
             "releases page.")
          + _p("It talks only to the Discord app on this PC, through Discord's local named pipe "
               "(<i>discord-ipc</i>; no network, no account, no password), and uses only what "
               "this tool already reads from Client.txt: nothing more is read for it, and "
               "nothing is ever sent to the game. It is updated only when that changes (an "
-              "area change or a level-up), never on a timer, and cleared when you turn it "
+              "area change, a level-up or a new map), never on a timer, and cleared when you turn it "
               "off, when the game closes and when this tool quits. If Discord isn't running "
               "nothing happens: it is tried again at the next change, with no message.")),
         ("Only one copy", "This PC only", True,
@@ -582,8 +611,9 @@ SUMMARIES = {
         "One action per hotkey press while the game is in front: /hideout or one item copy "
         "(also Ctrl+Alt+C in loot mode); never from a timer or the log.",
     "Clipboard (written)":
-        "A regex goes on the clipboard only when you click it or Copy; it is never pasted or "
-        "typed into the game.",
+        "A regex goes on the clipboard only when you click it or Copy, an item's text only "
+        "when you click Copy for PoB on a trade listing; never pasted or typed into the "
+        "game.",
     "Network":
         "Only right after your press or click: GGG's trade site (its own search, as other "
         "price-check tools use; not an official API) and price files, the community name sources on "
@@ -595,13 +625,15 @@ SUMMARIES = {
     "Start with Windows":
         "One entry in your user's startup list, only while you have it ticked.",
     "Browser extension":
-        "Only if you install it: listings the trade page itself loaded are passed to this "
-        "tool; it sends no request, never clicks and never reads cookies.",
+        "Only if you install it: listings of a search this tool opened, and the one listing "
+        "whose Compare or Copy for PoB button you click; it sends no request, never clicks "
+        "the site and never reads cookies.",
     "Browser extension helper":
         "Two registry entries for your user (Chrome's, which Brave also reads, and Edge's), "
         "only after you click Install.",
     "Discord status":
-        "Only if you turn it on: the level, class, area and play time you tick, to the Discord "
+        "Only if you turn it on: the level, class, area (and map level and count) and play "
+        "time you tick, to the Discord "
         "app on this PC through its local connection, when they change; never to the game.",
     "Only one copy":
         "A lock file and a local named pipe keep a second copy from starting.",

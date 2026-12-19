@@ -2301,6 +2301,9 @@ class UpgradePanel(kit.Sheet):
         self.slot_box.setCurrentIndex(max(0, self.slot_box.findData(slot)))
         self.slot_box.blockSignals(False)
         changed = self.target is None or self.target.key != self.targets[slot].key
+        if changed and self.target is not None \
+                and getattr(self.app, "_browser_inbox", None) is not None:
+            self.app.browser_inbox().retire_slot(self.target.key)   # the panel moved on
         self.target = self.targets[slot]
         if changed or (self.shown_mix is not None
                        and self.shown_mix not in service.mixes(self.target)):
@@ -3539,21 +3542,25 @@ class UpgradePanel(kit.Sheet):
             self.search_note.setText(problem)
             return
         query = self.app.upgrade_service().address_query(search)
-        problem = self.app.open_search(query)
+        name, tip = self._mix_words(search)
+        self._open_marked(query, search.mode, name, tip, self.snapshot(search))
+
+    def _open_marked(self, query, mode: str, name: str, tip: str, settings: dict) -> None:
+        """Opens the search in the browser with a new one-time marker in the address's
+        fragment and remembers it (in memory), so the listings the browser extension passes
+        on for it come back to this panel (v0.74.0; the marker since
+        feature/trade-site-compare: the extension passes nothing from a page without one)."""
+        inbox = self.app.browser_inbox()
+        marker = inbox.new_marker() if self.target is not None else ""
+        problem = self.app.open_search(query, marker)
         if problem:
             self.search_note.setText(problem)
             return
-        name, tip = self._mix_words(search)
-        self._note_opened(query, search.mode, name, tip, self.snapshot(search))
-
-    def _note_opened(self, query, mode: str, name: str, tip: str, settings: dict) -> None:
-        """Remembers (in memory) the search just opened in the browser, so the listings the
-        browser extension passes on for it come back to this panel (v0.74.0)."""
         if self.target is None:
             return
         from ..browser.inbox import OpenedSearch
-        self.app.browser_inbox().note_opened(OpenedSearch(
-            query=query.to_json(), league=self.app.pricing_league(),
+        inbox.note_opened(OpenedSearch(
+            query=query.to_json(), marker=marker, league=self.app.pricing_league(),
             slot_key=self.target.key, mode=mode, name=name, tip=tip,
             settings=dict(settings), sent=query))
 
@@ -4036,12 +4043,9 @@ class UpgradePanel(kit.Sheet):
                             self._compared_all)
 
     def open_mix(self, mix: upgrade.Mix) -> None:
-        """A mix's ↗: its query as it was sent, in the browser's address."""
-        problem = self.app.open_search(mix.sent)
-        if problem:
-            self.search_note.setText(problem)
-            return
-        self._note_opened(mix.sent, mix.mode, mix.name.removeprefix("Browser · "), mix.tip,
+        """A mix's ↗: its query as it was sent, in the browser's address (with a new
+        marker)."""
+        self._open_marked(mix.sent, mix.mode, mix.name.removeprefix("Browser · "), mix.tip,
                           mix.settings)
 
     def copy_mix(self, mix: upgrade.Mix | None) -> None:

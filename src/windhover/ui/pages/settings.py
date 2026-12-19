@@ -90,6 +90,13 @@ DISCORD_PARTS = (   # setting, box, hint
      "character, pick it in the tray icon's menu → Playing as (remembered across restarts)."),
     ("discord_show_area", "The area you're in",
      "Its name as the loading screen says it, for example \"Frozen Lake Hideout\"."),
+    ("discord_show_area_level", "Map name and area level",
+     "In a map, its area level after the name: \"Burial Chambers · Area level 79\", the "
+     "level from the game's log. Towns, hideouts and campaign areas keep the plain name. "
+     "Needs the area above."),
+    ("discord_show_map_count", "Maps this session",
+     "Adds this session's maps: \"· 12 maps\", counted like the Session page and started "
+     "again by Restart session; nothing before the first map. Needs the area above."),
     ("discord_show_time", "How long you've been playing",
      "Since this play session started. Discord counts the time itself: nothing is sent "
      "while it runs."),
@@ -1021,6 +1028,8 @@ class SettingsPage(QWidget):
             box.toggled.connect(lambda on, k=key: self._set_discord(**{k: on}))
             extra = (self.discord_no_characters,) if key == "discord_show_character" else ()
             parts.add({"discord_show_character": "First line", "discord_show_area": "Second line",
+                       "discord_show_area_level": "In a map",
+                       "discord_show_map_count": "Map count",
                        "discord_show_time": "Timer", "discord_show_button": "Button"}[key],
                       box, _hint(hint), *extra)
         form.peers, parts.peers = [parts], [form]   # the two groups' boxes line up
@@ -1040,8 +1049,10 @@ class SettingsPage(QWidget):
             box.blockSignals(True)
             box.setChecked(bool(value))
             box.blockSignals(False)
-        for box in self.discord_boxes.values():
-            box.setEnabled(settings.discord_presence)
+        for key, box in self.discord_boxes.items():
+            box.setEnabled(settings.discord_presence and (
+                key not in ("discord_show_area_level", "discord_show_map_count")
+                or settings.discord_show_area))   # the area line's options need the area
         self.discord_no_characters.setText(
             NO_CHARACTERS if settings.discord_presence and settings.discord_show_character
             and not settings.my_characters else "")

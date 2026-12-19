@@ -1,9 +1,11 @@
-// Windhover trade bridge: the popup. It shows the status and has the on/off switch; it
-// only talks to the extension's own service worker.
+// Windhover trade bridge: the popup. It shows the status and has the two switches (reading
+// listings when Windhover asks; the Compare and Copy buttons); it only talks to the
+// extension's own service worker.
 (() => {
   "use strict";
   const status = document.getElementById("status");
   const on = document.getElementById("on");
+  const buttons = document.getElementById("buttons");
   const diag = document.getElementById("diag");
   const reset = document.getElementById("reset");
 
@@ -71,8 +73,9 @@
     elsewhere.hidden = answer.trade === true;
     if (answer.trade !== true) return;
     on.checked = answer.on === true;
+    buttons.checked = answer.buttons === true;
     status.textContent = answer.text || "";
-    status.dataset.state = answer.on ? answer.status : "off";
+    status.dataset.state = answer.on || answer.buttons ? answer.status : "off";
     diag.textContent = describeDiag(answer.diag, answer.reasons);
   }
 
@@ -82,6 +85,7 @@
   }
 
   on.addEventListener("change", () => ask({ ask: "set", on: on.checked }));
+  buttons.addEventListener("change", () => ask({ ask: "buttons", on: buttons.checked }));
   reset.addEventListener("click", () => ask({ ask: "reset" }));
   // The active tab's id only (without the "tabs" permission the browser gives no address):
   // the service worker knows whether that tab is an open trade page.
