@@ -16,6 +16,10 @@ How it is obeyed:
     the next waits up to `spacing_max` seconds after the previous one of its kind;
   - at `stop_at` (80 %) of any window's maximum we hold back until enough hits have left it
     (before v0.23.0: one hit under the maximum). Periods count one second longer.
+  Since 1.0.7.1 this Pacing and the request window below hold requests only with
+  `RateLimiter.careful` (Settings → Trade pacing: Careful). On Standard, the trade limiter's
+  default since 1.0.8, the limit is one hit under each published maximum again, without
+  spacing, and the request window counts without holding.
 - After each response the limits are replaced by the server's, and the server's hit counts
   win when they are higher than ours (another tool on the same IP, e.g. a browser tab). The
   server doesn't say when those hits happened; the nested windows bound it: a hit counted in
@@ -168,14 +172,17 @@ WINDOW_REASONS = frozenset({"window", "spaced"})
 class RateLimited(Exception):
     def __init__(self, retry_in: float, reason: str = "", *, restricted: bool = True,
                  unknown_scope: bool = False, block_for: float = 0.0,
-                 hold: str | None = None):
+                 hold: str | None = None, standard: bool = False):
         """restricted: the server refused or restricted us (429, Retry-After, State > 0);
         False: we hold back so as not to break a limit (hit counts near the maximum).
         unknown_scope: the refusal was a 429 without the documented rate-limit headers.
         block_for: the whole length of the server's block (1.0.2.3; retry_in is what is
         left of it), 0 when not restricted. hold: why we hold back (HOLD_REASONS, 1.0.2.8:
-        the request window's are worded apart), None when unknown."""
+        the request window's are worded apart), None when unknown. standard: the limiter
+        paced as Trade pacing: Standard (1.0.7.1, `RateLimiter.careful` False), so a long
+        block of unknown scope can suggest Careful (`suggests_careful`)."""
         self.hold = hold
+        self.standard = standard
         self.retry_in = max(0.0, retry_in)
         self.restricted = restricted
         self.unknown_scope = unknown_scope
@@ -183,6 +190,23 @@ class RateLimited(Exception):
         wait = math.ceil(self.retry_in)
         super().__init__(reason or (f"rate limited, retry in {wait}s" if restricted
                                     else f"near the rate limit, next request in {wait}s"))
+
+
+    @property
+    def suggests_careful(self) -> bool:
+        """1.0.7.1: a block of about 10 minutes without rate-limit headers while on Standard
+        (the message then suggests Trade pacing: Careful)."""
+        return suggests_careful(self.standard, self.unknown_scope, self.block_for)
+
+
+CAREFUL_HINT_FROM = 540.0
+"""1.0.7.1: an unknown-scope block at least this long (s) counts as "a 10-minute block" (the
+ones seen were 600 s; a 429 with no timing at all is 60 s, UNKNOWN_RESTRICTION)."""
+
+
+def suggests_careful(standard: bool, unknown_scope: bool, block_for: float) -> bool:
+    """Whether a block's message adds the hint to try Trade pacing: Careful (1.0.7.1)."""
+    return bool(standard and unknown_scope and block_for >= CAREFUL_HINT_FROM)
 
 
 @dataclass(frozen=True)
@@ -307,6 +331,14 @@ class RateLimiter:
         self._defaults = dict(defaults or {})
         self._buckets: dict[str, _Bucket] = {}
         self.pacing = pacing or Pacing()
+        self.careful = True
+        """1.0.7.1, Settings → League and price checks → Trade pacing: True ("Careful", as up
+        to 1.0.7): our Pacing (spacing from slow_from, the stop at stop_at) and the request
+        window's cap and spacing hold requests. False ("Standard", the trade limiter's
+        default since 1.0.8): only the server's published rules, one hit under each maximum,
+        plus the server's reported count (`shared`) and every block; the request window is
+        still counted (its count and other tools' requests are kept and saved), it just
+        holds nothing. Other limiters (exchange, icons, names) keep True."""
         self.unknown_until = 0.0
         """Until when a 429 without rule headers blocks every kind (monotonic time)."""
         self.on_change: Callable[[], None] | None = None
@@ -360,7 +392,7 @@ class RateLimiter:
         """The exception for a request of this kind that would have to wait `wait` s."""
         return RateLimited(wait, restricted=self.restricted_for(kind) > 0,
                            unknown_scope=self.unknown_scope_for() > 0,
-                           block_for=self.block()[1], hold=hold)
+                           block_for=self.block()[1], hold=hold, standard=not self.careful)
 
     # ---- the request window (1.0.2.8) ----
 
@@ -434,7 +466,7 @@ class RateLimiter:
         """(seconds until `need` requests may go within the request window, "window" or
         "spaced" or None). The cap: the count plus `need` never passes `cap` in `period`
         (+1 s). spaced (a Search): from `space_from`, `gap(need)` after our last request."""
-        if self.window is None:
+        if self.window is None or not self.careful:   # 1.0.7.1: Standard has no cap
             return 0.0, None
         with self._lock:
             now = self._clock()
@@ -480,13 +512,15 @@ class RateLimiter:
             for limit in bucket.limits:
                 window = limit.period + SAFETY_PERIOD
                 recent = [t for t in bucket.sent if t > now - window]
-                allowed = self.pacing.allowed(limit.hits)
+                allowed = (self.pacing.allowed(limit.hits) if self.careful
+                           else max(1, limit.hits - 1))   # 1.0.7.1 Standard: the margin of 1
                 if len(recent) >= allowed:
                     # wait until enough of the oldest requests have left the window
                     oldest_needed = recent[len(recent) - allowed]
                     waits.append((oldest_needed + window - now, "stop"))
-                spacing = max(spacing, self.pacing.spacing(len(recent) / limit.hits)
-                              if limit.hits else 0.0)
+                if self.careful:   # Standard: no spacing of ours
+                    spacing = max(spacing, self.pacing.spacing(len(recent) / limit.hits)
+                                  if limit.hits else 0.0)
             if spacing and bucket.sent:
                 waits.append((bucket.sent[-1] + spacing - now, "spacing"))
             waits.append(self._shared_wait(bucket, now))

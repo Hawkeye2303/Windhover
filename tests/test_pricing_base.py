@@ -815,5 +815,92 @@ class OtherToolsWindowTests(unittest.TestCase):
         self.assertIsNone(lim.window_usage())
 
 
+class TradePacingTests(unittest.TestCase):
+    """1.0.7.1 (for 1.0.8, the user's prompt): Settings → Trade pacing. Standard (the default):
+    only the trade site's published limits, one under each maximum, the server's count and
+    every block; no spacing of ours, no 80 % stop, no 10-minute cap. Careful: as up to 1.0.7."""
+
+    def trade_limiter(self, careful):
+        from windhover.pricing.trade import TradeConfig, new_limiter
+        self.clock = Clock(0.0)
+        lim = new_limiter(TradeConfig.from_file(), clock=self.clock)
+        lim.careful = careful
+        return lim
+
+    def press_search_for(self, lim, seconds, step=0.5):
+        """A user who presses Search the moment it may go; the server answers each request
+        with the real rules and counts of what we sent (no other tools). The Searches sent."""
+        from windhover.pricing.trade import search_hold
+        sent = {"search": [], "fetch": []}
+        rules = {"search": REAL_SEARCH, "fetch": REAL_FETCH}
+
+        def answer(kind):
+            lim.record_request(kind)
+            sent[kind].append(self.clock.t)
+            limits = parse_limit_text(rules[kind]["x-rate-limit-ip"])
+            state = ",".join(f"{sum(1 for s in sent[kind] if s > self.clock.t - l.period)}"
+                             f":{l.period:g}:0" for l in limits)
+            lim.update(kind, 200, dict(rules[kind], **{"x-rate-limit-ip-state": state}))
+
+        searches = 0
+        while self.clock.t < seconds:
+            if search_hold(lim)[0] <= 0:
+                answer("search")
+                answer("fetch")
+                searches += 1
+            self.clock.t += step
+        return searches
+
+    def test_standard_allows_29_searches_in_5_minutes(self):
+        lim = self.trade_limiter(careful=False)
+        self.assertEqual(self.press_search_for(lim, 300), 29)   # 30 per 5 min, one under
+
+    def test_careful_paces_as_before(self):
+        lim = self.trade_limiter(careful=True)
+        careful = self.press_search_for(lim, 300)
+        self.assertLess(careful, 20)                      # the 80 % stop, the 10-minute cap
+        usage = lim.window_usage()
+        self.assertLessEqual(usage.used, 30)
+
+    def test_standard_counts_the_window_but_holds_nothing_with_it(self):
+        lim = self.trade_limiter(careful=False)
+        for _ in range(29):
+            lim.record_request("data")
+        self.assertEqual(lim.window_usage().used, 29)
+        self.assertEqual(lim.window_hold(2, spaced=True), (0.0, None))
+        lim.careful = True                                # switched at once: the count held
+        self.assertEqual(lim.window_hold(2, spaced=True)[1], "window")
+
+    def test_standard_stops_one_under_each_maximum_without_spacing(self):
+        lim = RateLimiter({"search": (Limit(30, 300, 0),)}, clock=Clock(0.0))
+        lim.careful = False
+        for _ in range(28):
+            lim.record_request("search")
+        self.assertEqual(lim.hold("search"), (0.0, None))    # careful: held at 24, spaced at 15
+        lim.record_request("search")
+        self.assertEqual(lim.hold("search")[1], "stop")       # 29 of 30: the margin of 1
+        lim.careful = True
+        self.assertEqual(lim.hold("search")[1], "stop")
+
+    def test_a_long_unknown_block_on_standard_suggests_careful(self):
+        cases = [  # (careful, status, headers, suggests)
+            (False, 429, {"retry-after": "600"}, True),   # no rate-limit headers, 10 min
+            (True, 429, {"retry-after": "600"}, False),   # already Careful
+            (False, 429, {}, False),                      # our 60 s for a bare 429
+            (False, 429, dict(REAL_SEARCH, **{"retry-after": "600"}), False),   # the rules'
+        ]
+        for careful, status, headers, suggests in cases:
+            lim = RateLimiter(clock=Clock(0.0))
+            lim.careful = careful
+            lim.update("search", status, headers)
+            exc = lim.refusal("search", lim.wait_time("search"))
+            self.assertTrue(exc.restricted)
+            self.assertEqual(exc.suggests_careful, suggests, (careful, headers))
+            self.assertEqual(exc.standard, not careful)
+
+    def test_other_limiters_stay_careful(self):
+        self.assertTrue(RateLimiter().careful)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2909,6 +2909,31 @@ class MainWindowTests(UiTestCase):
         self.assertEqual((chip.value, chip.max_value, chip.text),
                          (None, 44, "Required Level ≤ 44"))
 
+    def test_trade_pacing_applies_at_once(self):
+        """1.0.7.1 (for 1.0.8): Settings → League and price checks → Trade pacing, Standard by
+        default with the user's note under it; a pick is saved and switches the trade
+        limiter at once."""
+        from PySide6.QtWidgets import QLabel
+        from windhover.ui.pages.settings import TRADE_PACING_NOTE
+        self.assertEqual(TRADE_PACING_NOTE, "Careful spaces out searches further. Use it if "
+                                            "the trade site often blocks you for 10 minutes.")
+        app, w = self.open("Settings")
+        page = w.settings_page
+        self.assertEqual([page.trade_pacing.itemText(i) for i in range(page.trade_pacing.count())],
+                         ["Standard (default)", "Careful"])
+        self.assertEqual(page.trade_pacing.currentData(), "standard")
+        self.assertIn(TRADE_PACING_NOTE, [label.text() for label in page.findChildren(QLabel)])
+        limiter, _ = app.trade_limiter()
+        self.assertFalse(limiter.careful)
+        page.trade_pacing.setCurrentIndex(1)
+        page.trade_pacing.activated.emit(1)
+        self.assertEqual(self.saved().trade_pacing, "careful")
+        self.assertTrue(limiter.careful)
+        page.trade_pacing.setCurrentIndex(0)
+        page.trade_pacing.activated.emit(0)
+        self.assertEqual(self.saved().trade_pacing, "standard")
+        self.assertFalse(limiter.careful)
+
     def test_an_item_without_stats_but_with_area_level_says_the_filters_narrow_it(self):
         """1.0.2.15, the user's Djinn Barya: "Nothing to filter on this item besides its
         name and base" while its Area Level chip filters."""
@@ -3749,7 +3774,9 @@ class PriceResultsTests(UiTestCase):
         self.assertTrue(w.search_button.isEnabled())
         self.assertEqual(w.search_button.text(), "Search")
         self.assertEqual(w.results.placeholder.text(), "Press Search to try again.")
-        # 1.0.2.8: the label shows the 10-minute count (the refused search counts too)
+        # 1.0.7.1 Standard: the fullest published limit (the server's 6)
+        self.assertEqual(w.budget.text(), "6 of 30 searches in 5 min")
+        app.set_trade_pacing("careful")   # 1.0.2.8: Careful's 10-minute count
         self.assertEqual(w.budget.text(), "1 of 30 requests in 10 min")
         self.assertEqual(w.budget.property("level"), "neutral")
         self.assertEqual(transport.count("/search/"), 1)  # nothing sent by itself
@@ -3767,7 +3794,8 @@ class PriceResultsTests(UiTestCase):
         """1.0.2.4, the friend's screen of 2026-12-17: a 429 without rate-limit headers and a
         600 s block showed "next search in 585 s" in the label and "no search is sent for
         597 s" below it, the latter frozen. Now one calm message without numbers, the
-        countdown on the disabled button only, and it moves."""
+        countdown on the disabled button only, and it moves. 1.0.7.1: on Trade pacing:
+        Standard (the default) the message ends with the hint to try Careful."""
         import re
         import time
         from tests.pricing_fakes import ok
@@ -3780,7 +3808,7 @@ class PriceResultsTests(UiTestCase):
         w = app.price_window
         w.search_button.click()
         self.wait_jobs(app)
-        self.assertEqual(w.budget.text(), block_text(600))
+        self.assertEqual(w.budget.text(), block_text(600, True))
         self.assertIn("Other trade tools running at the same time share this limit.",
                       w.budget.text())
         shown = " ".join(t for t in (w.budget.text(), w.results.notice.text(),
@@ -3791,11 +3819,11 @@ class PriceResultsTests(UiTestCase):
         limiter._clock = lambda: time.monotonic() + 15
         app.update_budget()                                  # the 1 s timer
         self.assertRegex(w.search_button.text(), r"^Wait 9:4\d$")
-        self.assertEqual(w.budget.text(), block_text(600))  # the message stays the same
+        self.assertEqual(w.budget.text(), block_text(600, True))  # the message stays the same
         self.assertTrue(app._pace_timer.isActive())
         # another price check during the block: the same message, Search disabled
         app.show_price_check(item_text("rare_helmet"))
-        self.assertEqual(w.budget.text(), block_text(600))
+        self.assertEqual(w.budget.text(), block_text(600, True))
         self.assertFalse(w.search_button.isEnabled())
         app.run_search()
         self.wait_jobs(app)
@@ -3849,6 +3877,7 @@ class PriceResultsTests(UiTestCase):
         from windhover.ui.result_view import SPACING_TEXT
         transport = RoutingTransport()
         app = self.app_with(transport)
+        app.set_trade_pacing("careful")   # 1.0.7.1: 1.0.7's pacing
         app.show_price_check(item_text("rare_ring"))
         w = app.price_window
         limiter, _ = app.trade_limiter()
@@ -3881,6 +3910,7 @@ class PriceResultsTests(UiTestCase):
         transport = RoutingTransport(ok(fixture("trade_search.json")),
                                      ok(fixture("trade_fetch.json")), ok(self.digest()))
         app = self.app_with(transport)
+        app.set_trade_pacing("careful")   # 1.0.7.1: 1.0.7's pacing
         app.show_price_check(item_text("rare_ring"))
         w = app.price_window
         w.search_button.click()
@@ -3920,6 +3950,7 @@ class PriceResultsTests(UiTestCase):
             "x-rate-limit-ip-state": "1:4:0,1:12:0,2:300:0,91:21600:0"}))
         transport = RoutingTransport(search, fetch, ok(self.digest()))
         app = self.app_with(transport)
+        app.set_trade_pacing("careful")   # 1.0.7.1: 1.0.7's pacing
         limiter, _ = app.trade_limiter()
         now = time.monotonic()
         for kind, at, long_count in (("search", now - 120, 40), ("fetch", now - 119.5, 90)):
@@ -4309,6 +4340,7 @@ class PriceResultsTests(UiTestCase):
         from tests.test_pricing_base import REAL_SEARCH
         transport = RoutingTransport()
         app = self.app_with(transport)
+        app.set_trade_pacing("careful")   # 1.0.7.1: 1.0.7's pacing
         app.show_price_check(item_text("rare_ring"))
         w = app.price_window
         self.assertFalse(w.budget.isVisible())          # nothing used: nothing shown

@@ -675,7 +675,8 @@ class TradeClient:
         if resp.status == 429:
             raise RateLimited(self.limiter.wait_time(kind), restricted=True,
                               unknown_scope=self.limiter.unknown_scope_for() > 0,
-                              block_for=self.limiter.block()[1])
+                              block_for=self.limiter.block()[1],
+                              standard=not self.limiter.careful)
         if resp.status != 200:
             raise error_from(resp)
         try:

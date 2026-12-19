@@ -1504,7 +1504,8 @@ class OverlayApp:
             from .result_view import block_text
             wait = math.ceil(exc.retry_in)
             if exc.restricted:   # a 429, Retry-After or State (1.0.2.4: one calm text, the
-                return block_text(exc.block_for)   # block's length, no countdown)
+                return block_text(exc.block_for,   # block's length, no countdown)
+                                  getattr(exc, "suggests_careful", False))   # 1.0.7.1
             from ..pricing.ratelimit import WINDOW_REASONS
             from .result_view import PAUSE_TEXT, SPACING_TEXT   # 1.0.2.6: the same calm
             text = SPACING_TEXT if exc.hold in WINDOW_REASONS else PAUSE_TEXT   # words
@@ -1633,7 +1634,8 @@ class OverlayApp:
             limiter, config = self.trade_limiter()
             view = budget_view(search_usage(limiter), search_hold(limiter)[:2],
                                config.pacing, config.max_wait_seconds, limiter.block()[1],
-                               limiter.window_usage(), config.request_window.space_from)
+                               limiter.window_usage(), config.request_window.space_from,
+                               limiter.careful, limiter.unknown_scope_for() > 0)
             window.set_budget(view.text, view.level)
             needed = bool(view.text)
             held = self._shown_query_held()   # fix/unknown-stat: a refused query's minute
@@ -3578,6 +3580,7 @@ class OverlayApp:
             limiter = new_limiter(config)
             LimiterStateFile(Path(self.settings_path).parent
                              / "trade_rate_state.json").attach(limiter)
+            limiter.careful = self.settings.trade_pacing == "careful"   # 1.0.7.1
             self._trade_limiter = (limiter, config)
         return self._trade_limiter
 
@@ -4261,6 +4264,17 @@ class OverlayApp:
         """Settings: tick all mods when the price window opens (applies to the next check)."""
         self.settings.price_mods_ticked = bool(ticked)
         self.settings.save(self.settings_path)
+
+    def set_trade_pacing(self, value: str) -> None:
+        """Settings → Trade pacing (1.0.7.1): "standard" or "careful", applied at once to the
+        trade limiter (its counts are kept either way) and the price window's budget line."""
+        from ..config.settings import TRADE_PACING_CHOICES
+        value = value if value in TRADE_PACING_CHOICES else "standard"
+        self.settings.trade_pacing = value
+        self.settings.save(self.settings_path)
+        if self._trade_limiter is not None:
+            self._trade_limiter[0].careful = value == "careful"
+        self.update_budget()
 
     def set_price_req_level_ticked(self, ticked: bool) -> None:
         """Settings: the Required Level chip starts ticked (1.0.2.15; the next check)."""

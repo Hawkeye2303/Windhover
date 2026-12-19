@@ -87,9 +87,10 @@ and each list is used only by the code that needs it (tests check this).
     follow-up request is the next 10 listings of the same search, only when the player
     clicks "Load 10 more" at the end of the list. Results are cached briefly, so checking
     the same item again doesn't query again.
-  - On top of the site's own limits, the app sends at most 30 trade requests in any 10
-    minutes, spaces searches out from 25, and counts other tools' requests on the same
-    connection when the site's answers show them.
+  - The app stays one request under each of the site's own published limits, and counts
+    other tools' requests on the same connection when the site's answers show them. With
+    Trade pacing: Careful (Settings) it also sends at most 30 trade requests in any 10
+    minutes and spaces searches out from 25.
   - An official OAuth client, if one is ever needed for account data, is a public client
     with no secret embedded in the code or the program.
 - **Community item names** (`www.poe2wiki.net`, `repoe-fork.github.io`): only from the

@@ -37,6 +37,28 @@ class SettingsTests(unittest.TestCase):
     def tearDown(self):
         self._dir.cleanup()
 
+    def test_trade_pacing_starts_standard_with_a_backup_before_its_format(self):
+        """1.0.7.1 (for 1.0.8): Trade pacing; existing installs start on Standard, the
+        settings files are copied once before the first save that adds the key, and an odd
+        value reads as Standard."""
+        self.assertEqual(Settings().trade_pacing, "standard")
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(json.dumps({"league": "Standard", "trade_contact": "x@example.com"}),
+                             encoding="utf-8")   # a 1.0.7 file: no trade_pacing
+        s = Settings.load(self.path)
+        self.assertEqual(s.trade_pacing, "standard")
+        s.trade_pacing = "careful"
+        s.save(self.path)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["trade_pacing"],
+                         "careful")
+        backups = list((self.path.parent / "backups").glob("*before-1.0.7.1*"))
+        self.assertTrue(backups, list((self.path.parent / "backups").glob("*")))
+        self.assertNotIn("trade_pacing", json.loads(backups[0].read_text(encoding="utf-8")))
+        self.assertEqual(Settings.load(self.path).trade_pacing, "careful")
+        for odd in ("fast", 3, None, ""):
+            self.path.write_text(json.dumps({"trade_pacing": odd}), encoding="utf-8")
+            self.assertEqual(Settings.load(self.path).trade_pacing, "standard", odd)
+
     def test_missing_file_gives_defaults(self):
         s = Settings.load(self.path)
         self.assertEqual((s.my_characters, s.idle_timeout_minutes, s.client_txt), ([], 10.0, ""))

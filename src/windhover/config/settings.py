@@ -154,7 +154,8 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("1.0.4.5", ("update_check_periodic",)),
                  ("1.0.4.6", ("update_notified_version",)),
                  ("1.0.5.2", DISCORD_KEYS),
-                 ("1.0.6.8", CHARACTER_SUGGESTION_KEYS + CHARACTER_PICKER_KEYS))
+                 ("1.0.6.8", CHARACTER_SUGGESTION_KEYS + CHARACTER_PICKER_KEYS),
+                 ("1.0.7.1", ("trade_pacing",)))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -182,7 +183,9 @@ and never talks to Discord). 1.0.6.8 (`feature/char-suggestions`, merged for 1.0
 in your log"; main 1.0.6 ignores and keeps them, and lists no names), `characters` and
 `seen_leagues` (the character picker; `my_characters` is still written with the names, so
 main 1.0.6 reads My characters as before and ignores and keeps the two keys; an edit 1.0.6
-makes to My characters wins at the next load here, the leagues kept by name)."""
+makes to My characters wins at the next load here, the leagues kept by name). 1.0.7.1:
+`trade_pacing` (Trade pacing; main 1.0.7 ignores and keeps it, and always paces as
+Careful)."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -193,6 +196,8 @@ Ctrl+D the app presses Alt itself, only around its one C (`hotkeys/copy.py`)."""
 PRICE_KEY_NOTE = ("The price key is now Ctrl+D (Ctrl+Alt+D made the game's Inspect prompt "
                   "cover small items).")
 """Shown once, in the first price window after the move (the maintainer's words)."""
+TRADE_PACING_CHOICES = ("standard", "careful")
+"""`trade_pacing`'s values (1.0.7.1); anything else reads as "standard"."""
 COPY_RELEASE_CHOICES = (0, 30, 80)
 """`copy_release_ms`'s choices (ms; Settings → Diagnostics, for troubleshooting)."""
 
@@ -443,6 +448,11 @@ class Settings:
     trade_contact: str = DEFAULT_CONTACT
     """Contact sent in the User-Agent of price requests (trade site, GGG's CDN), as GGG
     asks tools to identify themselves. Empty = no price requests are sent."""
+    trade_pacing: str = "standard"
+    """Settings → League and price checks → Trade pacing (1.0.7.1, for 1.0.8): "standard"
+    (the default, also for installs from before it) follows only the trade site's published
+    limits; "careful" adds 1.0.7's own pacing and its cap of 30 trade requests in 10 minutes
+    (`ratelimit.RateLimiter.careful`). One of `TRADE_PACING_CHOICES`."""
     pob_folder: str = ""
     """The installed Path of Building (PoE2) folder; empty = its usual place
     ("Path of Building Community (PoE2)" in %APPDATA%). Only ever read."""
@@ -637,6 +647,8 @@ class Settings:
             settings.price_key_moved = "done"
         if settings.copy_release_ms not in COPY_RELEASE_CHOICES:
             settings.copy_release_ms = 30
+        if settings.trade_pacing not in TRADE_PACING_CHOICES:
+            settings.trade_pacing = "standard"
         from ..migration import update_settings
         update_settings(settings)   # values of older versions (a saved issues-page contact)
         settings.my_characters = [str(n).strip() for n in settings.my_characters if str(n).strip()]

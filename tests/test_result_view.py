@@ -324,6 +324,51 @@ class BudgetTextTests(unittest.TestCase):
         v = budget_view(None, (500, "restricted"), Pacing(), 8, 600, Usage("all", 27, 30, 600), 25)
         self.assertEqual((v.text, v.level), (block_text(600), "red"))
 
+    def test_on_standard_the_fullest_published_limit_is_shown(self):
+        """1.0.7.1 Trade pacing: Standard shows the busiest published rule from its first
+        request (the user's example "9 of 30 searches in 5 min"), never the 10-minute count;
+        Careful as before."""
+        from windhover.pricing.ratelimit import Pacing, Usage
+        from windhover.ui.result_view import budget_view
+        window = Usage("all", 18, 30, 600)
+
+        def view(used, careful, hold=(0.0, None)):
+            return budget_view(Usage("search", used, 30, 300), hold, Pacing(), 8, 0.0,
+                               window, 25, careful)
+        v = view(9, careful=False)
+        self.assertEqual((v.text, v.level), ("9 of 30 searches in 5 min", "neutral"))
+        self.assertEqual(view(1, careful=False).text, "1 of 30 searches in 5 min")
+        self.assertEqual(view(0, careful=False).text, "")
+        self.assertEqual(view(20, careful=False).level, "amber")     # from 65 %, as before
+        self.assertEqual(view(9, careful=True).text, "18 of 30 requests in 10 min")
+        # a window hold can't happen on Standard; if one were passed, it isn't worded
+        v = view(9, careful=False, hold=(0.0, None))
+        self.assertNotIn("10 min", v.text)
+
+    def test_a_10_minute_unknown_block_on_standard_suggests_careful(self):
+        """1.0.7.1: the user's sentence after the block's message, only on Standard, only
+        for a block without rate-limit headers (unknown scope) of about 10 minutes."""
+        from windhover.pricing.ratelimit import Pacing, RateLimited
+        from windhover.ui.app import OverlayApp
+        from windhover.ui.result_view import CAREFUL_HINT, block_text, budget_view
+        self.assertEqual(CAREFUL_HINT,
+                         "If this keeps happening, try Trade pacing: Careful in Settings.")
+        self.assertEqual(block_text(600, True), block_text(600) + " " + CAREFUL_HINT)
+
+        def text(careful, unknown, length):
+            return budget_view(None, (length - 5, "unknown" if unknown else "restricted"),
+                               Pacing(), 8, length, None, 25, careful, unknown).text
+        self.assertTrue(text(False, True, 600).endswith(CAREFUL_HINT))
+        for careful, unknown, length in ((True, True, 600), (False, False, 600),
+                                         (False, True, 60)):
+            self.assertNotIn(CAREFUL_HINT, text(careful, unknown, length))
+        # the same in the other windows' messages (Find upgrades, loot mode, Load more)
+        exc = RateLimited(590, restricted=True, unknown_scope=True, block_for=600,
+                          standard=True)
+        self.assertTrue(OverlayApp._problem_text(exc).endswith(CAREFUL_HINT))
+        exc = RateLimited(590, restricted=True, unknown_scope=True, block_for=600)
+        self.assertNotIn(CAREFUL_HINT, OverlayApp._problem_text(exc))
+
     def test_durations_and_the_buttons_countdown(self):
         from windhover.ui.result_view import countdown_text, duration_text
         self.assertEqual([duration_text(s) for s in (600, 60, 61, 45, 1, 0.2, 3600)],

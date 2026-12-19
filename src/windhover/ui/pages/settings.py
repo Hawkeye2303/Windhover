@@ -59,6 +59,9 @@ OTHER_APPS_NOTE = (
     "may also save a clip. If something else happens when you price check, change the key "
     "here or in that app.")
 """Under the price key (1.0.2.14, a friend's price check also saved a Discord clip)."""
+TRADE_PACING_NOTE = ("Careful spaces out searches further. Use it if the trade site often "
+                     "blocks you for 10 minutes.")
+"""Under Trade pacing (1.0.7.1, the user's wording)."""
 KEEP_HINT = ("Uses about 280 MB while loaded. The first comparison after it closes takes "
              "2-3 seconds longer.")
 RANK_HINTS = {
@@ -631,6 +634,18 @@ class SettingsPage(QWidget):
         self.contact.setPlaceholderText("e-mail or forum/GitHub name")
         self.contact.editingFinished.connect(self._save_contact)
         self.contact_message = _Line("help")
+        self.trade_pacing = DropDown()   # 1.0.7.1
+        self.trade_pacing.addItem("Standard (default)", "standard")
+        self.trade_pacing.setItemData(
+            0, "Only the trade site's own published limits, one request under each.",
+            Qt.ItemDataRole.ToolTipRole)
+        self.trade_pacing.addItem("Careful", "careful")
+        self.trade_pacing.setItemData(
+            1, "Also spaces searches out and sends at most 30 trade requests in 10 minutes.",
+            Qt.ItemDataRole.ToolTipRole)
+        self.trade_pacing.setFixedWidth(260)
+        self.trade_pacing.activated.connect(
+            lambda _i: self.app.set_trade_pacing(str(self.trade_pacing.currentData())))
         self.mods_ticked = QCheckBox("Tick all mods when the price window opens")
         kit.font_role(self.mods_ticked, "body")
         self.mods_ticked.toggled.connect(self.app.set_price_mods_ticked)
@@ -654,6 +669,7 @@ class SettingsPage(QWidget):
                        "sent. Empty = no price requests are made. Saved when you leave the "
                        "field."),
                  self.contact_message)
+        form.add("Trade pacing", self.trade_pacing, _hint(TRADE_PACING_NOTE))
         form.add("Price window", self.mods_ticked,
                  _hint("On: every mod starts ticked and you untick what doesn't matter. Off: "
                        "all mods start unticked. Pseudo totals and waystone mods always start "
@@ -1166,6 +1182,7 @@ class SettingsPage(QWidget):
         for edit, value in zip(self._key_edits().values(), self._saved_keys().values()):
             edit.setKeySequence(QKeySequence(value))
         self.copy_release.setCurrentIndex(max(0, self.copy_release.findData(s.copy_release_ms)))
+        self.trade_pacing.setCurrentIndex(max(0, self.trade_pacing.findData(s.trade_pacing)))
         self._warn_price_key()
         for action, pill in self.key_pills.items():
             pill.blockSignals(True)

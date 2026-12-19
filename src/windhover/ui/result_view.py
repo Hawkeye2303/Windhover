@@ -284,14 +284,20 @@ def duration_text(seconds: float) -> str:
     return f"{minutes} minute{'s' if minutes != 1 else ''}"
 
 
-def block_text(length: float) -> str:
+CAREFUL_HINT = "If this keeps happening, try Trade pacing: Careful in Settings."
+"""1.0.7.1: added to the block's message for a 10-minute block without rate-limit headers
+while on Trade pacing: Standard (`ratelimit.suggests_careful`); the user's wording."""
+
+
+def block_text(length: float, careful_hint: bool = False) -> str:
     """The one message about the trade site's block (1.0.2.4; the user's wording of
     2026-12-17): calm, its whole length, no countdown (that is on the Search button), and
-    no other tool named."""
+    no other tool named. careful_hint (1.0.7.1): ends with CAREFUL_HINT."""
     from .. import APP_NAME
-    return (f"The trade site is limiting requests right now. {APP_NAME} will wait "
+    text = (f"The trade site is limiting requests right now. {APP_NAME} will wait "
             f"{duration_text(length)} before searching again. Other trade tools running at "
             f"the same time share this limit. Your browser may still work.")
+    return f"{text} {CAREFUL_HINT}" if careful_hint else text
 
 
 def pause_text() -> str:
@@ -336,7 +342,8 @@ def usage_text(usage) -> str:
 
 
 def budget_view(usage, hold: tuple[float, str | None], pacing, max_wait: float,
-                block_length: float = 0.0, window=None, space_from: int = 0) -> BudgetView:
+                block_length: float = 0.0, window=None, space_from: int = 0,
+                careful: bool = True, unknown_scope: bool = False) -> BudgetView:
     """What the label under Search says: the site's block (block_text) or our pause
     (PAUSE_TEXT) in red, or the request window's spacing (SPACING_TEXT and its count, 1.0.2.8)
     in amber, blocked, the countdown left to the button; else the request window's count
@@ -344,18 +351,26 @@ def budget_view(usage, hold: tuple[float, str | None], pacing, max_wait: float,
     fuller, the busiest rule's use from Pacing.show_from ("18 of 30 searches in 5 min", amber
     from Pacing.amber_from); else nothing.
     usage, window: ratelimit.Usage or None; hold: (seconds, ratelimit.HOLD_REASONS or None);
-    block_length: the block's whole length (ratelimit.RateLimiter.block())."""
-    from ..pricing.ratelimit import WINDOW_REASONS
+    block_length: the block's whole length (ratelimit.RateLimiter.block()).
+    careful (1.0.7.1, Trade pacing): False ("Standard") shows no request window and the
+    busiest published rule from its first request ("9 of 30 searches in 5 min"); a block of
+    unknown scope (`unknown_scope`) of about 10 minutes then ends with CAREFUL_HINT."""
+    from ..pricing.ratelimit import WINDOW_REASONS, suggests_careful
     wait, reason = hold
+    if not careful:
+        window = None
     if reason in ("unknown", "restricted") and wait > 0:
-        return BudgetView(block_text(max(block_length, wait)), "red", wait, True)
+        length = max(block_length, wait)
+        return BudgetView(block_text(length, suggests_careful(not careful, unknown_scope,
+                                                              length)), "red", wait, True)
     if reason in WINDOW_REASONS and wait > 0:   # 1.0.2.8: our own even pace, calm
         count = f" {usage_text(window)}." if window is not None and window.used else ""
         return BudgetView(SPACING_TEXT + count, "amber", wait, True)
     if wait > max_wait or (reason == "shared" and wait > 0):   # 1.0.2.6: the server's count
         return BudgetView(PAUSE_TEXT, "red", wait, True)        # holds Search, even briefly
-    rule = (usage if usage is not None and usage.hits
-            and usage.fraction >= pacing.show_from else None)
+    show_from = pacing.show_from if careful else 0.0   # Standard: from the first request
+    rule = (usage if usage is not None and usage.hits and usage.used
+            and usage.fraction >= show_from else None)
     shown = window if window is not None and window.hits and window.used else None
     if rule is not None and (shown is None or rule.fraction > shown.fraction):
         level = "amber" if rule.fraction >= pacing.amber_from else "neutral"
