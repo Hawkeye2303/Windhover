@@ -69,6 +69,9 @@ class ItemText:
     """Lines that give an unidentified item's tier (UNVERIFIED wording, 1.0.1.5)."""
     rolled_choice_markers: tuple[str, ...] = ()
     """1.0.8.2: "(…)" after rolled words in an advanced copy (`StatLine.rolled_choice`)."""
+    unidentified_base_prefixes: tuple[str, ...] = ()
+    """1.0.10.2: words before an unidentified item's base name ('Superior Gold Ring'),
+    taken off for its base type (`_without_display_prefix`)."""
 
     @classmethod
     def from_file(cls, path: Path = ITEM_TEXT_FILE) -> "ItemText":
@@ -93,6 +96,8 @@ class ItemText:
             unidentified_tier=tuple(re.compile(p) for p in
                                     raw.get("unidentified_tier", {}).get("patterns", ())),
             rolled_choice_markers=tuple(raw.get("rolled_choice", {}).get("markers", ())),
+            unidentified_base_prefixes=tuple(
+                raw.get("unidentified_base_prefixes", {}).get("prefixes", ())),
         )
 
 
@@ -271,6 +276,22 @@ def _longest_base(type_line: str, base_types: Collection[str]) -> str | None:
     return best
 
 
+def _without_display_prefix(type_line: str, rules: ItemText,
+                            base_types: Collection[str] | None) -> str:
+    """An unidentified item's base without the word the game puts in front of it
+    ('Superior Gold Ring' -> 'Gold Ring'; data/item_text.json "unidentified_base_prefixes").
+    Unchanged when no word fits, when nothing would be left, or, with the site's base list,
+    when the whole line is a base or what is left isn't one."""
+    if base_types is not None and type_line in base_types:
+        return type_line
+    for prefix in rules.unidentified_base_prefixes:
+        rest = type_line[len(prefix) + 1:].strip()
+        if (type_line.startswith(prefix + " ") and rest
+                and (base_types is None or rest in base_types)):
+            return rest
+    return type_line
+
+
 def _take_unidentified_tier(section: list[str], item: Item, rules: ItemText) -> list[str]:
     """The section without its unidentified-tier line (UNVERIFIED wording, 1.0.1.5): a
     line that fits one of data/item_text.json's patterns whole sets the item's tier and
@@ -391,8 +412,13 @@ def _derive(item: Item, base_types: Collection[str] | None, rules: ItemText) -> 
     """Fields computed from what was parsed: base type, quality, tier, uses, gem level."""
     if "twice_corrupted" in item.flags:   # the copy shows only 'Twice Corrupted'
         item.flags.add("corrupted")
+    if ("unidentified" in item.flags and item.name is None
+            and item.rarity in ("Magic", "Rare", "Unique")):
+        # 1.0.10.2: 'Superior Gold Ring' is a Gold Ring (its picker, its search's type)
+        item.base_type = _without_display_prefix(item.type_line, rules, base_types)
     if item.rarity == "Magic":
-        base = item.type_line
+        start = item.base_type   # the type line, without an unidentified one's prefix
+        base = start
         for mod in item.mods:
             if mod.kind == "prefix" and mod.name and base.startswith(mod.name + " "):
                 base = base[len(mod.name) + 1:]
@@ -401,7 +427,7 @@ def _derive(item: Item, base_types: Collection[str] | None, rules: ItemText) -> 
         if base_types is not None and base not in base_types:
             found = _longest_base(item.type_line, base_types)
             base, item.base_type_certain = (found, True) if found else (base, False)
-        elif base_types is None and base == item.type_line and item.mods_of("prefix", "suffix") == []:
+        elif base_types is None and base == start and item.mods_of("prefix", "suffix") == []:
             item.base_type_certain = False   # plain copy: affix names unknown
         item.base_type = base
     for prop in item.properties:

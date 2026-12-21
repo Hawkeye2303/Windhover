@@ -342,5 +342,130 @@ class UniqueCandidateTests(unittest.TestCase):
                 self.assertEqual(type_filters(q)["rarity"], {"option": "unique"})
 
 
+PREFIXED_BASES = {   # one base per kind of item that can be a unique: ring, belt, armour, weapon
+    "Rings": ("Gold Ring", ("Gold Unique One", "Gold Unique Two")),
+    "Belts": ("Utility Belt", ("Belt Unique One", "Belt Unique Two", "Belt Unique Three")),
+    "Body Armours": ("Vile Robe", ("Robe Unique One", "Robe Unique Two")),
+    "Two Hand Maces": ("Temple Maul", ("Maul Unique One", "Maul Unique Two")),
+    "Quarterstaves": ("Wrapped Quarterstaff", ("Only Staff Unique",)),
+}
+"""Made-up uniques on real bases (the trade site's list as tests' items.json writes it)."""
+
+
+def prefixed_site():
+    import json
+    import tempfile
+    from pathlib import Path
+    from windhover.pricing.site_lists import SiteLists
+    entries = []
+    for base, names in PREFIXED_BASES.values():
+        entries.append({"type": base})
+        entries += [{"name": n, "type": base, "flags": {"unique": True}} for n in names]
+    folder = Path(tempfile.mkdtemp())
+    (folder / "items.json").write_text(json.dumps(
+        {"result": [{"id": "all", "label": "All", "entries": entries}]}), encoding="utf-8")
+    return SiteLists.from_folder(folder)
+
+
+def unid_copy(item_class, type_line, rarity="Unique", quality=True):
+    """An unidentified item's advanced copy, one name line (the user's real copy of
+    2026-12-21 rebuilt without anything of theirs: the layout only)."""
+    quality_part = "Quality: +12% (augmented)\n--------\n" if quality else ""
+    return (f"Item Class: {item_class}\nRarity: {rarity}\n{type_line}\n--------\n"
+            f"{quality_part}Requires: Level 40\n--------\nItem Level: 79\n--------\n"
+            f"Unidentified\n")
+
+
+class UnidentifiedBasePrefixTests(unittest.TestCase):
+    """1.0.10.2 (the user's report of 2026-12-21): an unidentified unique on a base with
+    "Superior" or "Exceptional" in front showed no picker: the word stopped the base lookup.
+    Each prefix in data/item_text.json has its own test; unprefixed bases are unchanged."""
+
+    SITE = prefixed_site()
+    TESTED = ("Superior", "Exceptional")
+
+    def check_prefix(self, prefix):
+        from windhover.ui.price_view import ONLY_UNIQUE_NOTE, PICK_NOTE, pick_unique
+        for item_class, (base, uniques) in PREFIXED_BASES.items():
+            with self.subTest(prefix=prefix, base=base):
+                text = unid_copy(item_class, f"{prefix} {base}")
+                item, view, q = query(text, site=self.SITE)
+                self.assertEqual((item.type_line, item.base_type), (f"{prefix} {base}", base))
+                self.assertTrue(item.base_type_certain)
+                self.assertFalse(view.base_unknown)
+                self.assertEqual(view.candidates, tuple(sorted(uniques)))
+                if len(uniques) == 1:   # the only one: searched by its name at once
+                    self.assertEqual(view.picked, uniques[0])
+                    self.assertIn(ONLY_UNIQUE_NOTE.format(name=uniques[0]), view.notes)
+                    self.assertEqual((q["name"], q["type"]), (uniques[0], base))
+                    continue
+                self.assertTrue(view.picking)   # the picker, titled by the plain base
+                self.assertEqual((view.title, view.subtitle), (base, ""))
+                self.assertIn(PICK_NOTE.format(n=len(uniques)), view.notes)
+                pick_unique(view, uniques[-1])
+                q = build_query(item, view, RULES).to_json()["query"]
+                self.assertEqual((q["name"], q["type"]), (uniques[-1], base))
+                self.assertEqual(misc_filters(q)["identified"], {"option": "false"})
+        # an unidentified rare and magic item of the same base search the plain base too
+        for rarity in ("Rare", "Magic"):
+            with self.subTest(prefix=prefix, rarity=rarity):
+                item, _, q = query(unid_copy("Rings", f"{prefix} Gold Ring", rarity),
+                                   site=self.SITE)
+                self.assertEqual((item.type_line, item.base_type),
+                                 (f"{prefix} Gold Ring", "Gold Ring"))
+                self.assertEqual(q["type"], "Gold Ring")
+
+    def test_superior(self):
+        self.check_prefix("Superior")
+
+    def test_exceptional(self):
+        self.check_prefix("Exceptional")
+
+    def test_every_prefix_in_the_data_has_its_test(self):
+        from windhover.items.parser import default_rules
+        self.assertEqual(set(default_rules().unidentified_base_prefixes), set(self.TESTED))
+
+    def test_unprefixed_bases_are_unchanged(self):
+        from windhover.ui.price_view import PICK_NOTE
+        for item_class, (base, uniques) in PREFIXED_BASES.items():
+            for quality in (True, False):
+                with self.subTest(base=base, quality=quality):
+                    item, view, q = query(unid_copy(item_class, base, quality=quality),
+                                          site=self.SITE)
+                    self.assertEqual((item.type_line, item.base_type), (base, base))
+                    self.assertEqual(view.candidates, tuple(sorted(uniques)))
+                    if len(uniques) > 1:
+                        self.assertTrue(view.picking)
+                        self.assertEqual(view.title, base)
+                        self.assertIn(PICK_NOTE.format(n=len(uniques)), view.notes)
+        # the Diamond picker of 1.0.1.6 exactly as before
+        item, view, _ = query(UNID_UNIQUE_DIAMOND, site=SITE)
+        self.assertEqual((item.type_line, item.base_type), ("Diamond", "Diamond"))
+        self.assertEqual(view.candidates, DIAMOND_UNIQUES)
+
+    def test_only_unidentified_items_without_a_name_lose_the_word(self):
+        # identified: the base line is the base as it stands (a unique's own name line)
+        named = unid_copy("Rings", "Superior Gold Ring").replace(
+            "Rarity: Unique\n", "Rarity: Unique\nGold Unique One\n").replace(
+            "\n--------\nUnidentified\n", "\n")
+        self.assertEqual(parse_item(named).base_type, "Superior Gold Ring")
+        # a normal item keeps its whole type line, as before
+        normal = unid_copy("Rings", "Superior Gold Ring", "Normal").replace(
+            "\n--------\nUnidentified\n", "\n")
+        self.assertEqual(parse_item(normal).base_type, "Superior Gold Ring")
+        # nothing left after the word: kept whole
+        self.assertEqual(parse_item(unid_copy("Rings", "Superior")).base_type, "Superior")
+
+    def test_a_base_that_starts_with_the_word_is_kept_with_the_base_list(self):
+        # with the site's base list (a plain copy's lookup), a real base named with the word
+        # stays whole, and the word comes off only when what is left is a base
+        text = unid_copy("Rings", "Exceptional Gold Ring")
+        self.assertEqual(parse_item(text, base_types={"Exceptional Gold Ring", "Gold Ring"})
+                         .base_type, "Exceptional Gold Ring")
+        self.assertEqual(parse_item(text, base_types={"Gold Ring"}).base_type, "Gold Ring")
+        self.assertEqual(parse_item(text, base_types={"Vile Robe"}).base_type,
+                         "Exceptional Gold Ring")
+
+
 if __name__ == "__main__":
     unittest.main()

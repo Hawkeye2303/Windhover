@@ -31,6 +31,10 @@
       "^Unidentified Item Tier: (\\d+)$"
     ]
   },
+  "unidentified_base_prefixes": {
+    "_comment": "1.0.10.2: words the game puts before the base name of an unidentified item (one with quality is 'Superior Gold Ring'; 'Exceptional' too: the user's report of 2026-12-21). An unidentified item's copy has one name line, the base with this word in front, and the word kept the trade site's item list from finding the base, so an unidentified unique showed no picker. The parser takes one of these off for the base type (the type line keeps it, as the game shows it): only on an unidentified Magic, Rare or Unique item without a name line, only when something is left, and, when the site's base list is given, only when the whole line isn't a base and what is left is one. Bases that start with one of these words in our game data ('Exceptional Idol', 'Exceptional Verisium', 'Exceptional Eldritch Ember', 'Exceptional Eldritch Ichor', RePoE-fork's export of 2026-11-19) are never Magic, Rare or Unique. Add a word here if the game shows another (docs/price-checker.md \"Unidentified uniques\").",
+    "prefixes": ["Superior", "Exceptional"]
+  },
   "labels": {
     "item_level": "Item Level: ",
     "requires": "Requires",

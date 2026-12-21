@@ -387,6 +387,39 @@ class UniquePickerTests(UiTestCase):
         self.assertEqual(icons.downloads, before)
 
 
+class PrefixedBaseTests(UiTestCase):
+    """1.0.10.2 (the user's report of 2026-12-21): an unidentified unique on a "Superior"
+    or "Exceptional" base shows the picker in the real price check, sending nothing."""
+    app_with = test_ui.PriceResultsTests.app_with
+    wait_jobs = test_ui.PriceResultsTests.wait_jobs
+
+    def test_the_picker_for_each_prefix_and_the_plain_base(self):
+        from tests.test_unidentified import unid_copy
+        names = ("Gold Unique One", "Gold Unique Two", "Gold Unique Three")
+        folder = self.settings_path.parent
+        (folder / "trade_data").mkdir(exist_ok=True)
+        (folder / "trade_data" / "items.json").write_text(json.dumps({"result": [{
+            "id": "accessory", "entries": [{"type": "Gold Ring"}] + [
+                {"name": n, "type": "Gold Ring", "flags": {"unique": True}} for n in names]}]}),
+            encoding="utf-8")
+        transport = RoutingTransport()
+        app = self.app_with(transport)
+        app._icons = FakeIcons()
+        for line in ("Superior Gold Ring", "Exceptional Gold Ring", "Gold Ring"):
+            with self.subTest(line):
+                self.assertTrue(app.show_price_check(unid_copy("Rings", line)))
+                self.qt.processEvents()
+                w = app.price_window
+                self.assertIsNotNone(w.unique_picker)
+                self.assertEqual(tuple(w.unique_picker.tiles), tuple(sorted(names)))
+                self.assertIs(w.scroll.widget(), w.unique_picker)
+                self.assertEqual(w.title.text(), "Gold Ring")
+                self.assertIn("one of 3 uniques on this base", w.notes.text())
+                self.assertNotIn("isn't on the trade site's list", w.notes.text())
+        self.wait_jobs(app)
+        self.assertEqual(transport.requests, [])
+
+
 class ManyCandidatesTests(UiTestCase):
     app_with = test_ui.PriceResultsTests.app_with
 
