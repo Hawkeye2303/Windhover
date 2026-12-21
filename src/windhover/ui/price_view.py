@@ -51,6 +51,8 @@ THREE_WAY_FLAGS = {"mirrored", "fractured", "sanctified"}
 """Flags (besides Corrupted, always three-way) that cycle has it / doesn't / any.
 Twice Corrupted and Unidentified stay on/off."""
 THREE_WAY_TIP = "Click to cycle: has it, doesn't have it, any (no filter)"
+EXCEPTIONAL_SOCKETS_TIP = ("On: at least this many sockets, so the search finds items with "
+                           "the Exceptional base's bonus socket. Off: any.")
 RARITY_ONLY = {"Magic": ("magic", "Magic only"), "Normal": ("normal", "Normal only")}
 """v0.79.27 (the maintainer's request): a magic or normal item gets a chip, on by default, that
 searches only its own rarity (the site's type_filters.rarity "magic" / "normal"): with good
@@ -710,7 +712,13 @@ def _chips(item: Item, stats: TradeStats | None, category: str | None = None,
     if item.gem_level is not None and item.rarity == "Gem":
         chips.append(_level_chip("gem_level", "Gem Level", item.gem_level, stats, "gem_level"))
     if item.sockets:
-        chips.append(Chip("sockets", "toggle", ("Sockets",), enabled=False, value=item.sockets))
+        # 1.0.11.1: an Exceptional base not corrupted may carry a bonus socket (the user's
+        # report of 2026-12-21): its search asks for at least its sockets, on every rarity;
+        # corrupted (the sockets may be the corruption's) and every other item: off
+        bonus = (item.display_prefix in default_rules().bonus_socket_prefixes
+                 and not corrupted)
+        chips.append(Chip("sockets", "toggle", ("Sockets",), enabled=bonus, value=item.sockets,
+                          tooltip=EXCEPTIONAL_SOCKETS_TIP if bonus else ""))
     if item.quality is not None:
         chips.append(Chip("quality", "toggle", ("Quality",), enabled=item.rarity == "Gem",
                           value=item.quality))
@@ -1000,8 +1008,14 @@ def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
     SiteLists (the downloaded base types and categories) or None."""
     if isinstance(exchange, str):
         exchange = ExchangeMatch(exchange)
-    title = item.name or item.base_type
-    subtitle = item.base_type if item.name else ""
+    shown = item.base_type
+    if item.display_prefix and not (item.rarity == "Unique" and "unidentified" in item.flags):
+        # 1.0.11.1: the base as the game names it ('Exceptional Blacksteel Gauntlets'); the
+        # search and the class chip use the plain base. An unidentified unique's picker keeps
+        # the plain base (1.0.10.2)
+        shown = f"{item.display_prefix} {item.base_type}"
+    title = item.name or shown
+    subtitle = shown if item.name else ""
     view = PriceView(title, subtitle, item.rarity, _info(item))
     if item.copy_format == "plain":
         view.notes.append("Plain copy: this format isn't verified against the game yet.")

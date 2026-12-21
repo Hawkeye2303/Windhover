@@ -71,7 +71,13 @@ class ItemText:
     """1.0.8.2: "(…)" after rolled words in an advanced copy (`StatLine.rolled_choice`)."""
     unidentified_base_prefixes: tuple[str, ...] = ()
     """1.0.10.2: words before an unidentified item's base name ('Superior Gold Ring'),
-    taken off for its base type (`_without_display_prefix`)."""
+    taken off for its base type (`_without_display_prefix`); 1.0.11.1: on every rarity."""
+    prefixed_real_bases: frozenset[str] = frozenset()
+    """1.0.11.1: real bases that start with one of those words ('Exceptional Idol'): never
+    changed ("unidentified_base_prefixes" "keep")."""
+    bonus_socket_prefixes: frozenset[str] = frozenset()
+    """1.0.11.1: those words whose base may carry a bonus socket ('Exceptional'): the price
+    window's Sockets chip starts ticked on such an item, not corrupted."""
 
     @classmethod
     def from_file(cls, path: Path = ITEM_TEXT_FILE) -> "ItemText":
@@ -98,6 +104,10 @@ class ItemText:
             rolled_choice_markers=tuple(raw.get("rolled_choice", {}).get("markers", ())),
             unidentified_base_prefixes=tuple(
                 raw.get("unidentified_base_prefixes", {}).get("prefixes", ())),
+            prefixed_real_bases=frozenset(
+                raw.get("unidentified_base_prefixes", {}).get("keep", ())),
+            bonus_socket_prefixes=frozenset(
+                raw.get("unidentified_base_prefixes", {}).get("bonus_socket", ())),
         )
 
 
@@ -277,19 +287,21 @@ def _longest_base(type_line: str, base_types: Collection[str]) -> str | None:
 
 
 def _without_display_prefix(type_line: str, rules: ItemText,
-                            base_types: Collection[str] | None) -> str:
-    """An unidentified item's base without the word the game puts in front of it
-    ('Superior Gold Ring' -> 'Gold Ring'; data/item_text.json "unidentified_base_prefixes").
-    Unchanged when no word fits, when nothing would be left, or, with the site's base list,
-    when the whole line is a base or what is left isn't one."""
-    if base_types is not None and type_line in base_types:
-        return type_line
+                            base_types: Collection[str] | None) -> tuple[str, str | None]:
+    """An item's base line without the word the game puts in front of it, and that word
+    ('Superior Gold Ring' -> ('Gold Ring', 'Superior'); data/item_text.json
+    "unidentified_base_prefixes"). Unchanged (and None) when no word fits, when nothing
+    would be left, when the line is one of the real bases that start with the word ("keep"),
+    or, with the site's base list, when the whole line is a base or what is left isn't one."""
+    if type_line in rules.prefixed_real_bases or (
+            base_types is not None and type_line in base_types):
+        return type_line, None
     for prefix in rules.unidentified_base_prefixes:
         rest = type_line[len(prefix) + 1:].strip()
         if (type_line.startswith(prefix + " ") and rest
                 and (base_types is None or rest in base_types)):
-            return rest
-    return type_line
+            return rest, prefix
+    return type_line, None
 
 
 def _take_unidentified_tier(section: list[str], item: Item, rules: ItemText) -> list[str]:
@@ -412,12 +424,17 @@ def _derive(item: Item, base_types: Collection[str] | None, rules: ItemText) -> 
     """Fields computed from what was parsed: base type, quality, tier, uses, gem level."""
     if "twice_corrupted" in item.flags:   # the copy shows only 'Twice Corrupted'
         item.flags.add("corrupted")
-    if ("unidentified" in item.flags and item.name is None
-            and item.rarity in ("Magic", "Rare", "Unique")):
-        # 1.0.10.2: 'Superior Gold Ring' is a Gold Ring (its picker, its search's type)
-        item.base_type = _without_display_prefix(item.type_line, rules, base_types)
+    if item.rarity in EQUIPMENT_RARITIES and not (item.rarity == "Magic" and any(
+            m.kind == "prefix" and m.name and item.type_line.startswith(m.name + " ")
+            for m in item.mods)):
+        # 1.0.10.2: 'Superior Gold Ring' is a Gold Ring (its picker, its search's type);
+        # 1.0.11.1: on every rarity, identified or not (a rare's or unique's base line, the
+        # name unchanged). A magic line holds its affix names, so the site's list can't
+        # judge it here (_longest_base does below), and a prefix named like the word stays
+        item.base_type, item.display_prefix = _without_display_prefix(
+            item.type_line, rules, None if item.rarity == "Magic" else base_types)
     if item.rarity == "Magic":
-        start = item.base_type   # the type line, without an unidentified one's prefix
+        start = item.base_type   # the type line, without the game's prefix word
         base = start
         for mod in item.mods:
             if mod.kind == "prefix" and mod.name and base.startswith(mod.name + " "):

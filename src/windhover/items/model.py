@@ -72,6 +72,9 @@ class Item:
     copy_format: str = "advanced"
     """advanced (mod headers present, or nothing that differs between the formats) or plain
     (best effort, unverified against real game output)."""
+    display_prefix: str | None = None
+    """1.0.11.1: the word the game put before the base ('Exceptional' in 'Exceptional
+    Blacksteel Gauntlets', 'Superior'), taken off for `base_type`; None when there was none."""
     base_type_certain: bool = True
     """False for a plain-copy magic item whose base couldn't be checked against a base list."""
     item_level: int | None = None

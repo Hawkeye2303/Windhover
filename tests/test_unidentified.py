@@ -443,16 +443,18 @@ class UnidentifiedBasePrefixTests(unittest.TestCase):
         self.assertEqual((item.type_line, item.base_type), ("Diamond", "Diamond"))
         self.assertEqual(view.candidates, DIAMOND_UNIQUES)
 
-    def test_only_unidentified_items_without_a_name_lose_the_word(self):
-        # identified: the base line is the base as it stands (a unique's own name line)
+    def test_identified_and_normal_items_lose_the_word_too(self):
+        # 1.0.11.1 (the user's decision of 2026-12-21, replacing 1.0.10.2's "unidentified
+        # only"): an identified unique's base line loses it, its name stays
         named = unid_copy("Rings", "Superior Gold Ring").replace(
             "Rarity: Unique\n", "Rarity: Unique\nGold Unique One\n").replace(
             "\n--------\nUnidentified\n", "\n")
-        self.assertEqual(parse_item(named).base_type, "Superior Gold Ring")
-        # a normal item keeps its whole type line, as before
+        self.assertEqual((parse_item(named).name, parse_item(named).base_type),
+                         ("Gold Unique One", "Gold Ring"))
+        # a normal item too (tests/test_base_prefix.py has every rarity)
         normal = unid_copy("Rings", "Superior Gold Ring", "Normal").replace(
             "\n--------\nUnidentified\n", "\n")
-        self.assertEqual(parse_item(normal).base_type, "Superior Gold Ring")
+        self.assertEqual(parse_item(normal).base_type, "Gold Ring")
         # nothing left after the word: kept whole
         self.assertEqual(parse_item(unid_copy("Rings", "Superior")).base_type, "Superior")
 
