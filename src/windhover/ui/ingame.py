@@ -98,6 +98,13 @@ def edge_colour(t: Theme) -> str:
     return t.edge
 
 
+def frame_margins(t: Theme, margins: tuple[int, int, int, int]) -> tuple[int, int, int, int]:
+    """A window's content margins in theme `t`: Breach's top margin is at least `frame_top`,
+    room for its stone border above the first line (1.0.9.5); the others' are unchanged."""
+    left, top, right, bottom = margins
+    return left, max(top, t.frame_top), right, bottom
+
+
 def frame_path(rect: QRectF, t: Theme) -> QPainterPath:
     if t.panel == "plate":
         return kit.chamfer(rect, kit.PLATE_CUT)
@@ -108,7 +115,12 @@ def frame_path(rect: QRectF, t: Theme) -> QPainterPath:
 
 def paint_frame(p: QPainter, rect: QRectF, t: Theme, opacity: float = 1.0,
                 fill: str | None = None, edge: str | None = None) -> None:
-    """The window's background and edge (see the module text). `rect` in widget pixels."""
+    """The window's background and edge (see the module text). `rect` in widget pixels.
+    Breach's stone frame (`frame_art`, 1.0.9.5) is painted by ui/breach.py."""
+    if t.frame_art == "stone":
+        from . import breach
+        breach.paint_frame(p, rect, t, opacity, fill, edge)
+        return
     r = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5)
     path = frame_path(r, t)
     fill = fill or t.panel_fill
@@ -190,6 +202,12 @@ def window_style(t: Theme) -> str:
         field = (f"background: {t.well}; border: 1px solid {t.edge}; "
                  f"border-radius: {t.radius_control}px;")
         field_focus = f"border-color: {t.ring};"
+    # Breach: a window's close button sits in the flesh's socket, which shows its hover
+    close_rule = (f"\n#closeButton, #closeButton:hover {{ border-color: transparent; "
+                  f"background: transparent; }}\n#closeButton:hover {{ color: {t.text}; }}"
+                  f"\n#chip[corrupted=\"true\"] {{ border-color: {t.bad}; }}"
+                  f"\n#chip[corrupted=\"true\"] QLabel {{ color: {t.bad}; }}"
+                  if t.frame_art == "stone" else "")
     return f"""
 #panel {{ background: transparent; border: none; }}   /* painted by the window (opacity) */
 QLabel {{ color: {t.text}; }}
@@ -227,14 +245,14 @@ QPushButton:hover {{ color: {t.text}; border-color: {t.edge}; }}
 QPushButton:disabled {{ color: {t.disabled}; }}
 QPushButton[role="primary"] {{ color: {t.on_accent}; background: {t.accent};
                               border-color: {t.accent}; padding: 4px 14px; font-weight: 600; }}
-QPushButton[role="primary"]:hover {{ background: {t.accent_hi}; border-color: {t.accent_hi}; }}
+QPushButton[role="primary"]:hover {{ background: {t.hover_accent}; border-color: {t.hover_accent}; }}
 QPushButton[role="primary"]:disabled {{ color: {t.disabled}; background: {t.raised};
                                        border-color: {t.edge}; }}
 QPushButton[role="secondary"] {{ color: {t.text}; background: {t.raised};
                                 border-color: {t.edge}; padding: 4px 12px; }}
 QPushButton[role="secondary"]:hover {{ border-color: {t.ring}; }}
 QPushButton[role="secondary"]:disabled {{ color: {t.disabled}; }}
-QPushButton[role="quiet"] {{ color: {t.muted}; padding: 2px 4px; }}
+QPushButton[role="quiet"] {{ color: {t.muted}; padding: 2px 4px; }}{close_rule}
 QPushButton[role="link"] {{ color: {t.accent_hi}; padding: 0px; border: none; }}
 QPushButton[role="link"]:hover {{ color: {t.text}; }}
 #statPicker {{ border: 1px solid {t.edge}; border-radius: {t.radius_control}px;
@@ -252,6 +270,7 @@ QScrollBar::handle:vertical:hover {{ {styles.handle_fill(t, t.accent_dim)}; }}
 QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page
     {{ background: none; border: none; height: 0px; }}
 QToolTip {{ color: {t.text}; background: {t.raised}; border: 1px solid {t.edge}; }}
+#voice {{ color: {t.muted}; }}
 """
 
 
@@ -389,6 +408,7 @@ class DotStrip(QWidget):
         self.far: tuple[int, int] = (0, 0)   # listings off the scale: lower, higher
         self.behind = "panel_fill"
         """The token of the fill it sits on: its labels' backing below 90 % opacity."""
+        self.setProperty("breachClear", True)   # Breach's chitin keeps off it
         self.setFixedHeight(self.HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 

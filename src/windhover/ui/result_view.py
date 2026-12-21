@@ -75,6 +75,18 @@ class ResultRow:
             return self.price, ""
         return self.value, self.price
 
+    @property
+    def high_value(self) -> bool:
+        """Worth at least 1 divine, as shown (Breach marks such a row with a small spine,
+        1.0.9.5)."""
+        text = self.value or self.price
+        if _unit(text) != "div":
+            return False
+        try:
+            return float(text.rsplit(" ", 1)[0].lstrip("~").replace(",", "")) >= 1
+        except ValueError:
+            return False
+
 
 def _unit(text: str) -> str:
     return text.rsplit(" ", 1)[-1]

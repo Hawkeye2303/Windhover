@@ -20,9 +20,10 @@ from ... import APP_NAME
 from ...config.settings import (
     COPY_RELEASE_CHOICES, POB_KEEP_CHOICES, Settings, pob_keep_minutes, price_key_alt_warning,
 )
-from .. import kit, theme
+from .. import kit, theme, themes
 from ..number_field import Spin
 from ..themes import THEMES
+from ..voice import VoiceLine
 from ..hotkey_lines import BUILD_COMPARE_LINE
 from ..widgets import DropDown
 from .common import page_column
@@ -448,6 +449,13 @@ class SettingsPage(QWidget):
             s.add(kit.text(title, "", "strong"), _hint(text), kit.FlowBox(*previews), 6)
         s.add(_hint("A click applies the look at once and saves it; nothing you typed, "
                     "picked or scrolled is lost."))
+        self.reduce_motion = QCheckBox("Reduce motion")
+        self.reduce_motion.toggled.connect(
+            lambda on: self.app.set_festive_option("reduce_motion", on))
+        s.add(self.reduce_motion,
+              _hint("Turns off every theme animation: Yule's snow and twinkling lights, and "
+                    "Breach's opening and search glow. Everything is drawn still. Applies at "
+                    "once."))
         s.part("Festive decorations", "Yule only")
         self.festive_boxes: dict[str, QCheckBox] = {}
         for name, words in (("festive_decorations", "Festive decorations"),
@@ -857,7 +865,8 @@ class SettingsPage(QWidget):
     def _build_game_data(self) -> None:
         s = self.sections[GAME_DATA] = _Section()
         self.trade_data_update = _UpdateRow(
-            "Update trade data", self.app.trade_data_task, self.app.start_trade_data_update)
+            "Update trade data", self.app.trade_data_task, self.app.start_trade_data_update,
+            voice_key="remembers")
         self.names_update = _UpdateRow(
             "Update item names", self.app.names_task, self.app.start_names_update)
         s.add(_hint("Only when you click. After a patch or a new league (1.0: see the "
@@ -1303,7 +1312,7 @@ class SettingsPage(QWidget):
                            ("ingame", self.app.settings.theme_ingame)):
             for button in self.theme_buttons[which]:
                 button.setChecked(button.key == key)
-        for name, box in self.festive_boxes.items():
+        for name, box in [*self.festive_boxes.items(), ("reduce_motion", self.reduce_motion)]:
             box.blockSignals(True)
             box.setChecked(bool(getattr(self.app.settings, name)))
             box.blockSignals(False)
@@ -1394,9 +1403,12 @@ class _UpdateRow(QWidget):
     """A game data update: its button, progress bar, Cancel, and the last result. The run
     itself lives in the app (UpdateTask), so it carries on when this page is hidden."""
 
-    def __init__(self, title: str, task, start):
+    def __init__(self, title: str, task, start, voice_key: str = ""):
         super().__init__()
         self.task, self.start = task, start
+        self.voice_key = voice_key
+        """The voice line above its message while it runs (Breach only: ui/voice.py)."""
+        self.voice = VoiceLine()
         self.button = kit.button(title)
         self.button.clicked.connect(self._start)
         self.progress = QProgressBar(minimum=0, maximum=1000, textVisible=False)
@@ -1413,6 +1425,7 @@ class _UpdateRow(QWidget):
         row.addWidget(self.cancel)
         row.addStretch()
         col.addLayout(row)
+        col.addWidget(self.voice)
         col.addWidget(self.message)
         task.changed.connect(self.sync)
         self.sync()
@@ -1429,6 +1442,7 @@ class _UpdateRow(QWidget):
         self.cancel.setVisible(running)
         self.progress.setValue(int(self.task.fraction * 1000))
         self._message(self.task.text, ok=None if running else self.task.ok)
+        self.voice.say(self.voice_key if running else "", themes.theme_of(self))
 
     def _message(self, text: str, ok: bool | None) -> None:
         _set_status(self.message, text, ok)

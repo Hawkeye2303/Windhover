@@ -274,7 +274,10 @@ def _paint_ornament(p: QPainter, colour: str) -> None:
 def paint_panel(widget: QWidget, p: QPainter, t: Theme, ornaments: bool = False) -> None:
     """The panel style of the theme behind `widget`'s contents: an open hairline on top,
     nothing extra for a card (the style sheet fills it), or a cached plate."""
-    if t.panel == "plate":
+    if t.frame_art == "stone":   # Breach (1.0.9.5): the card's stone edge
+        from . import breach
+        breach.paint_card_edge(widget, p, t)
+    elif t.panel == "plate":
         dpr = widget.devicePixelRatioF()
         p.drawPixmap(0, 0, cached(f"plate:{t.key}", widget.size(), dpr,
                                   lambda q, w, h: paint_plate(q, w, h, t)))
@@ -1277,9 +1280,16 @@ class ThemePreview(Themed, QAbstractButton):
         """The previewed theme's menu, two panels and a few bars, from its tokens."""
         t = self.shown
         p.fillRect(QRectF(0, 0, w, h), QColor(t.bg))
+        if t.backdrop == "stone":   # Breach: the page's stone
+            from . import breach
+            p.fillRect(QRectF(0, 0, w, h), breach.tile_brush("stone"))
         nav = {"sidebar": QRectF(0, 0, 34, h), "rail": QRectF(0, 0, 14, h),
                "topbar": QRectF(0, 0, w, 13)}.get(t.nav, QRectF(0, 0, 14, h))
         p.fillRect(nav, QColor(t.nav_bg))
+        if t.frame_art == "stone":   # Breach: the menu's darker stone
+            from . import breach
+            p.fillRect(nav, breach.tile_brush("stone"))
+            p.fillRect(nav, QColor(0, 0, 0, 70))
         p.setPen(Qt.PenStyle.NoPen)
         if nav.width() < w:            # menu entries down the side
             for i in range(4):
@@ -1315,6 +1325,11 @@ class ThemePreview(Themed, QAbstractButton):
                     bar_h = (inner.height() - 8) * part
                     p.setBrush(QColor(t.series))
                     p.drawRect(QRectF(inner.left() + j * 7, inner.bottom() - bar_h, 4, bar_h))
+        if t.frame_art == "stone":   # Breach: stone edges, a chitin corner, the flesh
+            from . import breach
+            panels = [QRectF(area.left() + i * (half + 6), top, half, area.bottom() - top)
+                      for i in range(2)]
+            breach.paint_preview(p, w, h, t, nav, panels)
         if t.festive and t.pines:   # Yule: the fur trim and the header's swags, small
             if t.fur and nav.width() < w:
                 p.setPen(Qt.PenStyle.NoPen)
@@ -1699,6 +1714,10 @@ def paint_backdrop(widget: QWidget, p: QPainter, t: Theme, rect: QRectF | None =
     sky with soft violet glows and faint stars (Violet). Cached; stars are a few dots."""
     rect = rect or QRectF(widget.rect())
     p.fillRect(rect, QColor(t.bg))
+    if t.backdrop == "stone":   # Breach (1.0.9.5): ui/breach.py
+        from . import breach
+        breach.paint_backdrop(widget, p, t, rect)
+        return
     if t.backdrop == "pine":
         paint_pine(widget, p, t, rect)
         return
@@ -2216,7 +2235,11 @@ class IngamePreview(ThemePreview):
         fill = QColor(t.panel_fill)
         fill.setAlphaF(0.94)
         p.setBrush(fill)
-        if t.panel == "plate":
+        if t.frame_art == "stone":   # Breach: a price window instead: stone, chitin, flesh
+            from . import breach
+            r = QRectF(w - 82, 4, 78, 62)
+            breach.paint_mini_frame(p, r, 0.32)
+        elif t.panel == "plate":
             p.setPen(QPen(QColor(t.edge), 1))
             p.drawPath(chamfer(r.adjusted(0.5, 0.5, -0.5, -0.5), 5))
         elif t.panel == "open":
@@ -2228,14 +2251,16 @@ class IngamePreview(ThemePreview):
             p.setPen(QPen(QColor(t.line), 1))
             p.drawRoundedRect(r, 4, 4)
         p.setPen(Qt.PenStyle.NoPen)
+        x0 = r.left() + (8 if t.frame_art else 6)   # Breach: off the chitin and the flesh
+        bars = r.left() + (24 if t.frame_art else 6)
         p.setBrush(QColor(t.text))
-        p.drawRect(QRectF(r.left() + 6, r.top() + 6, 26, 3))
+        p.drawRect(QRectF(x0, r.top() + 6, 26, 3))
         p.setBrush(QColor(t.accent_hi))
-        p.drawRect(QRectF(r.left() + 6, r.top() + 13, 18, 6))
+        p.drawRect(QRectF(x0, r.top() + 13, 18, 6))
         p.setBrush(QColor(t.series))
         for j, part in enumerate((0.5, 0.8, 0.4, 0.7, 0.9, 0.55)):
             bh = 12 * part
-            p.drawRect(QRectF(r.left() + 6 + j * 6, r.bottom() - 5 - bh, 3.5, bh))
+            p.drawRect(QRectF(bars + j * 6, r.bottom() - 5 - bh, 3.5, bh))
         if t.festive and t.pines:   # Yule: the garland lies on the overlay, tails down its sides
             paint_mini_swag(p, t, r.left() - 1, r.right() + 1, r.top() - 0.5, 4.0,
                             tails=r.height() * 0.55)

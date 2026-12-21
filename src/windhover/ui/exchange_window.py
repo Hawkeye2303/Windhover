@@ -442,14 +442,14 @@ class ExchangeWindow(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(panel)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(*MARGINS)
+        layout.setContentsMargins(*ingame.frame_margins(t, MARGINS))
         layout.setSpacing(6)
 
         bar = QHBoxLayout()
         self.window_title = QLabel(TITLE, objectName="windowTitle")
         ingame.role_font(self.window_title, "heading", t)
         bar.addWidget(self.window_title, 1)
-        close = QPushButton("✕")
+        close = QPushButton("✕", objectName="closeButton")
         close.setProperty("role", "quiet")
         close.setCursor(Qt.CursorShape.PointingHandCursor)
         close.setToolTip("Close (Esc, or click outside the window)")
@@ -627,6 +627,12 @@ class ExchangeWindow(QWidget):
         for label in (self.source, self.volume, self.age):
             card.addWidget(label)
 
+    def showEvent(self, event) -> None:   # noqa: N802
+        super().showEvent(event)
+        if self.window_theme.frame_art:   # Breach's opening (off with Reduce motion)
+            from .breach import open_window
+            open_window(self)
+
     def paintEvent(self, event) -> None:
         """The theme's frame, always solid (this window has no opacity setting)."""
         p = QPainter(self)
@@ -641,6 +647,7 @@ class ExchangeWindow(QWidget):
         if t is self.window_theme:
             return
         self.window_theme = t
+        self.panel.layout().setContentsMargins(*ingame.frame_margins(t, MARGINS))
         self.setStyleSheet(style(t))
         ingame.refont(self, t)
         self._show_rate()

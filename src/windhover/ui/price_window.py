@@ -38,9 +38,9 @@ from PySide6.QtWidgets import (
 )
 
 from .. import APP_NAME
-from . import ingame, kit, theme, themes
+from . import breach, ingame, kit, theme, themes, voice
 from .number_field import NumberField, parse_number
-from .price_view import Chip, PriceView, StatRow
+from .price_view import NOT_RECOGNISED, Chip, PriceView, StatRow
 from .fresh_show import show_fresh
 from .outside_click import OutsideClicks
 from .unique_picker import PictureBox, UniquePicker
@@ -210,6 +210,7 @@ class ChipWidget(QFrame):
 
     def __init__(self, chip: Chip, t: themes.Theme | None = None):
         super().__init__(objectName="chip")
+        self.setProperty("breachClear", True)   # Breach's chitin and flesh keep off it
         t = t or themes.LEGACY
         self.chip = chip
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)   # compact
@@ -269,6 +270,9 @@ class ChipWidget(QFrame):
                  else "on" if self.chip.mode == "cycle" or self.chip.enabled else "off")
         self.setProperty("state", state)
         self.setProperty("invalid", bool(self.chip.enabled and self.chip.range_invalid))
+        # a corrupted item's "Corrupted" (Breach shows it in its crimson: ingame.window_style)
+        self.setProperty("corrupted", self.chip.key == "flag:corrupted"
+                         and self.chip.choice == 0 and not self.chip.is_any)
         if self.tick is not None and self.tick.isChecked() != self.chip.enabled:
             self.tick.blockSignals(True)
             self.tick.setChecked(self.chip.enabled)
@@ -1210,6 +1214,7 @@ class EstimatePanel(kit.Themed, QFrame):
 
     def __init__(self):
         super().__init__(objectName="estimatePanel")
+        self.setProperty("breachClear", True)
         col = QVBoxLayout(self)
         col.setContentsMargins(14, 4, 14, 6)
         self._col = col
@@ -1224,12 +1229,18 @@ class EstimatePanel(kit.Themed, QFrame):
         self.few.setToolTip(f"Fewer than {FEW_LISTINGS_BELOW} listings: the estimate is a "
                             "rough guide.")
         self.few.hide()
+        self.few_voice = voice.VoiceLine(small=True)   # Breach: "It That Is Scarce" beside it
         self.dots = ingame.DotStrip()
         self.dots.behind = "surface"
         big = QVBoxLayout()
         big.setSpacing(0)
         big.addWidget(self.big)
-        big.addWidget(self.few)
+        few_row = QHBoxLayout()
+        few_row.setSpacing(6)
+        few_row.addWidget(self.few_voice)
+        few_row.addWidget(self.few)
+        few_row.addStretch(1)
+        big.addLayout(few_row)
         top.addLayout(big)
         top.addWidget(self.dots, 1, Qt.AlignmentFlag.AlignVCenter)
         col.addLayout(top)
@@ -1251,6 +1262,7 @@ class EstimatePanel(kit.Themed, QFrame):
         self.big.setVisible(bool(match))
         few = f" · {FEW_LISTINGS}"
         self.few.setVisible(bool(match) and few in text)
+        self.few_voice.say("few" if self.few.isVisibleTo(self) else "", _t(self))
         if match:
             text = text.replace(few, "")
         self.estimate.setText(text[len("Estimate "):] if match else text)
@@ -1335,6 +1347,8 @@ class ResultsPanel(QFrame):
         self.mode.setCursor(Qt.CursorShape.PointingHandCursor)
         self.mode.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.mode.clicked.connect(self._cycle_status)
+        self.notice_voice = voice.VoiceLine()   # Breach: "It That Was Lost", "It That Remembers"
+        col.addWidget(self.notice_voice)
         self.notice = QLabel(objectName="notice", wordWrap=True)
         self.notice.setTextFormat(Qt.TextFormat.PlainText)
         self.notice.linkActivated.connect(self._notice_link)
@@ -1447,6 +1461,8 @@ class ResultsPanel(QFrame):
         kit.font_role(self.more_line, "small")
         self.more_line.hide()
         col.addWidget(self.more_line)
+        self.voice = voice.VoiceLine()   # Breach: "It That Searches…", "It That Was Not Found"
+        col.addWidget(self.voice)
         self.placeholder = QLabel(objectName="faint", wordWrap=True)
         self.placeholder.hide()
         col.addWidget(self.placeholder)
@@ -1477,7 +1493,28 @@ class ResultsPanel(QFrame):
         self.matched.setText("Matched: —")
         self.placeholder.setText(text)
         self.placeholder.setVisible(bool(text))
+        self._say("")
         self._shown()
+
+    def _say(self, key: str) -> None:
+        """The voice line above the placeholder (Breach only; voice.VoiceLine): "none" is the
+        big one, centred over a centred "No listings found."."""
+        t = _t(self)
+        big = key == "none"
+        self.voice.say(key, t, big=big)
+        centred = big and self.voice.isVisibleTo(self)
+        self.placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter if centred
+                                      else Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.placeholder.setContentsMargins(0, 0, 0, 22 if centred else 0)
+
+    def voice_cluster(self) -> QRectF | None:
+        """Where the big voice line's text is (the window's pixels), for Breach's spine
+        cluster beside it; None when it isn't shown."""
+        if not (self.voice.big and self.voice.isVisible() and self.voice.text()):
+            return None
+        local = self.voice.fontMetrics().boundingRect(
+            self.voice.contentsRect(), int(self.voice.alignment().value), self.voice.text())
+        return QRectF(local.translated(self.voice.mapTo(self.window(), QPoint(0, 0))))
 
     def show_results(self, total: int, rows: list[ResultRow], estimate: str = "",
                      cached: bool = False) -> None:
@@ -1501,6 +1538,7 @@ class ResultsPanel(QFrame):
         self._apply_sort()   # cheapest first by our rates (v0.77.1), not the site's order
         self.placeholder.setText("" if rows else "No listings found.")
         self.placeholder.setVisible(not rows)
+        self._say("" if rows else "none")
         self.has_results = True
         self._tools_shown()
         self._shown()
@@ -1516,6 +1554,7 @@ class ResultsPanel(QFrame):
         self.list.show()
         self.placeholder.setText("")
         self.placeholder.hide()
+        self._say("")
         if any(r.listing.item for r in rows):
             self.hint.show()
         bar = self.list.verticalScrollBar()
@@ -1650,9 +1689,11 @@ class ResultsPanel(QFrame):
         self.menu.open_at(global_pos, actions=actions)
 
     def show_progress(self, text: str) -> None:
-        """A status line while a search runs (e.g. waiting for the rate limit)."""
+        """A status line while a search runs (e.g. waiting for the rate limit); in Breach
+        "It That Searches…" above it, or "It That Waits" above a wait."""
         self.placeholder.setText(text)
         self.placeholder.setVisible(bool(text))
+        self._say("" if not text else "wait" if text.startswith("Waiting") else "searching")
         self._shown()
 
     def mark_stale(self) -> None:
@@ -1669,12 +1710,16 @@ class ResultsPanel(QFrame):
         self.more_bar.hide()
         self.placeholder.setText("Filters changed: press Search to update.")
         self.placeholder.show()
+        self._say("")
         self._shown()
 
-    def show_notice(self, text: str, rich: bool = False, calm: bool = False) -> None:
+    def show_notice(self, text: str, rich: bool = False, calm: bool = False,
+                    voice_key: str = "") -> None:
         """e.g. 'Rate limited: retry in 42 s.' (empty = hide). rich: the text is HTML with
         its parts escaped by the caller (a link); otherwise shown as plain text. calm: in the
-        theme's amber, not red (fix/unknown-stat: the site's refusal, said calmly)."""
+        theme's amber, not red (fix/unknown-stat: the site's refusal, said calmly).
+        voice_key: Breach's line above it ("lost", "remembers"; voice.LINES)."""
+        self.notice_voice.say(voice_key if text else "", _t(self))
         self.notice.setTextFormat(Qt.TextFormat.RichText if rich else Qt.TextFormat.PlainText)
         self.notice.setProperty("level", "amber" if calm else "")
         _restyle(self.notice)
@@ -1687,6 +1732,11 @@ class ResultsPanel(QFrame):
             self.update_trade_clicked.emit()
 
     def retheme(self) -> None:
+        t = _t(self)
+        self.notice_voice.retheme(t)
+        self.voice.say(self.voice.key, t, big=self.voice.key == "none")
+        self._say(self.voice.key)
+        self.panel.few_voice.retheme(t)
         for i in range(self.rows.count()):
             widget = self.rows.itemAt(i).widget()
             if isinstance(widget, ResultRowWidget):
@@ -1800,20 +1850,22 @@ class PriceWindow(QWidget):
         self.names_text, self.names_running, self.names_ok = "", False, None
         """The item names update (Settings or "Update now"), shown under an exchange item
         whose id isn't known."""
+        self.league: str | None = None
+        """The league in the heading ("Price check  ·  Standard")."""
 
         panel = self.panel = QFrame(objectName="panel")
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(panel)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(*PANEL_MARGINS)
+        layout.setContentsMargins(*ingame.frame_margins(self.window_theme, PANEL_MARGINS))
         layout.setSpacing(4)
 
         bar = QHBoxLayout()
-        self.window_title = QLabel("Price check", objectName="windowTitle")
+        self.window_title = QLabel(voice.price_heading(self.window_theme), objectName="windowTitle")
         kit.font_role(self.window_title, "heading")
         bar.addWidget(self.window_title, 1)
-        close = QPushButton("✕")
+        close = self.close_button = QPushButton("✕", objectName="closeButton")
         close.setProperty("role", "quiet")
         close.setCursor(Qt.CursorShape.PointingHandCursor)
         close.setToolTip("Close (Esc, or click outside the window)")
@@ -1930,6 +1982,8 @@ class PriceWindow(QWidget):
         buttons.addStretch(1)
         buttons.addWidget(self.results.mode)
         layout.addLayout(buttons)
+        self.wait_voice = voice.VoiceLine()   # Breach: "It That Waits" above the site's limit
+        layout.addWidget(self.wait_voice)
         self.budget = QLabel(objectName="budget", wordWrap=True)
         """The trade budget (shown from half of a limit) or a pause with its countdown."""
         kit.font_role(self.budget, "small")
@@ -1947,6 +2001,8 @@ class PriceWindow(QWidget):
         if t is self.window_theme:
             return
         self.window_theme = t
+        self.panel.layout().setContentsMargins(*ingame.frame_margins(t, PANEL_MARGINS))
+        self._set_heading()
         self.results.tooltip.set_theme(key)
         self.base_style = style(t)
         opacity, self.opacity = self.opacity, None
@@ -1983,11 +2039,51 @@ class PriceWindow(QWidget):
     def showEvent(self, event) -> None:   # noqa: N802
         ingame.refresh_backing(self, self.opacity)
         super().showEvent(event)
+        if self.window_theme.frame_art:   # Breach's opening (off with Reduce motion)
+            breach.open_window(self)
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         ingame.paint_frame(p, QRectF(self.panel.geometry()), self.window_theme, self.opacity)
         p.end()
+
+    def _set_heading(self) -> None:
+        """"Price check  ·  Standard" ("We That Price Check" in Breach: voice.price_heading).
+        Breach moves it right by `title_indent` (room for the corner's chitin) only as far as
+        the heading still fits beside the close button: the hardcore league's long name takes
+        some of that room, and the chitin shortens itself to keep off it."""
+        self.window_title.setText(voice.price_heading(self.window_theme, self.league))
+        self.window_title.setContentsMargins(self.title_indent(), 0, 0, 0)
+
+    def title_room(self) -> int:
+        """The heading label's width: the window's, less its margins and the close button."""
+        bar = self.panel.layout().itemAt(0).layout()
+        return (WIDTH - PANEL_MARGINS[0] - PANEL_MARGINS[2]
+                - self.close_button.sizeHint().width() - max(0, bar.spacing()))
+
+    def title_indent(self) -> int:
+        label = self.window_title
+        text = QFontMetrics(ingame.cached_font("heading", self.window_theme)).horizontalAdvance(
+            label.text())
+        return max(0, min(self.window_theme.title_indent, self.title_room() - text - 1))
+
+    def breach_extras(self) -> dict:
+        """What Breach draws beside the content (ui/breach.py): a spine beside each shown row
+        worth at least 1 divine, clipped to the list, and the cluster beside "It That Was Not
+        Found"."""
+        results = self.results
+        marks, clip = [], None
+        if results.isVisible() and results.list.isVisible():
+            view = results.list.viewport()
+            clip = QRectF(view.rect().translated(view.mapTo(self, QPoint(0, 0))))
+            for i in range(results.rows.count()):
+                row = results.rows.itemAt(i).widget()
+                if isinstance(row, ResultRowWidget) and row.isVisible() and row.row.high_value:
+                    box = QRectF(row.rect().translated(row.mapTo(self, QPoint(0, 0))))
+                    if box.intersects(clip):
+                        marks.append(box)
+        return {"marks": marks, "clip": clip,
+                "cluster": results.voice_cluster() if results.isVisible() else None}
 
     def _colour_title(self) -> None:
         rarity = self.view.rarity if self.view is not None else ""
@@ -2004,7 +2100,8 @@ class PriceWindow(QWidget):
         self._retire_unique_picker()
         if not self.names_running:   # an earlier update's result was about the earlier item
             self.names_text, self.names_ok = "", None
-        self.window_title.setText(f"Price check  ·  {league}" if league else "Price check")
+        self.league = league
+        self._set_heading()
         self.title.setText(view.title)
         self._colour_title()
         self.subtitle.setText(view.subtitle)
@@ -2065,7 +2162,8 @@ class PriceWindow(QWidget):
         nothing"): the window opens anyway with the plain reason, never stays shut. No rows,
         no Search or Trade: there is nothing to search for."""
         self._clear_item("No item", text, note)
-        self.window_title.setText(f"Price check  ·  {league}" if league else "Price check")
+        self.league = league
+        self._set_heading()
         self.collapsed = False
         self._update_counter()
         self._fit()
@@ -2114,7 +2212,7 @@ class PriceWindow(QWidget):
         self._set_body(body)
         self.scroll.show()
         for widget in (self.search_button, self.trade_button, self.results.mode, self.budget,
-                       self.other_unique_button, *self.bound_heads):
+                       self.wait_voice, self.other_unique_button, *self.bound_heads):
             widget.hide()
         self.results.allowed = False
         self.results.notice.setText("")
@@ -2217,7 +2315,8 @@ class PriceWindow(QWidget):
         for row in view.rows:
             if row.section != section:
                 section = row.section
-                header = QLabel(section, objectName="section")   # capitals: the font role
+                header = QLabel(voice.section_title(self.window_theme, section, NOT_RECOGNISED),
+                                objectName="section")   # capitals: the font role
 
                 _font(header, "heading", self.window_theme)
                 col.addWidget(header)
@@ -2329,6 +2428,15 @@ class PriceWindow(QWidget):
         visible = bool(text) and self.view is not None and self.view.exchange is None
         if visible != self.budget.isVisible():
             self.budget.setVisible(visible)
+            self._say_wait()
+            self._fit()
+
+    def _say_wait(self) -> None:
+        """Breach: "It That Waits" above the line under Search while the site's limit holds."""
+        waiting = getattr(self, "_block_left", 0) > 0 and self.budget.isVisibleTo(self)
+        shown = self.wait_voice.isVisibleTo(self)
+        self.wait_voice.say("wait" if waiting else "", self.window_theme)
+        if shown != self.wait_voice.isVisibleTo(self) and self.isVisible():
             self._fit()
 
     def set_search_countdown(self, seconds: int) -> None:
@@ -2337,8 +2445,11 @@ class PriceWindow(QWidget):
 
     def set_search_state(self, busy: bool, ready: bool = True, tip: str = "") -> None:
         """Search runs only on a click; while one runs the button can't be pressed again."""
+        was = getattr(self, "_search_state", (False, True, ""))[0]
         self._search_state = (busy, ready, tip)
         self._paint_search()
+        if busy and not was and self.window_theme.frame_art:   # Breach's search glow
+            breach.search_glow(self)
 
     def set_search_blocked(self, seconds: int) -> None:
         """1.0.2.4: while the trade site's block (or our pause) lasts, Search is disabled and
@@ -2349,6 +2460,7 @@ class PriceWindow(QWidget):
             return
         self._block_left = seconds
         self._paint_search()
+        self._say_wait()
 
     def _paint_search(self) -> None:
         from .result_view import countdown_text

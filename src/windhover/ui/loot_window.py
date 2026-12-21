@@ -110,14 +110,14 @@ class SmallWindow(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(panel)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(*MARGINS)
+        layout.setContentsMargins(*ingame.frame_margins(t, MARGINS))
         layout.setSpacing(6)
 
         bar = QHBoxLayout()
         self.window_title = QLabel(title, objectName="windowTitle")
         ingame.role_font(self.window_title, "heading", t)
         bar.addWidget(self.window_title, 1)
-        close = QPushButton("✕")
+        close = QPushButton("✕", objectName="closeButton")
         close.setProperty("role", "quiet")
         close.setToolTip(self.CLOSE_TIP)
         close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -170,6 +170,12 @@ class SmallWindow(QWidget):
         y = max(area.top(), min(self.y(), area.bottom() - self.height() + 1))
         self.move(x, y)
 
+    def showEvent(self, event) -> None:   # noqa: N802
+        super().showEvent(event)
+        if self.window_theme.frame_art:   # Breach's opening (off with Reduce motion)
+            from .breach import open_window
+            open_window(self)
+
     def paintEvent(self, event) -> None:
         p = QPainter(self)
         ingame.paint_frame(p, QRectF(self.panel.geometry()), self.window_theme)
@@ -180,6 +186,7 @@ class SmallWindow(QWidget):
         if t is self.window_theme:
             return
         self.window_theme = t
+        self.panel.layout().setContentsMargins(*ingame.frame_margins(t, MARGINS))
         self.setStyleSheet(self.STYLE(t))
         ingame.refont(self, t)
         self._theme_changed(t)

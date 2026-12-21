@@ -1828,7 +1828,7 @@ class OverlayApp:
             return
         results.show_placeholder(TRY_AGAIN)
         prefix = "" if getattr(exc, "too_complex", False) else "Search failed: "
-        results.show_notice(prefix + self._problem_text(exc))
+        results.show_notice(prefix + self._problem_text(exc), voice_key="lost")
 
     def _search_rejected(self, exc) -> None:
         """The trade site refused the Search itself (a 4xx other than 429; fix/unknown-stat).
@@ -1912,7 +1912,7 @@ class OverlayApp:
             self._trade_update_note = False
             text = ("Trade data updated. Press the price-check key on the item again to "
                     "search with the new list." if task.ok else task.text)
-        window.results.show_notice(text)
+        window.results.show_notice(text, voice_key="remembers" if task.running else "")
 
     # ---- item icons for the result tooltip (only when a row is hovered) ----
 
@@ -4434,9 +4434,10 @@ class OverlayApp:
         """Settings > Appearance (1.0.0.44, applies at once, saved): "festive_decorations" (the
         Yule theme's stripes, snowflakes, hat and garlands), "festive_snow" (the main window's
         snowfall), "festive_twinkle" (the lights' twinkling) or "festive_twinkle_ingame" (the
-        in-game garlands' twinkling over the game in town and hideout)."""
+        in-game garlands' twinkling over the game in town and hideout); since 1.0.9.5 also
+        "reduce_motion" (every theme's animation off, Yule's included: `Festive.motion_on`)."""
         if name not in ("festive_decorations", "festive_snow", "festive_twinkle",
-                        "festive_twinkle_ingame"):
+                        "festive_twinkle_ingame", "reduce_motion"):
             return
         setattr(self.settings, name, bool(on))
         if name == "festive_decorations":

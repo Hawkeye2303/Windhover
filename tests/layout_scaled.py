@@ -50,7 +50,7 @@ def main() -> None:
         free = qt.primaryScreen().availableGeometry().size().toTuple()
         # every theme, at the default, the minimum and three more sizes (v0.33.0, v0.33.1)
         found = check_every_page(window, [None, MIN_SIZE, (1140, 720), (1280, 800), (1920, 1080)],
-                                 themes=("gold", "blue", "violet", "yule"))
+                                 themes=("gold", "blue", "violet", "yule", "breach"))
         app.quit()
     print(json.dumps({"problems": {" ".join(map(str, k)): v for k, v in found.items()},
                       "window": size, "screen": free, "minimum": MIN_SIZE}))

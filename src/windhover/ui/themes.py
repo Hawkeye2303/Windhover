@@ -1,4 +1,4 @@
-"""The four looks: Gold, Blue, Violet and the Christmas theme Yule (docs/ui.md).
+"""The five looks: Gold, Blue, Violet, the Christmas theme Yule and Breach (docs/ui.md).
 
 A theme is a set of tokens: colours, fonts, spacing details, the panel style, control shapes,
 the chart style and the kind of menu. It never decides what is on a page or where: every page
@@ -36,7 +36,7 @@ class FontSpec:
 
 @dataclass(frozen=True)
 class Theme:
-    key: str                      # settings value: "gold", "blue", "violet", "yule"
+    key: str                      # settings value: "gold", "blue", "violet", "yule", "breach"
     name: str                     # shown in Settings > Appearance
     blurb: str
     # ---- surfaces ----
@@ -73,7 +73,7 @@ class Theme:
     tabs: str = "segmented"       # "underline", "segmented", "engraved"
     heading: str = "sentence"     # "caps", "sentence", "engraved"
     mark: str = "circle"          # the mod rows' want/exclude mark: "circle" or "diamond"
-    backdrop: str = "flat"        # "glow", "flat", "night"
+    backdrop: str = "flat"        # "glow", "flat", "night", "pine", "stone"
     header_rule: bool = False     # a hairline under the page title
     # ---- charts ----
     series: str = ""              # bars of finished maps
@@ -113,11 +113,30 @@ class Theme:
     tag_bg: str = ""              # the open page's menu item as a gift tag
     tag_ink: str = ""
     candy: bool = False           # candy-cane scroll bar handles (assets/candy-stripe.png)
+    # ---- Breach's stone, chitin and flesh (1.0.9.5, docs/ui.md "Breach"); off ("", False or
+    # 0) in the other themes, which stay exactly as they were ----
+    accent_hover: str = ""        # a primary button under the mouse ("" = accent_hi)
+    frame_art: str = ""           # "stone": ui/breach.py paints the in-game windows' frames
+                                  # (stone, a chipped stone border, chitin at the left corners,
+                                  # flesh at the top right), the cards' and the menu's stone
+                                  # edge and the main window's flesh
+    stone_light: str = ""         # the stone tile's lightest pixel: text on the stone is
+                                  # checked against it too (text_pairs)
+    voice: bool = False           # the "It That ..." lines above the plain words (ui/voice.py)
+    frame_top: int = 0            # the in-game windows' top margin is at least this: room for
+                                  # the stone border above the first line
+    title_indent: int = 0         # the price window's title starts this far right: room for
+                                  # the top left corner's chitin
 
     @property
     def graphic(self) -> str:
         """The accent of lines and bars on the page (charts, gauges, the overlay's ring)."""
         return self.chart_accent or self.accent
+
+    @property
+    def hover_accent(self) -> str:
+        """A primary button's fill under the mouse."""
+        return self.accent_hover or self.accent_hi
 
     @property
     def ring(self) -> str:
@@ -266,7 +285,40 @@ YULE = Theme(
     snow="#f8f5ec", fur="#f6f1e6", tag_bg="#f4e9cf", tag_ink="#741a27", candy=True,
 )
 
-THEMES: dict[str, Theme] = {t.key: t for t in (GOLD, BLUE, VIOLET, YULE)}
+_VOICE = ("Palatino Linotype", "Georgia")
+"""The "It That ..." lines (Breach): a serif apart from the plain words below them."""
+
+BREACH = Theme(
+    key="breach", name="Breach",
+    blurb="Near-black stone, black chitin at two corners, dark flesh at a third.",
+    # near-black grey stone; the menu darker still
+    bg="#111014", nav_bg="#0d0c0f", surface="#131216", raised="#1c1a20", well="#0e0d10",
+    line="#25232a", edge="#3a3640",
+    text="#e9e6ee", muted="#bdb8c6", help="#a39dad", disabled="#77717f",
+    # a deep, dull violet fills buttons and selections (light text on it 7.8:1), lavender
+    # for highlights; a slightly lighter violet under the mouse (6.3:1)
+    accent="#4c3c7a", accent_hi="#ab9cd6", accent_dim="#2a2140", on_accent="#ece8f4",
+    accent_hover="#5b4891", ring_colour="#6a58a6",
+    good="#7fd6a8", bad="#ff5d72", warn="#ff8f86",
+    fonts={**_fonts(_UI, ("Bahnschrift SemiCondensed", "Bahnschrift", "Segoe UI"), _UI, _MONO,
+                    figure_weight=500, title_px=28,
+                    heading=FontSpec(("Bahnschrift SemiCondensed", "Bahnschrift"), 12, 600,
+                                     caps=True, spacing=1.6),
+                    kpi_px=34, item_px=21),
+           "voice": FontSpec(_VOICE, 16, spacing=1.0),
+           "voiceBig": FontSpec(_VOICE, 20, spacing=1.0),
+           "voiceSmall": FontSpec(_VOICE, 13, spacing=0.6)},
+    radius=6, radius_control=4, radius_chip=4, panel="card", panel_margins=(8, 14, 8, 14),
+    nav="sidebar", tabs="underline", heading="caps", mark="circle", backdrop="stone",
+    series="#8c7cc0", chart_gradient=False, chart_accent="#9a8ad2",
+    time_colors={"maps": "#9a8ccc", "league": "#d0748c", "hideout": "#7f95b3",
+                 "campaign": "#9aa07e"},
+    not_playing="#5f5a68", pattern_ink="#2e2b34",
+    panel_fill="#111014", field="underline", logo_ink="#2a2140",
+    frame_art="stone", stone_light="#262528", voice=True, frame_top=13, title_indent=28,
+)
+
+THEMES: dict[str, Theme] = {t.key: t for t in (GOLD, BLUE, VIOLET, YULE, BREACH)}
 DEFAULT_MAIN = "gold"     # v0.79.13: Gold for both (blue and violet before); config/settings.py too
 DEFAULT_INGAME = "gold"
 LEGACY = GOLD
@@ -371,10 +423,15 @@ def text_pairs(t: Theme) -> list[tuple[str, str, str, str]]:
                 "well": t.well,
                 "want row": mix(t.surface, t.good, ROW_TINT),
                 "exclude row": mix(t.surface, t.bad, ROW_TINT)}
+    if t.stone_light:   # Breach: text over the stone, at its lightest grain
+        surfaces["stone"] = t.stone_light
+        surfaces["panel_fill"] = t.panel_fill
     texts = {"text": t.text, "muted": t.muted, "help": t.help, "accent_hi": t.accent_hi,
              "good": t.good, "bad": t.bad, "warn": t.warn}
     out = [(n, c, s, sc) for n, c in texts.items() for s, sc in surfaces.items()]
     out.append(("on_accent", t.on_accent, "accent", t.accent))
+    if t.accent_hover:   # a primary button under the mouse
+        out.append(("on_accent", t.on_accent, "accent_hover", t.accent_hover))
     return out
 
 

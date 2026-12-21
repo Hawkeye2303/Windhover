@@ -299,6 +299,12 @@ class Sidebar(Nav):
     def paintEvent(self, event):   # noqa: N802
         super().paintEvent(event)
         t = self.theme
+        if t.frame_art == "stone":   # Breach (1.0.9.5): darker stone, a stone edge on its right
+            from .breach import paint_nav
+            p = QPainter(self)
+            paint_nav(self, p, t)
+            p.end()
+            return
         if not t.festive:
             return
         p = QPainter(self)

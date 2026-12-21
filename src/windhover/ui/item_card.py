@@ -341,14 +341,19 @@ class ItemCard(QWidget):
         return label
 
     def _header(self) -> None:
-        """The name and the base on a band in the rarity's colour."""
+        """The name and the base on a band in the rarity's colour (Breach: on the stone, with
+        the thin divider under it that the windows' headers have)."""
         view, t = self.view, self.t
         band = QFrame(self, objectName="tipHeader")
-        band.setStyleSheet(
-            f"#tipHeader {{ background: {themes.mix(t.panel_fill, self.rarity_colour, 0.13)};"
-            f" border: none; border-bottom: 1px solid "
-            f"{themes.mix(t.panel_fill, self.rarity_colour, 0.45)};"
-            f" border-radius: {t.radius_control}px; }}")
+        stone = t.frame_art == "stone"
+        if stone:   # Breach (1.0.9.5): on the stone; the windows' header rule below it
+            band.setStyleSheet("#tipHeader { background: transparent; border: none; }")
+        else:
+            band.setStyleSheet(
+                f"#tipHeader {{ background: {themes.mix(t.panel_fill, self.rarity_colour, 0.13)};"
+                f" border: none; border-bottom: 1px solid "
+                f"{themes.mix(t.panel_fill, self.rarity_colour, 0.45)};"
+                f" border-radius: {t.radius_control}px; }}")
         col = QVBoxLayout(band)
         pad = 4 if self.tight else 6
         col.setContentsMargins(8, pad, 8, pad)
@@ -357,6 +362,8 @@ class ItemCard(QWidget):
         if view.base and view.base != view.name:
             self._centred(escape(view.base), "body", self.rarity_colour, "tipBase", layout=col)
         self._col.addWidget(band)
+        if stone:
+            self._col.addWidget(ingame.Rule(self))
 
     def _values(self, show_picture: bool) -> None:
         """The class and item level, the properties and the requirements, centred, with

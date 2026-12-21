@@ -143,9 +143,10 @@ format.
 
 - Everything runs locally: no account, no login, no telemetry, no server of this project.
 - The tool must stay light next to the game: idle CPU under 1 %, no busy loops, background
-  timers no faster than 250 ms (a few short, event-started waits and the optional Christmas
-  theme's snowfall, which stops whenever the game is in front, are the documented exceptions
-  in the code).
+  timers no faster than 250 ms (a few short, event-started waits, the optional Christmas
+  theme's snowfall, which stops whenever the game is in front, and the Breach theme's short
+  opening and search glow, which run only while they play, are the documented exceptions in
+  the code; Reduce motion turns every theme animation off).
 - Outside its own folders, it writes only what the player asks for: one `HKCU` Run value for
   "Start with Windows", and the browser's native-messaging registration on "Install" for the
   extension. The uninstaller removes every registry entry the tool writes.

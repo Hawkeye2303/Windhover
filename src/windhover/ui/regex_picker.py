@@ -94,12 +94,17 @@ class Look:
     hatch: str = ""
     line: str = ""
     heading: themes.FontSpec | None = None
+    stone: bool = False
+    """Breach (`frame_art` "stone", 1.0.9.5): stone slices in a chunky stone ring, the hovered
+    one deep violet (ui/breach.py)."""
 
     @classmethod
     def of(cls, t: themes.Theme) -> "Look":
+        stone = t.frame_art == "stone"
         return cls(bg=themes.mix(t.panel_fill, t.bg, 0.6),
                    surface=themes.mix(t.surface, t.raised, 0.45), divider=t.edge,
-                   hover=themes.mix(t.surface, t.accent, 0.20),
+                   hover=(themes.mix(t.accent_dim, t.accent, 0.3) if stone
+                          else themes.mix(t.surface, t.accent, 0.20)), stone=stone,
                    hover_bad=themes.mix(t.surface, t.bad, 0.16), text=t.text,
                    strong=t.accent_hi, muted=t.muted, faint=t.disabled, accent=t.accent,
                    bad=t.bad, font=themes.make_font(t.spec("body")).family(),
@@ -501,6 +506,9 @@ class RegexPicker(QWidget):
         p.setPen(QPen(QColor(look.divider), 1.5))
         p.setBrush(QColor(look.bg))
         p.drawEllipse(outer.adjusted(-4 * k, -4 * k, 4 * k, 4 * k))
+        if look.stone:   # Breach: the stone behind the slices (their ring is drawn over them)
+            from .breach import paint_wheel_disc
+            paint_wheel_disc(p, c, outer_r + 4 * k)
         if self.decoration is not None:   # over the rim, under the slices
             _c, edge, clip = self.wreath_circle()
             self.decoration.paint(p, c, edge, clip, self.devicePixelRatioF())
@@ -512,13 +520,24 @@ class RegexPicker(QWidget):
         for i, entry in enumerate(shown):   # every slice, flat (the hovered one again below)
             path = self._slice_path(c, i, count, step)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(look.surface))
-            p.drawPath(path)
+            if look.stone:
+                from .breach import paint_wheel_slice
+                paint_wheel_slice(p, path)
+            else:
+                p.setBrush(QColor(look.surface))
+                p.drawPath(path)
             if not entry.usable(self.limit):
                 self._hatch(p, path)
+            if look.stone:
+                from .breach import paint_wheel_gaps
+                paint_wheel_gaps(p, path, gap.widthF())
+                continue
             p.setPen(gap)
             p.setBrush(Qt.BrushStyle.NoBrush)
             p.drawPath(path)
+        if look.stone:   # the chunky stone ring round the slices, under the lifted one
+            from .breach import paint_wheel_rim
+            paint_wheel_rim(p, c, outer_r, k)
         if hovered is not None:
             self._paint_hovered(p, c, hovered, count, step, shown[hovered].usable(self.limit))
         for i, entry in enumerate(shown):
@@ -531,6 +550,12 @@ class RegexPicker(QWidget):
         p.setPen(QPen(QColor(look.divider), max(1.0, 1.4 * k)))
         p.setBrush(QColor(look.well))
         p.drawEllipse(c, disc, disc)
+        if look.stone:   # Breach: the centre's stone, a little darker than the slices
+            from .breach import tile_brush
+            middle = QPainterPath()
+            middle.addEllipse(c, disc - 0.7 * k, disc - 0.7 * k)
+            p.fillPath(middle, tile_brush("stone"))
+            p.fillPath(middle, QColor(0, 0, 0, 70))
         self._paint_centre(p, c)
         p.end()
 
@@ -803,7 +828,12 @@ class RegexPicker(QWidget):
         p.setBrush(QColor(0, 0, 0, 90))   # a soft shadow where it lifted from
         p.drawPath(self._slice_path(c, i, count, step, QPointF(lift.x() * 0.3, lift.y() * 0.3
                                                                 + 2 * k)))
-        p.setBrush(QColor(self.look.hover if usable else self.look.hover_bad))
+        if self.look.stone and usable:   # Breach: deep violet over the stone
+            from .breach import paint_wheel_slice
+            paint_wheel_slice(p, path, self.look.hover)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+        else:
+            p.setBrush(QColor(self.look.hover if usable else self.look.hover_bad))
         p.setPen(QPen(QColor(self.look.accent if usable else self.look.bad), max(1.5, 1.5 * k)))
         p.drawPath(path)
         if not usable:

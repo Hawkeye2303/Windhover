@@ -14,7 +14,7 @@ DEFAULT_CONTACT = PROFILE_CONTACT
 """The User-Agent's contact until the user sets another: the repository owner's GitHub
 profile (v0.71.2, the maintainer's prompt of 2026-12-10; the repository's issues page from v0.61.1
 to v0.71.1, which no one else could open while the repository was private)."""
-THEME_KEYS = ("gold", "blue", "violet", "yule")
+THEME_KEYS = ("gold", "blue", "violet", "yule", "breach")
 """The looks of Settings > Appearance (ui/themes.py; config has no Qt, so the keys are here)."""
 
 # Usual Client.txt locations (Steam and standalone). Only checked for existence.
@@ -160,7 +160,8 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("1.0.5.2", DISCORD_KEYS),
                  ("1.0.6.8", CHARACTER_SUGGESTION_KEYS + CHARACTER_PICKER_KEYS),
                  ("1.0.7.1", ("trade_pacing",)),
-                 ("1.0.8.3", DISCORD_AREA_KEYS))
+                 ("1.0.8.3", DISCORD_AREA_KEYS),
+                 ("1.0.9.5", ("reduce_motion",)))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -191,7 +192,10 @@ main 1.0.6 reads My characters as before and ignores and keeps the two keys; an 
 makes to My characters wins at the next load here, the leagues kept by name). 1.0.7.1:
 `trade_pacing` (Trade pacing; main 1.0.7 ignores and keeps it, and always paces as
 Careful). 1.0.8.3: `discord_show_area_level` and `discord_show_map_count` (Settings →
-Discord's area options; main 1.0.8 ignores and keeps them, and shows the plain area name)."""
+Discord's area options; main 1.0.8 ignores and keeps them, and shows the plain area name).
+1.0.9.5: `reduce_motion` (Settings > Appearance "Reduce motion"; main 1.0.9 ignores and
+keeps it, and animates as before; a saved "breach" theme falls back to Gold there and is
+kept in the file only until main saves the settings)."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -489,10 +493,14 @@ class Settings:
     active in the PoB file. Ours only: applied in memory, never written to the PoB file."""
 
     theme_main: str = "gold"
-    """Settings > Appearance "Main window": gold, blue, violet or yule (ui/themes.py, v0.33.0;
-    yule since 1.0.0.44)."""
+    """Settings > Appearance "Main window": gold, blue, violet, yule or breach (ui/themes.py,
+    v0.33.0; yule since 1.0.0.44, breach since 1.0.9.5)."""
     theme_ingame: str = "gold"
-    """Settings > Appearance "In-game windows": gold, blue, violet or yule."""
+    """Settings > Appearance "In-game windows": the same five."""
+    reduce_motion: bool = False
+    """Settings > Appearance "Reduce motion" (1.0.9.5): every theme animation off: Yule's
+    snowfall and twinkling and Breach's opening and search glow; each is drawn still, in its
+    final state."""
     festive_decorations: bool = True
     """The Yule theme's decorations (1.0.0.44): the velvet sidebar's fur trim, gift tag, lights
     and snowdrift, the candy-cane stripes, snow caps, presents, holly, the Santa hat on the

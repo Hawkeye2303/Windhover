@@ -9,10 +9,10 @@ import tests  # noqa: F401  (adds src/ to sys.path)
 from tests.test_ui import QApplication, UiTestCase
 
 PAGES = Path(__file__).resolve().parents[1] / "src" / "windhover" / "ui" / "pages"
-KEYS = ("gold", "blue", "violet", "yule")
+KEYS = ("gold", "blue", "violet", "yule", "breach")
 # tokens that name a theme's style: a page reading one to decide what to show is a theme check
 STYLE_TOKENS = {"key", "name", "panel", "nav", "tabs", "heading", "mark", "backdrop",
-                "header_rule", "chart_gradient"}
+                "header_rule", "chart_gradient", "frame_art", "voice", "stone_light"}
 
 
 def _theme_like(node: ast.Attribute) -> bool:
@@ -86,13 +86,14 @@ class ThemeTokenTests(unittest.TestCase):
         # v0.79.13 (the first-install test): Gold for both on a fresh install
         self.assertEqual((Settings().theme_main, Settings().theme_ingame), ("gold", "gold"))
         self.assertEqual([themes.THEMES[k].nav for k in KEYS],
-                         ["sidebar", "rail", "topbar", "sidebar"])
-        self.assertEqual([themes.THEMES[k].panel for k in KEYS], ["open", "card", "plate", "card"])
+                         ["sidebar", "rail", "topbar", "sidebar", "sidebar"])
+        self.assertEqual([themes.THEMES[k].panel for k in KEYS], ["open", "card", "plate", "card", "card"])
 
     def test_only_windows_fonts(self):
         """Every font role names Windows fonts and has a fallback after the first choice."""
         from windhover.ui import themes
         windows = {"Segoe UI Variable", "Segoe UI", "Sitka", "Palatino Linotype", "Georgia",
+                   "Bahnschrift SemiCondensed",   # Bahnschrift's own narrower width (Breach)
                    "Bahnschrift", "Cascadia Mono", "Consolas"}
         for key in KEYS:
             for role, spec in themes.THEMES[key].fonts.items():
@@ -115,7 +116,7 @@ class NoThemeChecksInPagesTests(unittest.TestCase):
                     problems.append(f"{where} theme key {node.value!r}")
                 if isinstance(node, (ast.Name, ast.Attribute)):
                     name = node.id if isinstance(node, ast.Name) else node.attr
-                    if name in ("GOLD", "BLUE", "VIOLET", "YULE", "LEGACY", "DEFAULT_MAIN",
+                    if name in ("GOLD", "BLUE", "VIOLET", "YULE", "BREACH", "LEGACY", "DEFAULT_MAIN",
                                 "DEFAULT_INGAME"):
                         problems.append(f"{where} names the theme {name}")
                 tests_ = []

@@ -640,7 +640,7 @@ class OverlayWindow(QWidget):
             self._mini.setGeometry(0, 0, MINI_SIZE, MINI_SIZE)
             self.setFixedSize(MINI_SIZE, MINI_SIZE)
             return
-        left, top, right, bottom = MARGINS
+        left, top, right, bottom = ingame.frame_margins(self.window_theme, MARGINS)
         width = content_width()
         for w in self._panel.findChildren(QWidget):
             w.ensurePolished()

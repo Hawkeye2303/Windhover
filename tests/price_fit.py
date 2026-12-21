@@ -47,7 +47,7 @@ rows = result_rows(listings, now, converter(rates, config, {}))
 estimate = estimate_text(rows, rates, config)
 
 out = {"rows": len(view.rows), "screen": app.primaryScreen().availableGeometry().height()}
-for key in ("gold", "blue", "violet"):
+for key in ("gold", "blue", "violet", "breach"):
     w = PriceWindow(key)
     w.show_view(view, "Standard", search_ready=True)
     w.results.show_results(37, rows, estimate)

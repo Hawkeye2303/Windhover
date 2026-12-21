@@ -36,6 +36,7 @@ QLabel {{ color: {t.text}; background: transparent; }}
 QLabel[role="muted"] {{ color: {t.muted}; }}
 QLabel[role="help"] {{ color: {t.help}; }}
 QLabel[role="accent"] {{ color: {t.accent_hi}; }}
+QLabel#voice {{ color: {t.muted}; }}
 QLabel[role="good"] {{ color: {t.good}; }}
 QLabel[role="bad"] {{ color: {t.bad}; }}
 QLabel[role="warn"] {{ color: {t.warn}; }}
@@ -140,7 +141,7 @@ QPushButton:pressed {{ background: {rgba(t.accent, 0.12)}; }}
 QPushButton:disabled {{ color: {t.disabled}; border-color: {t.line}; }}
 QPushButton[role="primary"] {{ background: {primary_bg}; color: {t.on_accent};
     border: 1px solid {t.accent}; font-weight: 600; }}
-QPushButton[role="primary"]:hover {{ background: {t.accent_hi}; border-color: {t.accent_hi}; }}
+QPushButton[role="primary"]:hover {{ background: {t.hover_accent}; border-color: {t.hover_accent}; }}
 QPushButton[role="primary"]:pressed {{ background: {mix(t.accent, t.bg, 0.25)}; }}
 QPushButton[role="primary"]:disabled {{ background: {t.raised}; border-color: {t.line};
     color: {t.disabled}; }}

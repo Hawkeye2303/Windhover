@@ -15,9 +15,10 @@ Sends nothing: the tests' network block (tests/__init__.py) is on, the app's tra
 the tests' offline one, Path of Building is the tests' fake worker. Runs itself again in a
 subprocess with the offscreen platform, a 3840x2160 screen at scale 2 (a 1920x1080 desktop;
 the theme pictures at scale 1, `ONE_X`),
-Windows' fonts and the Gold theme (the theme pictures: each of the four). Each picture is
+Windows' fonts and the Gold theme (the theme pictures: each of the five). Each picture is
 re-compressed losslessly (`optimise_png`, the standard library only) and must stay under
-400 KB: the tool stops with an error for a larger one (make that window smaller).
+420 KB (`MAX_BYTES`; theme-breach.png 500 KB, `OWN_LIMIT`): the tool stops with an error for a
+larger one (make that window smaller).
 
 Yule's garlands and the main window's snow are windows of their own over their owner: the
 pictures draw them where they sit (`composite`). The in-game windows get their garland from
@@ -34,23 +35,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCALE = 2
-ONE_X = ("theme-gold", "theme-blue", "theme-violet", "theme-yule", "yule-popups")
-"""Drawn at scale 1: the four theme pictures sit in a 2 x 2 grid, a quarter of the page wide
+ONE_X = ("theme-gold", "theme-blue", "theme-violet", "theme-yule", "theme-breach", "yule-popups")
+"""Drawn at scale 1: the five theme pictures sit in a 2 x 2 grid, a quarter of the page wide
 each, and Yule's pine and snow at scale 2 would be three times the size limit (the three
 Yule popups side by side likewise)."""
 MAX_BYTES = 420 * 1024
+OWN_LIMIT = {"theme-breach.png": 500 * 1024}
+"""A picture with its own limit (the user's decision of 2026-12-21, 1.0.10: Breach's stone grain
+packs far worse than the flat themes; 488 KB with three listings). Every other one: MAX_BYTES."""
 """About 400 KB (the maintainer's limit, approximate): Yule's theme picture, its pine and snow,
 is about 410 KB at the smallest sizes that still read well; every other picture is under 400."""
 THEME = "gold"
-THEME_KEYS = ("gold", "blue", "violet", "yule")
+THEME_KEYS = ("gold", "blue", "violet", "yule", "breach")
 THEME_WINDOW = (1024, 660)   # the main window in the theme pictures
 WHEEL_SIZE = 60   # the regex wheel's size in per cent (Settings > Overlay): 100 is too big
 UPGRADES_WINDOW = (1600, 1000)   # Find upgrades: 1 | 2 over the results
 THEME_LISTINGS = 5   # the price check's listings in the theme pictures (all ten: too big)
+BREACH_LISTINGS = 3   # Breach's theme picture: three listings (its stone packs worse)
 SCREENS = ("overlay", "price-check", "build-compare", "exchange", "session", "runs-loot",
            "regex-builder", "regex-saved", "find-upgrades", "settings-appearance",
-           "theme-gold", "theme-blue", "theme-violet", "theme-yule", "yule-ingame",
-           "yule-wheel", "yule-popups")
+           "theme-gold", "theme-blue", "theme-violet", "theme-yule", "theme-breach",
+           "yule-ingame", "yule-wheel", "yule-popups")
 
 
 def main() -> None:
@@ -145,9 +150,10 @@ def save(image, path: Path) -> int:
     if not image.hasAlphaChannel() or all_opaque(image):
         image = image.convertToFormat(QImage.Format.Format_RGB32)   # no alpha channel stored
     data = optimise_png(encoded(image))
-    if len(data) > MAX_BYTES:   # (Qt's own colour reduction spoils the themes' colours)
+    limit = OWN_LIMIT.get(path.name, MAX_BYTES)
+    if len(data) > limit:   # (Qt's own colour reduction spoils the themes' colours)
         path.with_suffix(".over.png").write_bytes(data)   # to look at, never committed
-        raise SystemExit(f"{path.name}: {len(data) // 1024} KB, over {MAX_BYTES // 1024} KB")
+        raise SystemExit(f"{path.name}: {len(data) // 1024} KB, over {limit // 1024} KB")
     path.write_bytes(data)
     return len(data)
 
@@ -315,18 +321,18 @@ class Studio:
         return self.grab(self.main_window("Session"))
 
     def settings_appearance(self):
-        window = self.main_window("Settings", size=(1280, 960))   # all eight theme tiles
+        window = self.main_window("Settings", size=(1240, 930))   # all ten tiles and Reduce motion (1280 x 960 with the stone tiles: over the size limit)
         window.settings_page.show_section("Appearance", remember=False)
         self.settle(12)
         return self.grab(window)
 
-    def theme_shot(self, key: str):
+    def theme_shot(self, key: str, size=THEME_WINDOW, listings: int = THEME_LISTINGS):
         """The Session page and a price check in one theme, side by side; in Yule with the
         snow over the main window and the garland on the price check."""
-        window = self.main_window("Session", size=THEME_WINDOW, theme=key)
+        window = self.main_window("Session", size=size, theme=key)
         self.settle(12)
         main = composite(window, self.app().festive.snow_layers)
-        price = dressed(self.qt, price_window(self.qt, key, THEME_LISTINGS), key)
+        price = dressed(self.qt, price_window(self.qt, key, listings), key)
         app = self.app()
         app.set_theme("main", THEME)   # the snow layer hidden again for the next picture
         self.settle()
@@ -343,6 +349,18 @@ class Studio:
 
     def theme_yule(self):
         return self.theme_shot("yule")
+
+    def theme_breach(self):
+        """Breach at rest: its windows' opening (a short fade, 1.0.9.5) drawn at its last
+        frame, as with Reduce motion, so the picture never catches it half way."""
+        from windhover.ui import festive
+        board, festive._ACTIVE = festive._ACTIVE, None
+        try:
+            # the stone's grain packs far worse than flat colour: three listings, and its own
+            # size limit (OWN_LIMIT; the main window can't be drawn smaller than its minimum)
+            return self.theme_shot("breach", listings=BREACH_LISTINGS)
+        finally:
+            festive._ACTIVE = board
 
     def yule_ingame(self):
         """Yule over the game: the overlay with its garland, and minimised (the logo in its

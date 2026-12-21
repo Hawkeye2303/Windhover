@@ -807,9 +807,9 @@ class DecorationTests(UiTestCase):
         app = self._app(festive_snow=True, festive_twinkle=True)
         app.open_main_window()
         self._price(app)
-        self.assertEqual(app.festive.running(), {"snow": True, "twinkle": True})
+        self.assertEqual(app.festive.running(), {"snow": True, "twinkle": True, "motion": False})
         app.festive.stop()
-        self.assertEqual(app.festive.running(), {"snow": False, "twinkle": False})
+        self.assertEqual(app.festive.running(), {"snow": False, "twinkle": False, "motion": False})
 
     def test_settings_switches_apply_at_once(self):
         app = self._app()

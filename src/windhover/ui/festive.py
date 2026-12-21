@@ -40,6 +40,15 @@ front, and while their window is hidden or minimised. Whether the game is in fro
 the hotkeys' focus poll (`HotkeyManager.on_focus`) and, while a timer runs, from one window
 lookup a second (`probe`): with every hotkey switched off a stopped decoration starts again
 when one of our windows is activated.
+
+**Motion of the other themes** (1.0.9.5; docs/ui.md "Motion"): short animations that play
+once and end by themselves, through this same switch board (`Festive.play`, one frame timer
+that runs only while one plays): Breach's opening of an in-game window (the stone fading in,
+the chitin's rim light coming up) and its search glow (the rim light swelling once when a
+search starts). Each runs only while its window is visible and is finished at once (its last
+picture) when it is hidden or minimised. **Reduce motion** (Settings > Appearance,
+`reduce_motion`) turns every one of them off, and Yule's snowfall and twinkling too:
+everything is drawn still, in its final state.
 """
 from __future__ import annotations
 
@@ -60,6 +69,9 @@ from . import kit, themes
 SNOW_MS = 33
 """The snowfall's frame: about 30 a second (the maintainer's round 2 of 2026-12-15: at 4 the flakes
 jumped). Its cost: docs/ui.md "Yule"."""
+MOTION_MS = 33
+"""The one-shot animations' frame timer (about 30 frames a second, like the snow): it runs only
+while one plays (`Festive.play`)."""
 TWINKLE_MS = 500
 """The twinkling's step: 2 a second."""
 LIGHT_REACH = 11
@@ -910,6 +922,11 @@ class Festive(QObject):
         self.twinkle_timer: QTimer | None = None
         self._ticks = {"snow": 0, "twinkle": 0}
         self._last_frame = 0.0
+        self.motion_timer: QTimer | None = None
+        """The one-shot animations' frame timer (`play`): runs only while one plays."""
+        self.plays: dict[object, _Play] = {}
+        global _ACTIVE
+        _ACTIVE = self
 
     # ---- what is on ----
 
@@ -930,15 +947,21 @@ class Festive(QObject):
     def header_on(self) -> bool:
         return self._has_garland(self.main_theme())
 
+    def motion_on(self) -> bool:
+        """Settings > Appearance "Reduce motion" is off: themes may animate (1.0.9.5)."""
+        return not getattr(self._settings(), "reduce_motion", False)
+
     def snow_on(self) -> bool:
         t = self.main_theme()
-        return bool(getattr(self._settings(), "festive_snow", True) and t.festive and t.snow)
+        return bool(getattr(self._settings(), "festive_snow", True) and t.festive and t.snow
+                    and self.motion_on())
 
     def twinkle_setting(self) -> bool:
-        return bool(getattr(self._settings(), "festive_twinkle", True))
+        return bool(getattr(self._settings(), "festive_twinkle", True) and self.motion_on())
 
     def twinkle_over_game_setting(self) -> bool:
-        return bool(getattr(self._settings(), "festive_twinkle_ingame", False))
+        return bool(getattr(self._settings(), "festive_twinkle_ingame", False)
+                    and self.motion_on())
 
     def twinkling(self) -> bool:
         """The lights blink right now (the setting on and the timer running)."""
@@ -989,6 +1012,53 @@ class Festive(QObject):
         popup.destroyed.connect(lambda _=None, g=g: self._drop_garland(g))
         g.follow()
         return g
+
+    # ---- one-shot animations (1.0.9.5) ----
+
+    def play(self, key, widget: QWidget, ms: int, frame: Callable[[float], None]) -> bool:
+        """Play `frame(progress)` from 0 to 1 over `ms` on `widget` (one at a time per `key`:
+        a new one replaces it). Not at all with Reduce motion on or the widget hidden: then
+        only `frame(1.0)`, the final picture. False when it didn't start."""
+        old = self.plays.pop(key, None)
+        if old is not None:
+            old.finish()
+        if not self.motion_on() or not _shown(widget):
+            frame(1.0)
+            self._motion_timer_sync()
+            return False
+        self.plays[key] = _Play(widget, ms, frame)
+        frame(0.0)
+        self._motion_timer_sync()
+        return True
+
+    def playing(self, key) -> bool:
+        return key in self.plays
+
+    def finish_all(self) -> None:
+        """Every animation to its final picture at once (Reduce motion turned on, quit)."""
+        plays, self.plays = self.plays, {}
+        for one in plays.values():
+            one.finish()
+        self._motion_timer_sync()
+
+    def _motion_timer_sync(self) -> None:
+        if self.plays:
+            if self.motion_timer is None:
+                self.motion_timer = QTimer(self, interval=MOTION_MS)
+                self.motion_timer.setTimerType(Qt.TimerType.PreciseTimer)
+                self.motion_timer.timeout.connect(self._motion_tick)
+            if not self.motion_timer.isActive():
+                self.motion_timer.start()
+        elif _active(self.motion_timer):
+            self.motion_timer.stop()
+
+    def _motion_tick(self) -> None:
+        now = time.monotonic()
+        for key, one in list(self.plays.items()):
+            if not one.alive() or one.step(now):   # hidden, minimised, gone or done
+                one.finish()
+                self.plays.pop(key, None)
+        self._motion_timer_sync()
 
     def wreath(self, popup: QWidget, circle: Callable[[], tuple[QPointF, float, float]],
                when: Callable[[], bool] | None = None) -> "Wreath":
@@ -1059,6 +1129,8 @@ class Festive(QObject):
 
     def sync(self) -> None:
         """Check everything again: a setting, a theme, the game's focus or a window changed."""
+        if self.plays and not self.motion_on():
+            self.finish_all()
         for g in list(self.garlands):
             g.follow()
         for item in [*self.headers, *self.snow_layers]:
@@ -1113,7 +1185,8 @@ class Festive(QObject):
 
     def running(self) -> dict[str, bool]:
         """Which timers run right now (for the tests and the cost check)."""
-        return {"snow": _active(self.snow_timer), "twinkle": self.twinkling()}
+        return {"snow": _active(self.snow_timer), "twinkle": self.twinkling(),
+                "motion": _active(self.motion_timer)}
 
     def _probe_due(self, which: str, every_ms: int) -> bool:
         self._ticks[which] += 1
@@ -1143,8 +1216,12 @@ class Festive(QObject):
         self._repaint_lights()
 
     def stop(self) -> None:
-        """Quit: both timers stopped, every garland and snow layer gone."""
-        for timer in (self.snow_timer, self.twinkle_timer):
+        """Quit: every timer stopped, every garland and snow layer gone."""
+        try:
+            self.finish_all()
+        except RuntimeError:   # windows already deleted with the app
+            self.plays = {}
+        for timer in (self.snow_timer, self.twinkle_timer, self.motion_timer):
             if _active(timer):
                 timer.stop()
         for item in [*self.garlands, *self.snow_layers]:
@@ -1159,6 +1236,65 @@ def _active(timer: QTimer | None) -> bool:
         return bool(timer is not None and timer.isActive())
     except RuntimeError:   # deleted with the app
         return False
+
+
+_ACTIVE: Festive | None = None
+"""The app's switch board (one per app), for windows that play a theme's animation."""
+
+
+def play(key, widget: QWidget, ms: int, frame: Callable[[float], None]) -> bool:
+    """`Festive.play` of the running app; without one (a window on its own, in a test) only
+    the final picture, `frame(1.0)`."""
+    board = _ACTIVE
+    if board is not None:
+        try:
+            return board.play(key, widget, ms, frame)
+        except RuntimeError:   # the app's board was deleted with it
+            pass
+    frame(1.0)
+    return False
+
+
+def _shown(widget: QWidget) -> bool:
+    """Visible, and its window not minimised."""
+    try:
+        return bool(widget.isVisible() and not widget.window().isMinimized())
+    except RuntimeError:   # deleted
+        return False
+
+
+class _Play:
+    """One running animation: its widget, start and length, and what draws a frame."""
+
+    def __init__(self, widget: QWidget, ms: int, frame: Callable[[float], None]):
+        self.widget = widget
+        self.ms = max(1, ms)
+        self.frame = frame
+        self.start = time.monotonic()
+        self.done = False
+
+    def alive(self) -> bool:
+        return _shown(self.widget)
+
+    def step(self, now: float) -> bool:
+        """Draw the frame for `now`; True when that was the last."""
+        progress = min(1.0, (now - self.start) * 1000 / self.ms)
+        if progress >= 1.0:
+            return True
+        try:
+            self.frame(progress)
+        except RuntimeError:   # its widget went
+            return True
+        return False
+
+    def finish(self) -> None:
+        if self.done:
+            return
+        self.done = True
+        try:
+            self.frame(1.0)
+        except RuntimeError:
+            pass
 
 
 class _Pictures:

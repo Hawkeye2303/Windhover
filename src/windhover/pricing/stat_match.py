@@ -6,7 +6,8 @@ differ are in data/trade_matching.json. Matching goes in levels, and a later lev
 tried only when every earlier one found nothing, so a line that matches its exact text is
 never touched by the looser rules:
 
-1. exact text: the line's template (numbers as '#'), its leading sign dropped, 'reduced' /
+1. exact text: the line's template (numbers as '#'), its leading sign dropped (then also a
+   sign before a number inside the line, 1.0.9.3), 'reduced' /
    'less' -> 'increased' / 'more' with the value negated, aliases, the first line of
    multi-line stat texts, '(Local)' variants preferred on weapons and armour;
 2. general rules (`rules` in the data file), each an exact comparison after one rewrite,
@@ -58,6 +59,18 @@ EVIDENCE_FILE = DATA_DIR / "stat_evidence.json"
 LOCAL = " (Local)"
 NOTE = re.compile(r" \(([^()]*)\)$")
 SITE_NUMBER = re.compile(r"(?<![\w.#])\d+(?:\.\d+)?(?![\w.])")
+MID_SIGN = re.compile(r"(?<= )[+-](?=#)")
+"""A sign before a number inside the line, after a space (1.0.9.3, the blood vial ring's
+'Enemies in your Storms have -17% to all Elemental Resistances': the site lists
+'… have #% to …'). A '-' right after a number or '#' is a dash ('Adds #-#'), never this."""
+
+
+def drop_signs(text: str) -> str:
+    """The template without its leading sign and without the signs before a number inside
+    the line: the signs go into the value, which the parser already gave them (-17)."""
+    text = text.strip()
+    text = text[1:] if text[:1] in "+-" else text
+    return MID_SIGN.sub("", text)
 
 
 @dataclass(frozen=True)
@@ -193,6 +206,12 @@ class MatchingRules:
     opposite_exact: dict[str, str] = field(default_factory=dict)
     """1.0.6.6: more opposite words (item line -> stat text, value negated), tried only at
     the exact level after every form as written ('fewer' -> 'additional')."""
+    not_listed_names: frozenset[str] = frozenset()
+    """1.0.9.3: modifier names ('of Blood', the blood vial suffixes) whose unmatched lines are
+    'not searchable on the trade site right now', never 'no match known'."""
+    lower_is_better: frozenset[str] = frozenset()
+    """1.0.9.4: trade stat ids without their group ('stat_1427421137') whose negative value
+    is the bonus, not a drawback (`is_lower_better`)."""
 
     @classmethod
     def from_file(cls, path: Path = MATCHING_FILE,
@@ -230,7 +249,14 @@ class MatchingRules:
                    plain(d.get("granted_skill", {})),
                    {k: (int(v[0]), int(v[1]))
                     for k, v in plain(d.get("level_ranges", {})).items()},
-                   plain(d.get("opposite_exact", {})))
+                   plain(d.get("opposite_exact", {})),
+                   frozenset(d.get("not_listed_now", {}).get("mod_names", ())),
+                   frozenset(d.get("lower_is_better", {}).get("ids", ())))
+
+    def is_lower_better(self, stat_id: str) -> bool:
+        """'explicit.stat_1427421137' (any group, any choice) is on the "lower_is_better"
+        list: a negative value is its good side (1.0.9.4)."""
+        return stat_id.partition(".")[2].partition("|")[0] in self.lower_is_better
 
     def prefers_local(self, text: str, item_class: str | None) -> bool:
         """Use 'text (Local)' before 'text' on this class: attack stats on weapons only,
@@ -440,6 +466,18 @@ class TradeStats:
     def has_id(self, stat_id: str) -> bool:
         return stat_id in self.texts_by_id
 
+    def continued_lines(self, stat_id: str, following: Sequence[str]) -> int:
+        """How many of the item lines after a line matched to this stat are the rest of its
+        multi-line site text (1.0.9.3, the blood vial amulet's 'Skills which can be boosted
+        by Elemental Ground Surfaces can' / 'also be Boosted by Blood Ground', one stat):
+        all of them, compared exactly as the site's continuation lines are kept, or 0. Only
+        lines without numbers: a number there would be a value the row couldn't show."""
+        rest = self.continuations.get(stat_id, ())
+        if not rest or len(following) < len(rest) or any("#" in line for line in rest):
+            return 0
+        own = tuple(_key(t.strip().lstrip("+"), ())[0] for t in following[:len(rest)])
+        return len(rest) if own == rest else 0
+
     def granted_skill_id(self, skill: str) -> str | None:
         """The site's stat for 'Grants Skill: Level # <skill>' (1.0.2.15, rules.granted_skill):
         its id when exactly one has that text, else None (none listed, or several: never a
@@ -622,6 +660,16 @@ class TradeStats:
                     yield swapped, True, None, "exact"
         if base != text or base.startswith("#"):   # a few site texts keep the '+'
             yield "+" + base, False, None, "exact"
+        # 1.0.9.3: a sign inside the line ('… have -17% to …') goes into the value too, only
+        # after every form as written (the site keeps the '+' in '… Consumed +# time')
+        unsigned = drop_signs(text)
+        if unsigned != base:
+            for variant in self._singular(unsigned):
+                yield variant, False, None, "exact"
+                for word, replacement in self.rules.negate.items():
+                    swapped = re.sub(rf"\b{re.escape(word)}\b", replacement, variant)
+                    if swapped != variant:
+                        yield swapped, True, None, "exact"
         # 1.0.6.6: the other opposite words, only now (nothing above is on the site), and
         # only a text the site lists exactly (_exact's lookup): never a guess
         for variant in self._singular(base):
@@ -638,14 +686,18 @@ class TradeStats:
         return out
 
     def _bases(self, template: str) -> list[tuple[str, bool]]:
-        """The sign-dropped template and its negated forms."""
+        """The sign-dropped template and its negated forms; then, when the line has a sign
+        before a number inside it (1.0.9.3), the same without that sign."""
         text = template.strip()
         base = text[1:] if text[:1] in "+-" else text
-        out = [(base, False)]
-        for word, replacement in self.rules.negate.items():
-            swapped = re.sub(rf"\b{re.escape(word)}\b", replacement, base)
-            if swapped != base:
-                out.append((swapped, True))
+        forms = [base] + ([u] if (u := drop_signs(text)) != base else [])
+        out = []
+        for form in forms:
+            out.append((form, False))
+            for word, replacement in self.rules.negate.items():
+                swapped = re.sub(rf"\b{re.escape(word)}\b", replacement, form)
+                if swapped != form:
+                    out.append((swapped, True))
         return out
 
     def _noun_variants(self, words: list[str], start: int, change) -> list[tuple[list[str], int]]:

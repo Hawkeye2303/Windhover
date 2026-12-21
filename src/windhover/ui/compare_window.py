@@ -306,7 +306,7 @@ class CompareWindow(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.addWidget(panel)
         layout = QVBoxLayout(panel)
-        layout.setContentsMargins(*MARGINS)
+        layout.setContentsMargins(*ingame.frame_margins(t, MARGINS))
         layout.setSpacing(4)
         bar = QHBoxLayout()
         bar.setSpacing(4)
@@ -345,7 +345,7 @@ class CompareWindow(QWidget):
         self.pin = PinButton(t)
         self.pin.clicked.connect(self._pin_clicked)
         bar.addWidget(self.pin, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.close_button = close = QPushButton("✕")
+        self.close_button = close = QPushButton("✕", objectName="closeButton")
         close.setProperty("role", "quiet")
         close.setCursor(Qt.CursorShape.PointingHandCursor)
         close.setToolTip("Close (or click outside the window)")
@@ -531,6 +531,7 @@ class CompareWindow(QWidget):
         if t is self.window_theme:
             return
         self.window_theme = t
+        self.panel_frame.layout().setContentsMargins(*ingame.frame_margins(t, MARGINS))
         self.pin.t = self.arrow.t = t
         self.setStyleSheet(self._style(t))
         self._colour_title()
@@ -707,7 +708,8 @@ class CompareWindow(QWidget):
             body = (panel.totalHeightForWidth(inner) if panel.hasHeightForWidth()
                     else panel.totalSizeHint().height())
         layout = self.panel_frame.layout()
-        header = MARGINS[1] + MARGINS[3]
+        margins = ingame.frame_margins(self.window_theme, MARGINS)
+        header = margins[1] + margins[3]
         for i in range(layout.count()):
             item = layout.itemAt(i)
             widget = item.widget()
@@ -761,6 +763,12 @@ class CompareWindow(QWidget):
                     screen.availableGeometry())
         if pos != self.pos():
             self.move(pos)
+
+    def showEvent(self, event) -> None:   # noqa: N802
+        super().showEvent(event)
+        if self.window_theme.frame_art:   # Breach's opening (off with Reduce motion)
+            from .breach import open_window
+            open_window(self)
 
     def paintEvent(self, event) -> None:
         """The theme's frame, always solid (this window has no opacity setting)."""

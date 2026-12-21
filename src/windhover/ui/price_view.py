@@ -755,13 +755,25 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
     uses_line = default_rules().uses_remaining
     merged: dict[tuple[str, str], list[_Line]] = {}
     order: list[tuple[str, str]] = []
+    tails: dict[int, str] = {}
+    """id(line) -> the text of the lines after it that are the rest of its stat's
+    multi-line site text (1.0.9.3): shown on its row, not as rows of their own."""
     for m_index, mod in enumerate(item.mods):
         section = SECTION_OF_KIND.get(mod.kind, "Map mods" if item.waystone_tier else "Mods")
+        skip = 0
         for s_index, stat in enumerate(mod.stats):
+            if skip:
+                skip -= 1
+                continue
             if item.uses_remaining is not None and uses_line.fullmatch(stat.text):
                 continue   # '10 uses remaining' is the Uses Remaining row
             match = (stats.match(stat.template, mod.kind, item.item_class, stat.values)
                      if stats else None)
+            if match and not match.ambiguous:
+                following = mod.stats[s_index + 1:]
+                skip = stats.continued_lines(match.id, [s.template for s in following])
+                if skip:
+                    tails[id(stat)] = " ".join(s.text for s in following[:skip])
             key = (section, match.id) if match else (section, f"mod:{m_index}:{s_index}")
             if key not in merged:
                 merged[key] = []
@@ -778,6 +790,8 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         value = _num(sum(values)) if values else None
         if len(lines) == 1:
             text = first.stat.text
+            if id(first.stat) in tails:   # its stat's second line, as the game shows it
+                text += " " + tails[id(first.stat)]
         else:   # same stat from several mods: the summed line
             text = fill_template(first.stat.template,
                          [sum(l.stat.values[i] for l in lines if len(l.stat.values) > i)
@@ -808,7 +822,13 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
             fractured_id = stats.fractured_id(match.id)
         searchable = match is not None
         fixed_value = all(fixed_line(item, l.mod, l.stat) for l in lines)
-        default_on = (mods_ticked and section not in UNTICKED_SECTIONS and not negative
+        # 1.0.9.4: on a stat whose negative value is the bonus (trade_matching.json
+        # "lower_is_better": "Enemies in your Storms have -17% …") it isn't a drawback: the
+        # section's usual tick; the bounds stay a maximum only
+        bonus = bool(negative and stats and first.match is not None and all(
+            stats.rules.is_lower_better(i) for i in (first.match.ids or (first.match.id,))))
+        default_on = (mods_ticked and section not in UNTICKED_SECTIONS
+                      and (not negative or bonus)
                       and not fixed_value)   # a unique's fixed line adds nothing to its name
         unverified = bool(match and (not match.verified or match.ambiguous))
         single = len(lines) == 1
@@ -820,14 +840,18 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
             note = f"any of {len(match.ids)} stats, unverified"
         else:
             note = "unverified match" if unverified else ""
-        rolled = single and first.stat.rolled_choice   # a choice of words, 1.0.8.2
-        fixed_unique = bool(not searchable and not off_site and stats and single and not rolled
-                            and item.rarity == "Unique" and item.name
+        not_listed = single and first.stat.rolled_choice   # a choice of words, 1.0.8.2
+        # 1.0.9.3: a blood vial line the downloaded list doesn't have ('of Blood',
+        # trade_matching.json "not_listed_now"): never guessed, as a rolled choice
+        not_listed = not_listed or bool(single and stats and first.mod.name
+                                    and first.mod.name in stats.rules.not_listed_names)
+        fixed_unique = bool(not searchable and not off_site and stats and single
+                            and not not_listed and item.rarity == "Unique" and item.name
                             and not any_fit(stats, first.stat.template, first.mod.kind,
                                             item.item_class))
         if not searchable:
             note = ("" if not stats else NOT_ON_SITE if off_site
-                    else NOT_LISTED_NOW if rolled
+                    else NOT_LISTED_NOW if not_listed
                     else FIXED_UNIQUE if fixed_unique else NO_MATCH)
         negate = bool(match and match.negate)
         searched_as = ""

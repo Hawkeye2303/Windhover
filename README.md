@@ -104,7 +104,7 @@ Also: F5 takes you to your hideout. Each hotkey can be changed, or switched off,
 
 ## Themes
 
-Four themes. Settings → Appearance picks one for the **main window** and one for the
+Five themes. Settings → Appearance picks one for the **main window** and one for the
 **in-game windows**, separately, and applies it at once.
 
 <table>
@@ -123,6 +123,12 @@ Four themes. Settings → Appearance picks one for the **main window** and one f
   <tr>
     <td><em><b>Violet</b>: dusky and ornate, engraved plates and a menu along the top.</em></td>
     <td><em><b>Yule</b>: Christmas. Pine green, a velvet-red menu, snow and lights.</em></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/theme-breach.png" alt="The Breach theme"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><em><b>Breach</b>: grey stone, black chitin and a corner of flesh, with its own "It That..." wording ("We That Price Check").</em></td>
   </tr>
 </table>
 
@@ -150,6 +156,10 @@ the regex wheel sit inside a wreath.
 Yule's snow and twinkling lights stop while the game is in front, so they never cost the game
 anything; over the game the decorations stand still (an opt-in lets the lights twinkle in town
 and your hideout). Each part can be switched off in Settings → Appearance.
+
+**Breach**'s in-game windows open with a short fade, and a search makes the chitin glow once.
+**Reduce motion** in Settings → Appearance turns off every theme animation: Breach's opening and
+glow, and Yule's snow and twinkling lights.
 
 <img src="docs/images/settings-appearance.png" alt="Settings, Appearance">
 <p align="center"><em>Settings → Appearance: one theme for the main window, one for the in-game windows.</em></p>
