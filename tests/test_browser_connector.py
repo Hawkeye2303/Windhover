@@ -71,6 +71,7 @@ class FormatTests(unittest.TestCase):
     def test_the_same_format_as_the_extension(self):
         self.assertEqual(format_spec(), messages.FORMAT)
         self.assertEqual(messages.ITEM_KEYS, set(trade.ITEM_KEYS) | {"pseudoMods"})
+        self.assertEqual(messages.GRANTED_KEYS, trade.GRANTED_KEYS)
 
     def test_the_id_is_the_one_the_manifest_key_gives(self):
         self.assertEqual(extension_id(manifest()["key"]), messages.EXTENSION_ID)
@@ -138,6 +139,25 @@ class FormatTests(unittest.TestCase):
         for message in bad:
             with self.subTest(message=str(message)[:120]):
                 self.assertIsNone(messages.clean(message))
+
+    def test_granted_skills_are_checked_and_may_be_missing(self):
+        """1.0.12.4: one, two, none, or no field at all (an extension from before it)."""
+        def message(kind, skills):
+            entry = listing_entry()
+            if skills is not None:
+                entry["item"]["grantedSkills"] = skills
+            return click_message(kind, entry) if kind != "listings" else listings_message(entry)
+        one = {"name": "Grants Skill", "values": [["Level 18 Soulrend", 25]]}
+        two = {"name": "Grants Skill", "values": [["Shrapnel Trap", 25]]}
+        for kind in ("compare", "copy", "listings"):
+            for good in (None, [], [one], [one, two]):
+                with self.subTest(kind=kind, skills=good):
+                    self.assertEqual(messages.clean(message(kind, good)), message(kind, good))
+            for bad in ("text", {"name": "x"}, ["text"], [{**one, "icon": "https://x"}],
+                        [{**one, "name": "n" * 2001}], [one] * 201,
+                        [{"name": "x", "values": [[[[[[[[["deep"]]]]]]]]]}]):
+                with self.subTest(kind=kind, bad=str(bad)[:60]):
+                    self.assertIsNone(messages.clean(message(kind, bad)))
 
     def test_bytes_that_arent_one_of_our_messages(self):
         good = messages.encode(listings_message())
@@ -1102,6 +1122,33 @@ class AppRoutingTests(PanelBase):
         self.click(app, "copy", unidentified)
         self.assertEqual(len(written), 1)                   # nothing written for it
         self.assertEqual(self.transport.requests, sent)
+
+    def test_granted_skills_reach_copy_compare_and_the_tooltip(self):
+        """1.0.12.4: Copy for PoB and Compare hold every granted skill's line, the Browser
+        tab's tooltip shows it; a message of an older extension (no such field) works the
+        same, only without the line."""
+        from windhover.items.from_listing import listing_text
+        from windhover.ui.item_view import from_trade
+        app, panel = self.open()
+        written = []
+        app.clipboard_write = lambda hwnd, text: written.append(text) or True
+        for n, texts in enumerate((["Level 18 Soulrend"], ["Level 18 Soulrend", "Shrapnel Trap"],
+                                   [], None)):
+            with self.subTest(skills=texts):
+                entry = listing_entry(n)
+                if texts is not None:
+                    entry["item"]["grantedSkills"] = [
+                        {"name": "Grants Skill", "values": [[t, 25]]} for t in texts]
+                want = [f"Grants Skill: {t}" for t in texts or ()]
+                self.click(app, "copy", entry)
+                self.assertEqual(len(written), n + 1)
+                self.assertEqual([l for l in written[-1].splitlines() if "Grants" in l], want)
+                kept = app.browser_inbox().clicked_listing(click_message(
+                    entry=entry, league=app.pricing_league()))
+                self.assertEqual([l for l in listing_text(kept.item).splitlines()
+                                  if "Grants" in l], want)
+                self.assertEqual([l.text for l in from_trade(kept.item).lines()
+                                  if l.kind == "granted"], want)
 
     def test_odd_listings_never_empty_the_browser_tab(self):
         """Review C-1 (v0.76.7): a fuzz of wrong-typed item fields (as the review's) goes

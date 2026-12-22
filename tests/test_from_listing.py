@@ -14,7 +14,7 @@ from pathlib import Path
 import tests
 from windhover.items import parse_item
 from windhover.items.from_listing import (ListingTextError, UNIDENTIFIED, item_class,
-                                             listing_text, values_boosted)
+                                             listing_text)
 from windhover.pricing.trade import parse_fetch
 
 PRICING = tests.FIXTURES / "pricing"
@@ -188,6 +188,25 @@ Fractured Item
                             for m in i.get("explicitMods") or ()))
         self.assertNotIn("(Tier: 0)", ring)   # a Breach mod has no tier in the game
 
+    def test_granted_skills_after_the_implicits_above_the_mods(self):
+        """1.0.12.4: every granted skill, where the game's copy has them (the Absent Amulet
+        and Withered Wand of tests/fixtures/items), at the site's level: the staff's +4 to
+        Level of all Chaos Spell Skills adds nothing. Our own parser reads them back."""
+        from tests.test_item_view import granting_staff
+        for texts in (["Level 18 Soulrend"], ["Level 18 Soulrend", "Shrapnel Trap"]):
+            with self.subTest(skills=texts):
+                text = listing_text(granting_staff(*texts))
+                block = "\n".join(f"Grants Skill: {t}" for t in texts)
+                self.assertIn("{ Implicit Modifier }\n12% increased Test Speed\n--------\n"
+                              + block + "\n--------\n{ Prefix Modifier", text)
+                self.assertEqual(parse_item(text).granted_skills, texts)
+        plain = listing_text(granting_staff())
+        self.assertNotIn("Grants Skill", plain)
+        for odd in ([], None, "text", [{}], ["text"], [{"name": "Grants Skill"}],
+                    [{"name": "Grants Skill", "values": 5}]):
+            with self.subTest(field=odd):
+                self.assertEqual(listing_text({**granting_staff(), "grantedSkills": odd}), plain)
+
     def test_unidentified_and_empty_are_refused(self):
         with self.assertRaises(ListingTextError):
             listing_text({"baseType": "Gold Ring", "rarity": "Rare", "identified": False})
@@ -195,9 +214,9 @@ Fractured Item
             listing_text({})
 
     def test_a_catalyst_bonus_is_never_counted_twice(self):
-        """UNVERIFIED (no saved listing had catalyst quality): a value above its roll range
-        already holds the bonus, so the "Quality (… Modifiers)" line is left out; PoB would
-        add the bonus again."""
+        """The site's values always hold the typed quality's bonus (1.0.12.2, a real search of
+        2026-12-22), so the "Quality (… Modifiers)" line is always left out, also when the
+        raised value lies inside the mod's roll range (30 here); PoB would add it again."""
         def ring(shown):
             return {"rarity": "Rare", "name": "Dread Whorl", "baseType": "Breach Ring",
                     "typeLine": "Breach Ring", "ilvl": 82, "identified": True,
@@ -208,10 +227,10 @@ Fractured Item
                                       "domain": "explicit",
                                       "mods": [{"name": "Crystalline", "tier": "P1",
                                                 "magnitudes": [{"min": "27", "max": "30"}]}]}]}
-        self.assertTrue(values_boosted(ring(48)))
-        self.assertNotIn("Quality (Cold Modifiers)", listing_text(ring(48)))
-        self.assertFalse(values_boosted(ring(30)))
-        self.assertIn("Quality (Cold Modifiers): +60% (augmented)", listing_text(ring(30)))
+        for shown in (48, 30):
+            text = listing_text(ring(shown))
+            self.assertNotIn("Quality", text)
+            self.assertIn(f"{shown}% increased Cold Damage", text)
 
     def test_only_saved_listings_from_before_the_launch_are_reported(self):
         """1.0.0.33: a saved listing from Early Access may word a line as the old game did;
@@ -242,6 +261,27 @@ POB = Path(os.environ.get("WINDHOVER_POB_FOLDER") or
 class RealPobListingTests(unittest.TestCase):
     """Every fixture listing (and the saved ones, when there) through the user's own PoB
     parser: each line with its kind and value, quality, item level, sockets and flags."""
+
+    def test_a_granted_skill_arrives_in_pob(self):
+        """1.0.12.4: PoB reads each granted skill's line, with and without an implicit on the
+        item, at the listing's level, and calculates it (nothing "not supported")."""
+        from tests.test_item_view import granting_staff
+        from windhover.pob.client import PobWorker
+        from windhover.pob.listing_check import check_listing
+        worker = PobWorker(POB)
+        worker.start()
+        try:
+            for implicit in (True, False):
+                for texts in (["Level 18 Soulrend"],
+                              ["Level 18 Soulrend", "Level 15 Ember Fusillade"], []):
+                    item = granting_staff(*texts)
+                    item["implicitMods"] = (["+10 to maximum Life"] if implicit else [])
+                    with self.subTest(implicit=implicit, skills=texts):
+                        check = check_listing(worker, item)
+                        self.assertEqual((check.problems, check.not_counted), ([], []))
+                        self.assertEqual(check.lines, implicit + len(texts) + 2)
+        finally:
+            worker.close()
 
     def test_every_listing_arrives_in_pob(self):
         from windhover.pob.client import PobWorker

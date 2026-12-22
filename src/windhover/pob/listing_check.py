@@ -12,7 +12,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from ..items.from_listing import _lines, listing_text
+from ..items.from_listing import _lines, granted_skills, listing_text
 from .rules import to_pob_text
 
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
@@ -52,23 +52,27 @@ def check_listing(worker, item: Mapping, name: str = "") -> ListingCheck:
     pob = [(line.get("kind"), _template(line.get("text") or ""),
             _numbers(line.get("text") or "")) for line in raw.get("lines") or ()]
     used = [False] * len(pob)
-    for key, kind in KINDS:
-        for mod in item.get(key) or ():
-            for line in _lines(mod):
-                result.lines += 1
-                want_t, want_v = _template(line), _numbers(line)
-                hit = next((i for i, (k, t, v) in enumerate(pob) if not used[i] and k == kind
-                            and t == want_t and len(v) == len(want_v)
-                            and all(abs(a - b) < 0.01 for a, b in zip(v, want_v))), None)
-                if hit is None:   # PoB may join a multi-line mod into one line
-                    hit = next((i for i, (k, t, v) in enumerate(pob) if not used[i]
-                                and k == kind and want_t in t), None)
-                if hit is None:
-                    near = [t for k, t, _ in pob if t == want_t]
-                    result.problems.append(f"'{line}' ({kind}): " + (
-                        f"PoB has it as another kind or value" if near else "not read by PoB"))
-                else:
-                    used[hit] = True
+    wanted = [(kind, line) for key, kind in KINDS for mod in item.get(key) or ()
+              for line in _lines(mod)]
+    # the skills the item grants (1.0.12.4): PoB files them as implicits, or, as in a game
+    # copy with an implicit of its own, with the item's mods; it calculates them alike
+    wanted += [("granted", line) for line in granted_skills(item)]
+    kinds = {"granted": ("implicit", "explicit")}
+    for kind, line in wanted:
+        result.lines += 1
+        want_t, want_v = _template(line), _numbers(line)
+        hit = next((i for i, (k, t, v) in enumerate(pob) if not used[i] and k in kinds.get(kind, (kind,))
+                    and t == want_t and len(v) == len(want_v)
+                    and all(abs(a - b) < 0.01 for a, b in zip(v, want_v))), None)
+        if hit is None:   # PoB may join a multi-line mod into one line
+            hit = next((i for i, (k, t, v) in enumerate(pob) if not used[i]
+                        and k in kinds.get(kind, (kind,)) and want_t in t), None)
+        if hit is None:
+            near = [t for k, t, _ in pob if t == want_t]
+            result.problems.append(f"'{line}' ({kind}): " + (
+                f"PoB has it as another kind or value" if near else "not read by PoB"))
+        else:
+            used[hit] = True
     quality = next((v[0] for v in _property_values(item, "Quality")), None)
     if quality is not None and abs(float(raw.get("quality") or 0) - quality) > 0.01:
         result.problems.append(f"quality {quality:g} %, PoB {raw.get('quality')}")

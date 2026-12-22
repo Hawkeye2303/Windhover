@@ -9,9 +9,10 @@ output** (on the maintainer's machine Ctrl+C gives the advanced text too).
 Game text lives in data/item_text.json. No Qt, no network, no game files.
 """
 import json
+import math
 import re
 from collections.abc import Collection, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
@@ -75,6 +76,10 @@ class ItemText:
     prefixed_real_bases: frozenset[str] = frozenset()
     """1.0.11.1: real bases that start with one of those words ('Exceptional Idol'): never
     changed ("unidentified_base_prefixes" "keep")."""
+    quality_tags: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    """1.0.12.2: 'Defence Modifiers' -> the header tags that quality raises."""
+    constant_after: frozenset[str] = frozenset()
+    """1.0.12.2: words whose next number is wording, not a roll ('per 10 Dexterity')."""
     bonus_socket_prefixes: frozenset[str] = frozenset()
     """1.0.11.1: those words whose base may carry a bonus socket ('Exceptional'): the price
     window's Sockets chip starts ticked on such an item, not corrupted."""
@@ -106,6 +111,9 @@ class ItemText:
                 raw.get("unidentified_base_prefixes", {}).get("prefixes", ())),
             prefixed_real_bases=frozenset(
                 raw.get("unidentified_base_prefixes", {}).get("keep", ())),
+            quality_tags={k: tuple(v) for k, v in
+                          raw.get("typed_quality", {}).get("tags", {}).items()},
+            constant_after=frozenset(raw.get("typed_quality", {}).get("constant_after", ())),
             bonus_socket_prefixes=frozenset(
                 raw.get("unidentified_base_prefixes", {}).get("bonus_socket", ())),
         )
@@ -189,11 +197,17 @@ def _parse_header(line: str, rules: ItemText) -> dict:
         rest.pop()
     if rest:
         fields["tags"] = tuple(t.strip() for t in rest[0].split(","))
-    for word, origin in rules.mod_origins.items():
-        if first.startswith(word + " "):
-            fields["origin"] = origin
-            first = first[len(word) + 1:]
+    found = set()   # any number of them, in any order ('Fractured Crafted', 1.0.12.2)
+    while True:
+        word = next((w for w in rules.mod_origins if first.startswith(w + " ")), None)
+        if word is None:
             break
+        found.add(rules.mod_origins[word])
+        first = first[len(word) + 1:]
+    if found:
+        fields["origins"] = tuple(o for o in dict.fromkeys(rules.mod_origins.values())
+                                  if o in found)
+        fields["origin"] = fields["origins"][0]
     for label, kind in rules.mod_kinds:
         if first.startswith(label):
             fields["kind"] = kind
@@ -273,7 +287,7 @@ def _annotated_mod(line: str, word: str, rules: ItemText) -> Mod:
     kind = rules.line_annotations[word]
     stat = parse_stat_line(_annotation(line, rules.line_annotations)[0], rules)
     if kind in rules.mod_origins.values():   # plain copy: '(crafted)' etc.
-        return Mod(kind="explicit", origin=kind, stats=(stat,))
+        return Mod(kind="explicit", origin=kind, origins=(kind,), stats=(stat,))
     return Mod(kind=kind, stats=(stat,))
 
 
@@ -420,6 +434,86 @@ def parse_item(text: str, base_types: Collection[str] | None = None,
     return item
 
 
+# ---- typed quality (1.0.12.2) ----
+
+def _decimals(number: float) -> int:
+    text = f"{number:.6f}".rstrip("0")
+    return len(text.partition(".")[2])
+
+
+def raised(value: float, percent: int, decimals: int = 0) -> float:
+    """A roll raised by `percent`, as the game shows it: whole numbers rounded **down**
+    (toward zero), settled by a trade listing of 2026-12-22 (18% increased Cast Speed at
+    +34% on a 13-14 roll: 14 x 1.34 = 18.76; no roll gives 18 by rounding to nearest) and
+    what Path of Building does. A value shown with decimals (Life Regeneration per second)
+    is kept in finer units by the game and rounded for display: to nearest here, as Path of
+    Building does, UNVERIFIED (at most one last digit off)."""
+    if decimals == 0:
+        whole = abs(int(value)) * (100 + percent) // 100
+        return -whole if value < 0 else whole
+    scale = 10 ** decimals
+    shown = math.floor(abs(value) * (100 + percent) / 100 * scale + 0.5 + 1e-9) / scale
+    shown = int(shown) if float(shown).is_integer() else shown
+    return -shown if value < 0 else shown
+
+
+def raise_line(stat: StatLine, percent: int, rules: ItemText) -> StatLine:
+    """The line with its rolls raised by `percent`. Never an "Unscalable Value" line. When a
+    number shows a roll range, only the numbers with one (and the other end of 'Adds 1 to
+    45(40-50)') are rolls; else every number not right after a "constant_after" word."""
+    if stat.unscalable or not stat.values or percent <= 0:
+        return stat
+    ranged = any(r is not None for r in stat.ranges)
+    slots = list(_NUMBER.finditer(stat.raw))
+    values, parts, at = [], [], 0
+    for i, m in enumerate(slots):
+        value, rng = stat.values[i], stat.ranges[i]
+        pair = any(0 <= k < len(slots) - 1 and stat.ranges[other] is not None
+                   and stat.raw[slots[k].end():slots[k + 1].start()].strip() in ("to", "-")
+                   for k, other in ((i, i + 1), (i - 1, i - 1)))
+        words = stat.raw[:m.start()].split()
+        after = words[-1] if words and stat.raw[m.start() - 1:m.start()] == " " else ""
+        roll = (rng is not None or pair) if ranged else after not in rules.constant_after or (
+            after == "to" and i > 0 and bool(re.fullmatch(
+                r"\s*to\s*", stat.raw[slots[i - 1].end():m.start()])))
+        if roll:
+            value = raised(value, percent, max([_decimals(abs(value))]
+                                               + [_decimals(abs(n)) for n in rng or ()]))
+        values.append(value)
+        parts += [stat.raw[at:m.start()], m.group(1), _plain(abs(value))]
+        at = m.end()
+    if tuple(values) == stat.values:
+        return stat
+    return replace(stat, text="".join(parts) + stat.raw[at:], values=tuple(values),
+                   rolled_values=stat.values)
+
+
+def _plain(value: float) -> str:
+    return f"{value:.6f}".rstrip("0").rstrip(".") if isinstance(value, float) else str(value)
+
+
+def _quality_raise(mod: Mod, item: Item, rules: ItemText) -> int | None:
+    """By how much % this mod is raised: its header's own note; else the item's typed
+    quality when one of its header tags is one the quality raises (data/item_text.json
+    "typed_quality"); else None: the roll stays, never guessed."""
+    if mod.quality_boost is not None:
+        return mod.quality_boost
+    if item.quality and set(rules.quality_tags.get(item.quality_kind or "", ())) & set(mod.tags):
+        return item.quality
+    return None
+
+
+def _apply_quality(item: Item, rules: ItemText) -> None:
+    """The values the game shows, and the trade site stores, in every raised mod's lines.
+    Only headers carry notes and tags, so a plain or trade-site text, whose numbers may
+    already hold the raise, is never touched."""
+    for i, mod in enumerate(item.mods):
+        percent = _quality_raise(mod, item, rules) if mod.header else None
+        if percent:
+            item.mods[i] = replace(mod, stats=tuple(raise_line(s, percent, rules)
+                                                    for s in mod.stats))
+
+
 def _derive(item: Item, base_types: Collection[str] | None, rules: ItemText) -> None:
     """Fields computed from what was parsed: base type, quality, tier, uses, gem level."""
     if "twice_corrupted" in item.flags:   # the copy shows only 'Twice Corrupted'
@@ -456,6 +550,7 @@ def _derive(item: Item, base_types: Collection[str] | None, rules: ItemText) -> 
             item.waystone[rules.waystone_properties[prop.name]] = prop.values[0]
         elif prop.name + ": " == rules.labels["gem_level"] and prop.values:
             item.gem_level = int(prop.values[0])
+    _apply_quality(item, rules)
     if tier := rules.waystone_tier.search(item.base_type):
         item.waystone_tier = int(tier.group(1))
     if item.gem_level is None and (level := rules.level_in_name.search(item.base_type)):

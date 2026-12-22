@@ -380,6 +380,7 @@ class FormatTests(unittest.TestCase):
 
     def test_socketed_keys_are_the_apps(self):
         self.assertEqual(set(format_spec()["socketed_keys"]), set(trade.SOCKETED_KEYS))
+        self.assertEqual(set(format_spec()["granted_keys"]), set(trade.GRANTED_KEYS))
 
     def test_the_limits(self):
         f = format_spec()
@@ -524,6 +525,26 @@ class CleanScriptTests(unittest.TestCase):
         self.assertEqual(messages.clean(out), out)        # the host and the app take it
         self.assertEqual(trade._item_part(socketed_entry()["item"])["socketedItems"],
                          socketed)                         # as the app's own search keeps it
+
+    def test_granted_skills_pass_with_only_their_words(self):
+        """1.0.12.4: one skill, two, none; the icon, hash and anything nested stay behind."""
+        def skill(text):
+            return {"name": "Grants Skill", "values": [[text, 25]], "displayMode": 0,
+                    "icon": "https://web.poecdn.com/skill.png", "domain": "skill",
+                    "hash": "stat.skill.soulrend",
+                    "gem": {"a": {"b": {"c": {"d": {"e": {"f": {"g": {"h": 1}}}}}}}}}
+        for texts in (["Level 18 Soulrend"], ["Level 18 Soulrend", "Shrapnel Trap"], []):
+            with self.subTest(skills=texts):
+                entry = fetch_entry(grantedSkills=[skill(t) for t in texts])
+                out = self.listings({"result": [entry]})
+                self.assertEqual(out["listings"][0]["item"]["grantedSkills"],
+                                 [{"name": "Grants Skill", "values": [[t, 25]]} for t in texts])
+                self.assertEqual(messages.clean(out), out)
+                self.assertEqual(trade._item_part(entry["item"])["grantedSkills"],
+                                 out["listings"][0]["item"]["grantedSkills"])
+        for odd in (None, "text", 7, {"a": 1}):   # an odd field never costs the listing
+            out = self.listings({"result": [fetch_entry(grantedSkills=odd)]})
+            self.assertNotIn("grantedSkills", out["listings"][0]["item"])
 
     def test_the_app_reads_the_cleaned_listing_as_its_own(self):
         out = self.listings({"result": [fetch_entry()]})

@@ -12,7 +12,8 @@ The order and the line colours follow the game's item box (the maintainer's scre
    "Energy Shield: 308"): labels grey, plain values white, values raised by mods or quality
    in the augmented blue;
 3. "Requires: Level 80, 101 Int" (labels grey, values white);
-4. enchants, runes (with the socketed runes' pictures), implicits, then the item's own mods
+4. enchants, runes (with the socketed runes' pictures), implicits, the skills the item grants
+   (a trade listing's, 1.0.12.3), then the item's own mods
    (prefixes before suffixes when the tiers say which is which), each line in its kind's
    colour; a mod's tier sits in its own column on the left and its kind (fractured, crafted,
    desecrated, inactive) as a word on the right;
@@ -31,7 +32,9 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
-LINE_KINDS = ("enchant", "corruption", "rune", "implicit", "fractured", "explicit",
+from ..items.from_listing import granted_skills
+
+LINE_KINDS = ("enchant", "corruption", "rune", "implicit", "granted", "fractured", "explicit",
               "desecrated", "crafted")
 LINE_FLAGS = ("fractured", "desecrated", "crafted")
 """Kinds marked on the line itself ('flags' / 'domain'), checked in this order."""
@@ -41,7 +44,7 @@ ANOINT_PREFIX = "Allocates "
 ITEM_FLAGS = (("mirrored", "Mirrored"), ("sanctified", "Sanctified"))
 RARITY_BY_FRAME = {0: "Normal", 1: "Magic", 2: "Rare", 3: "Unique", 4: "Gem", 5: "Currency"}
 SECTION_TITLES = {"enchant": "Enchant", "rune": "Runes", "implicit": "Implicit",
-                  "explicit": "Mods"}
+                  "granted": "Granted skills", "explicit": "Mods"}
 VALUE_TONES = {0: "value", 1: "augmented", 2: "bad", 3: "value", 4: "fire", 5: "cold",
                6: "lightning", 7: "chaos"}
 """The trade data's value types (the game's own value colours) -> our tones."""
@@ -70,7 +73,8 @@ class TooltipLine:
     text: str
     kind: str = "explicit"
     """'enchant', 'corruption' (an enchant line on a corrupted item that isn't an anoint),
-    'rune', 'implicit', 'explicit', 'fractured', 'crafted', 'desecrated'."""
+    'rune', 'implicit', 'granted' ("Grants Skill: …"), 'explicit', 'fractured', 'crafted',
+    'desecrated'."""
     tier: str = ""
     """'P1', 'S2' (the trade site's tiers); '' when the source has none."""
     badge: str = ""
@@ -102,7 +106,7 @@ class SocketView:
 
 @dataclass
 class Section:
-    kind: str          # 'enchant', 'rune', 'implicit', 'explicit'
+    kind: str          # 'enchant', 'rune', 'implicit', 'granted', 'explicit'
     lines: list[TooltipLine] = field(default_factory=list)
 
     @property
@@ -294,6 +298,10 @@ def from_trade(item: Mapping) -> ItemView:
                 lines.append(TooltipLine(text, kind, _tier(m), KIND_WORDS.get(kind, "")))
         if default == "explicit":
             lines = prefixes_first(lines)
+            # above the mods, where the game has them (1.0.12.3)
+            granted = [TooltipLine(text, "granted") for text in granted_skills(item)]
+            if granted:
+                view.sections.append(Section("granted", granted))
         if lines:
             view.sections.append(Section(default, lines))
     view.flags = [label for key, label in ITEM_FLAGS if item.get(key)]
@@ -367,7 +375,9 @@ def from_copy(item) -> ItemView:
                     corrupted and not stat.raw.startswith(ANOINT_PREFIX))):
                 line_kind = "corruption"
             sections.setdefault(section, []).append(
-                TooltipLine(stat.raw, line_kind, tier, KIND_WORDS.get(line_kind, "")))
+                # a line raised by quality: the value the game shows (1.0.12.2)
+                TooltipLine(stat.text if stat.rolled_values else stat.raw, line_kind, tier,
+                            KIND_WORDS.get(line_kind, "")))
     for section in ("enchant", "rune", "implicit", "explicit"):
         lines = sections.get(section)
         if lines:

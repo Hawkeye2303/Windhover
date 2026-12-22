@@ -380,12 +380,15 @@ class RowWidget(QWidget):
         self.text.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
         self.fractured_only = None
         self._on_link = False
-        if row.fractured_id:   # search only fractured lines of this stat (off by default):
+        switch = bool(row.fractured_id and not row.fractured_always)
+        if row.fractured_always:   # 1.0.12.5
+            tips.append("This mod only exists as a fractured one: it is searched as that.")
+        if switch:   # search only fractured lines of this stat (off by default):
             # an inline pill after the badges, so it wraps with the text instead of
             # taking a column of its own
             self.fractured_only = _InlineToggle(row.fractured_only, self._fractured_toggled)
             tips.append("“Fractured Only”: search this stat only as a fractured mod")
-        if row.fractured_id or row.can_match_by_hand:
+        if switch or row.can_match_by_hand:
             self.text.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
             self.text.linkActivated.connect(self._link)
             self.text.linkHovered.connect(lambda href: setattr(self, "_on_link", bool(href)))

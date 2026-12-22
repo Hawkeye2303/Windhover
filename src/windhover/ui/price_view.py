@@ -172,6 +172,9 @@ class StatRow:
     fractured_only: bool = False
     """The row's 'fractured only' toggle: searched with fractured_id instead of stat_id
     (off by default: a ticked fractured line is searched as an explicit stat)."""
+    fractured_always: bool = False
+    """1.0.12.5: a mod that only exists as fractured (trade_matching.json
+    "always_fractured"): searched with fractured_id, and the row has no toggle."""
     rule: str = ""
     """How the line was matched (StatMatch.rule: exact, note, fixed number, count for one…)."""
     unverified: bool = False
@@ -239,7 +242,7 @@ class StatRow:
 
     @property
     def search_id(self) -> str | None:
-        if self.fractured_only and self.fractured_id:
+        if (self.fractured_only or self.fractured_always) and self.fractured_id:
             return self.fractured_id
         return self.stat_id
 
@@ -379,9 +382,10 @@ def _info(item: Item) -> str:
     return " · ".join(parts)
 
 
-def _kind_badge(mod) -> str:
-    """'Fractured' / 'Crafted' / 'Desecrated', else '' (no badge)."""
-    return mod.origin.capitalize() if mod.origin in BADGE_ORIGINS else ""
+def _kind_badges(mod) -> list[str]:
+    """'Fractured' / 'Crafted' / 'Desecrated', each one the mod's header names (1.0.12.2:
+    'Fractured Crafted Prefix Modifier' has two); [] for an ordinary mod."""
+    return [o.capitalize() for o in mod.origins or (mod.origin,) if o in BADGE_ORIGINS]
 
 
 TIER_LETTER = {"prefix": "P", "suffix": "S"}
@@ -822,12 +826,16 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         elif value is not None:
             value_text = _fmt(value)
         tiers = tuple(t for l in lines if (t := _tier_badge(l.mod)))   # one per mod
-        kinds = tuple(k for k in dict.fromkeys(_kind_badge(l.mod) for l in lines) if k)
+        kinds = tuple(k for k in dict.fromkeys(b for l in lines for b in _kind_badges(l.mod)))
         match = first.match
         fractured_id = None
         fractured = any(l.mod.origin == "fractured" for l in lines)
         if match and not match.ambiguous and stats and fractured:
             fractured_id = stats.fractured_id(match.id)
+        # 1.0.12.5: every line of the row a fractured mod that exists only as fractured
+        fractured_always = bool(fractured_id and all(
+            l.mod.origin == "fractured" and l.mod.name in stats.rules.always_fractured
+            for l in lines))
         searchable = match is not None
         fixed_value = all(fixed_line(item, l.mod, l.stat) for l in lines)
         # 1.0.9.4: on a stat whose negative value is the bonus (trade_matching.json
@@ -881,7 +889,7 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
             f"stat:{section}:{ident}", section, text, value, value_text, low, high,
             enabled=searchable and default_on, tiers=tiers, kinds=kinds,
             stat_id=match.id if match else None, stat_text=match.text if match else "",
-            negate=negate, fractured_id=fractured_id,
+            negate=negate, fractured_id=fractured_id, fractured_always=fractured_always,
             note=note, step=_step(value) if value is not None else 1,
             rule=match.rule if match else "", unverified=unverified,
             proven=match.proven if match else 0,

@@ -47,8 +47,9 @@ MODS = {
     # the item tooltip's line colours follow the game's item box (the maintainer's screenshots of
     # 2026-12-08, replacing the colours of 2026-12-05 where they differed): mods blue (a
     # desecrated one too), runes, implicits, enchants and crafted lines pale blue-white,
-    # fractured gold; the corruption enchant is pale like other enchants
-    "enchant": PALE, "corruption": PALE, "implicit": PALE, "rune": PALE,
+    # fractured gold; the corruption enchant is pale like other enchants; a granted skill
+    # comes with the base, so it is pale like an implicit (1.0.12.3)
+    "enchant": PALE, "corruption": PALE, "implicit": PALE, "rune": PALE, "granted": PALE,
     "fractured": FRACTURED, "explicit": MOD_BLUE, "desecrated": MOD_BLUE,
     "crafted": PALE, "flavour": RARITY["Unique"],
 }

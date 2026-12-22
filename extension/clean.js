@@ -21,9 +21,10 @@ export const FORMAT = {
     "identified", "corrupted", "doubleCorrupted", "mirrored", "fractured", "desecrated",
     "duplicated", "sanctified", "properties", "requirements", "implicitMods", "explicitMods",
     "runeMods", "enchantMods", "utilityMods", "sockets", "socketedItems", "stackSize",
-    "maxStackSize", "extended", "flavourText", "descrText", "pseudoMods"
+    "maxStackSize", "extended", "flavourText", "descrText", "grantedSkills", "pseudoMods"
   ],
   "socketed_keys": ["socket", "name", "typeLine", "baseType", "icon", "frameType"],
+  "granted_keys": ["name", "values"],
   "drop_reasons": {
     "off": "switched off",
     "live": "live search",
@@ -116,14 +117,15 @@ function finite(value) {
 // What sits in the sockets, reduced to what the app keeps of it (pricing/trade.py
 // SOCKETED_KEYS): which socket, the name and its icon. A granted skill gem carries its
 // whole description (gemTabs, nine levels deep), which would push the listing past the
-// nesting limit (v0.74.2: every Ordained of the first test was dropped for it).
-function socketed(value) {
+// nesting limit (v0.74.2: every Ordained of the first test was dropped for it). The skills
+// the item grants (1.0.12.4, GRANTED_KEYS) likewise: only the words shown on the item.
+function reduced(value, keys) {
   if (!Array.isArray(value)) return value;
   const out = [];
   for (const entry of value) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
     const kept = {};
-    for (const k of FORMAT.socketed_keys) if (k in entry) kept[k] = entry[k];
+    for (const k of keys) if (k in entry) kept[k] = entry[k];
     out.push(kept);
   }
   return out;
@@ -132,7 +134,7 @@ function socketed(value) {
 // One fetched listing in the strict format, or null (then `problem.reason` says why).
 // The listing is built from scratch: only the fields named here are copied; everything
 // else the site sent (hideout_token, whisper and its token, stash name and position,
-// method, the item's id, note, league, granted skills, …) is never copied.
+// method, the item's id, note, league, …) is never copied.
 export function cleanListing(entry, problem) {
   const fail = (reason) => {
     if (problem && !problem.reason) problem.reason = reason;
@@ -173,7 +175,13 @@ export function cleanListing(entry, problem) {
   if (!raw || typeof raw !== "object") return fail("no_item");
   for (const key of FORMAT.item_keys) {
     if (!(key in raw)) continue;
-    const c = cleanValue(key === "socketedItems" ? socketed(raw[key]) : raw[key], 1, problem);
+    let value = raw[key];
+    if (key === "socketedItems") value = reduced(value, FORMAT.socketed_keys);
+    if (key === "grantedSkills") {
+      if (!Array.isArray(value)) continue;   // an odd one never costs the listing
+      value = reduced(value, FORMAT.granted_keys);
+    }
+    const c = cleanValue(value, 1, problem);
     if (c === undefined) return fail("odd_value");   // too big or odd: it stays here
     item[key] = c;
   }

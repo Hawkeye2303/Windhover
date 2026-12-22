@@ -72,6 +72,26 @@
   "unscalable_suffix": " — Unscalable Value",
   "header_separator": " — ",
   "quality_boost": "^(\\d+)% Increased$",
+  "typed_quality": {
+    "_comment": "1.0.12.2: an item's typed quality ('Quality (Caster Modifiers): +35%', catalysts) raises the mods of its type. An advanced copy gives the roll BEFORE quality and says the raise in the mod's own header ('— Caster, Gem — 35% Increased'): that note always wins, also when something else raises the mod (a Diamond's 'increased Effect of Suffixes'). A mod without a note is raised by the item's quality only when one of its header tags is listed here for the quality's type ('tags': the name in the brackets -> header tags, from the catalysts' own descriptions in RePoE-fork's base_items, 2026-12-12: 'enhances Armour, Evasion and Energy Shield modifiers'). Anything else keeps its roll: never guessed. On every real copy we have (7 with typed quality, 2026-12-22) the notes stand on exactly the mods whose tags fit. Verified names: Defence, Mana, Cold, Fire, Minion, Caster; the others follow the same pattern (Path of Building lists the same thirteen). 'constant_after': a number right after one of these words is part of the wording ('per 10 Dexterity', 'for 8 seconds'), never raised.",
+    "tags": {
+      "Life Modifiers": ["Life"],
+      "Mana Modifiers": ["Mana"],
+      "Defence Modifiers": ["Armour", "Evasion", "Energy Shield"],
+      "Physical Modifiers": ["Physical"],
+      "Fire Modifiers": ["Fire"],
+      "Cold Modifiers": ["Cold"],
+      "Lightning Modifiers": ["Lightning"],
+      "Chaos Modifiers": ["Chaos"],
+      "Attack Modifiers": ["Attack"],
+      "Caster Modifiers": ["Caster"],
+      "Speed Modifiers": ["Speed"],
+      "Attribute Modifiers": ["Attribute"],
+      "Minion Modifiers": ["Minion"]
+    },
+    "constant_after": ["per", "every", "within", "than", "past", "last", "least", "for", "of",
+                       "to", "Level", "is"]
+  },
   "line_annotations": {
     "_comment": "Text in brackets at the end of a line. rune: verified (advanced copy). The others are what trade exports show for a plain copy (unverified).",
     "rune": "rune",

@@ -408,20 +408,24 @@ ITEM_KEYS = frozenset({
     "identified", "corrupted", "doubleCorrupted", "mirrored", "fractured", "desecrated",
     "duplicated", "sanctified", "properties", "requirements", "implicitMods", "explicitMods",
     "runeMods", "enchantMods", "utilityMods", "sockets", "socketedItems", "stackSize",
-    "maxStackSize", "extended", "flavourText", "descrText",
+    "maxStackSize", "extended", "flavourText", "descrText", "grantedSkills",
 })
-"""Parts of a fetched item kept for its tooltip: what the item itself shows. Anything
+"""Parts of a fetched item kept for its tooltip: what the item itself shows (since 1.0.12.3
+the skills it grants). Anything
 else (notes, ids, verification flags, unknown future fields) is dropped."""
 SOCKETED_KEYS = frozenset({"socket", "name", "typeLine", "baseType", "icon", "frameType"})
 """Kept of each socketed rune / soul core: which socket, its name and its own icon (its
 'socketedIcon' is GGG's filled-socket artwork, which we don't use)."""
+GRANTED_KEYS = frozenset({"name", "values"})
+"""Kept of each granted skill: "Grants Skill" and "Level 17 Impurity" (its icon isn't used)."""
 
 
 def _item_part(item: Mapping) -> dict:
     kept = {k: v for k, v in item.items() if k in ITEM_KEYS}
-    if isinstance(kept.get("socketedItems"), list):
-        kept["socketedItems"] = [{k: v for k, v in s.items() if k in SOCKETED_KEYS}
-                                 for s in kept["socketedItems"] if isinstance(s, Mapping)]
+    for key, keys in (("socketedItems", SOCKETED_KEYS), ("grantedSkills", GRANTED_KEYS)):
+        if isinstance(kept.get(key), list):
+            kept[key] = [{k: v for k, v in s.items() if k in keys}
+                         for s in kept[key] if isinstance(s, Mapping)]
     return kept
 
 

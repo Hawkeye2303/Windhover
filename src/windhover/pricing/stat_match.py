@@ -212,6 +212,9 @@ class MatchingRules:
     lower_is_better: frozenset[str] = frozenset()
     """1.0.9.4: trade stat ids without their group ('stat_1427421137') whose negative value
     is the bonus, not a drawback (`is_lower_better`)."""
+    always_fractured: frozenset[str] = frozenset()
+    """1.0.12.5: modifier names ("Breachlord's", 'of Blood') that only exist as fractured
+    mods: their fractured lines are searched by the fractured id, without a switch."""
 
     @classmethod
     def from_file(cls, path: Path = MATCHING_FILE,
@@ -251,7 +254,8 @@ class MatchingRules:
                     for k, v in plain(d.get("level_ranges", {})).items()},
                    plain(d.get("opposite_exact", {})),
                    frozenset(d.get("not_listed_now", {}).get("mod_names", ())),
-                   frozenset(d.get("lower_is_better", {}).get("ids", ())))
+                   frozenset(d.get("lower_is_better", {}).get("ids", ())),
+                   frozenset(d.get("always_fractured", {}).get("mod_names", ())))
 
     def is_lower_better(self, stat_id: str) -> bool:
         """'explicit.stat_1427421137' (any group, any choice) is on the "lower_is_better"

@@ -53,9 +53,10 @@ FORMAT: dict[str, Any] = {
         "duplicated", "sanctified", "properties", "requirements", "implicitMods",
         "explicitMods", "runeMods", "enchantMods", "utilityMods", "sockets",
         "socketedItems", "stackSize", "maxStackSize", "extended", "flavourText",
-        "descrText", "pseudoMods",
+        "descrText", "grantedSkills", "pseudoMods",
     ],
     "socketed_keys": ["socket", "name", "typeLine", "baseType", "icon", "frameType"],
+    "granted_keys": ["name", "values"],
     "drop_reasons": {
         "off": "switched off",
         "live": "live search",
@@ -105,6 +106,7 @@ ALLOWED_ORIGIN = f"chrome-extension://{EXTENSION_ID}/"
 MAX_MESSAGE = FORMAT["max_message"]
 ITEM_KEYS = frozenset(FORMAT["item_keys"])
 SOCKETED_KEYS = frozenset(FORMAT["socketed_keys"])
+GRANTED_KEYS = frozenset(FORMAT["granted_keys"])
 DROP_REASONS: dict[str, str] = FORMAT["drop_reasons"]
 
 ITEM_TYPES: dict[str, str] = {
@@ -112,7 +114,8 @@ ITEM_TYPES: dict[str, str] = {
     **dict.fromkeys(("frameType", "ilvl", "w", "h", "stackSize", "maxStackSize"), "whole"),
     **dict.fromkeys(("identified", "corrupted", "doubleCorrupted", "mirrored", "fractured",
                      "desecrated", "duplicated", "sanctified"), "flag"),
-    **dict.fromkeys(("properties", "requirements", "sockets", "socketedItems"), "objects"),
+    **dict.fromkeys(("properties", "requirements", "sockets", "socketedItems",
+                     "grantedSkills"), "objects"),
     **dict.fromkeys(("implicitMods", "explicitMods", "runeMods", "enchantMods", "utilityMods",
                      "flavourText", "pseudoMods"), "list"),
     "extended": "object",
@@ -247,10 +250,13 @@ def _listing_entry(entry: Any) -> bool:
     item = entry["item"]
     if not (_keys(item, set(ITEM_KEYS)) and all(_plain(v, 1) for v in item.values())):
         return False
-    socketed = item.get("socketedItems")
-    if socketed is None:
-        return True
-    return isinstance(socketed, list) and all(_keys(s, set(SOCKETED_KEYS)) for s in socketed)
+    # grantedSkills since 1.0.12.4: an older extension doesn't send it, which is fine
+    for key, allowed in (("socketedItems", SOCKETED_KEYS), ("grantedSkills", GRANTED_KEYS)):
+        entries = item.get(key)
+        if entries is not None and not (isinstance(entries, list)
+                                        and all(_keys(e, set(allowed)) for e in entries)):
+            return False
+    return True
 
 
 def clean(message: Any) -> dict | None:

@@ -22,10 +22,14 @@ samples/items/ and every saved fetch in samples/trade_fetch/, tests/test_from_li
   not written again; "Bonded:" lines stay as such (PoB counts them only for a build that
   can use them);
 - "{ Implicit Modifier }" and its lines;
+- the skills the item grants, "Grants Skill: Level 18 Chaos Bolt", one per line in a section
+  of their own (1.0.12.4; the real copies of an Absent Amulet and a Withered Wand have it
+  there), the site's level as it stands;
 - the item's own mods, each group under its header as the game writes it:
   `{ Desecrated Prefix Modifier "Blazing" (Tier: 1) }`, `{ Unique Modifier }`; lines
-  without tier data under a header without one. Values as the site shows them (with any
-  catalyst bonus already in them), without roll ranges;
+  without tier data under a header without one. Values as the site shows them, without
+  roll ranges: a typed quality ("Quality (Caster Modifiers)") is already in them (checked
+  2026-12-22, `_properties`), so that line is left out and nothing counts it again;
 - the flags: Mirrored, Sanctified, Corrupted or Twice Corrupted, Fractured Item.
 
 Not written: the seller (never kept), the note, the flavour and usage texts, prices.
@@ -97,40 +101,40 @@ def _value(value, code) -> str:
     return text
 
 
-_NUMBER = re.compile(r"\d+(?:\.\d+)?")
-
-
-def values_boosted(item: Mapping) -> bool:
-    """True when a mod's shown value lies above its roll range: the site then shows values
-    with the catalyst quality already in them (UNVERIFIED: no saved listing had catalyst
-    quality). The "Quality (… Modifiers)" line is then left out, so PoB doesn't add the
-    bonus a second time."""
-    for mod in item.get("explicitMods") or ():
-        if not isinstance(mod, Mapping):
+def granted_skills(item: Mapping) -> list[str]:
+    """"Grants Skill: Level 17 Impurity" for each skill the item grants, as the site and the
+    game word it. The listing's `grantedSkills` hold them like properties, {"name": "Grants
+    Skill", "values": [["Level 17 Impurity", 25]]} (a real listing of 2026-12-22). The level
+    is the site's own text: nothing is added to it. [] without the field."""
+    skills = item.get("grantedSkills")
+    out = []
+    for skill in skills if isinstance(skills, list) else ():
+        if not isinstance(skill, Mapping):
             continue
-        shown = [float(n) for line in _lines(mod) for n in _NUMBER.findall(line)]
-        ranges = [m for info in mod.get("mods") or () if isinstance(info, Mapping)
-                  for m in info.get("magnitudes") or () if isinstance(m, Mapping)]
-        for value, rng in zip(shown, ranges):
-            try:
-                if value > float(rng.get("max")) + 0.5:
-                    return True
-            except (TypeError, ValueError):
-                continue
-    return False
+        values = skill.get("values")
+        shown = ", ".join(clean(v[0]).strip() for v in
+                          (values if isinstance(values, list) else ())
+                          if isinstance(v, (list, tuple)) and v)
+        name = clean(skill.get("name") or "").strip()
+        if name and shown:
+            out.append(f"{name}: {shown}")
+    return out
 
 
 def _properties(item: Mapping) -> list[str]:
+    """The property lines. A typed quality's is left out: the site's values always hold it
+    (1.0.12.2, a real search of 2026-12-22: ten Gold Amulets with +34 to +40% Caster quality
+    all show "+4 to Level of all Spell Skills" on a mod that rolls 3, and are found with a
+    minimum of 4). With the line, PoB or our parser could raise them a second time; until
+    1.0.12.1 it stayed whenever no value lay above its roll range, which a low roll raised
+    within its range doesn't."""
     out = []
-    boosted = None
     for prop in item.get("properties") or ():
         if not isinstance(prop, Mapping) or prop.get("type") == CATEGORY_TYPE:
             continue
         name = clean(prop.get("name") or "")
-        if name.startswith("Quality (") and name.endswith("Modifiers)"):   # catalyst
-            boosted = values_boosted(item) if boosted is None else boosted
-            if boosted:
-                continue
+        if name.startswith("Quality (") and name.endswith("Modifiers)"):   # typed quality
+            continue
         values = [v for v in prop.get("values") or () if isinstance(v, (list, tuple)) and v]
         if prop.get("displayMode") == 3:   # 'Lasts {0} Seconds'
             text = name
@@ -172,7 +176,8 @@ def _header(mod: Mapping, unique: bool) -> str:
     """The advanced copy's header for one of the item's own mods."""
     flags = mod.get("flags") or {}
     domain = mod.get("domain") or ""
-    origin = next((word for key, word in ORIGINS if flags.get(key) or domain == key), "")
+    # every one, as the game writes it ('Fractured Crafted Prefix Modifier', 1.0.12.2)
+    origin = " ".join(word for key, word in ORIGINS if flags.get(key) or domain == key)
     info = next((m for m in mod.get("mods") or () if isinstance(m, Mapping)), {})
     tier = str(info.get("tier") or "")
     name = str(info.get("name") or "")
@@ -249,6 +254,9 @@ def listing_text(item: Mapping) -> str:
     implicits = [line for mod in item.get("implicitMods") or () for line in _lines(mod)]
     if implicits:
         sections.append(["{ Implicit Modifier }"] + implicits)
+    granted = granted_skills(item)
+    if granted:
+        sections.append(granted)
     explicit = _explicit(item, unique)
     if explicit:
         sections.append(explicit)

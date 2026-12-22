@@ -171,8 +171,7 @@ class RealCopyTests(unittest.TestCase):
     def test_the_query_asks_for_at_most_minus_15(self):
         for row in self.view.rows:
             row.enabled = row.stat_id == STORMS
-        self.assertEqual(stat_filters(self.item, self.view), [(STORMS, {"max": -15})])
-        self.storms.fractured_only = True
+        # 1.0.12.5: blood vial mods only exist as fractured: its fractured stat, no switch
         self.assertEqual(stat_filters(self.item, self.view),
                          [("fractured.stat_1427421137", {"max": -15})])
 
@@ -193,7 +192,7 @@ class LowerIsBetterTests(unittest.TestCase):
         storms = next(r for r in rows if r.stat_id == STORMS)
         self.assertTrue(storms.enabled)
         self.assertEqual((storms.min, storms.max), (None, -15))
-        self.assertIn((STORMS, {"max": -15}), stat_filters(item, view))
+        self.assertIn(("fractured.stat_1427421137", {"max": -15}), stat_filters(item, view))
 
     def test_the_storms_line_follows_tick_all_mods(self):
         item = parse_item(REAL_COPY_REBUILT)

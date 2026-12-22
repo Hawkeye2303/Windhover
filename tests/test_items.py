@@ -89,8 +89,11 @@ class AdvancedCopyTests(unittest.TestCase):
         self.assertEqual([s.values for s in imp.stats], [(-1,), (-1,)])
         self.assertEqual((spirit.kind, spirit.origin, spirit.name, spirit.tier),
                          ("prefix", "fractured", "Countess'", 1))
-        self.assertEqual((es.quality_boost, es.tags, es.stats[0].values, es.stats[0].ranges),
-                         (41, ("Energy Shield",), (55,), ((45, 50),)))   # above range: quality
+        # 55 is above the range because the item is sanctified; it is still the value before
+        # quality (a roll of 45-50 at +41% would be 63-70), raised to 77 (1.0.12.2)
+        self.assertEqual((es.quality_boost, es.tags, es.stats[0].values, es.stats[0].ranges,
+                          es.stats[0].rolled_values),
+                         (41, ("Energy Shield",), (77,), ((45, 50),), (55,)))
         self.assertEqual((skills.kind, skills.origin, skills.name), ("suffix", "desecrated", "of Ulaman"))
 
     def test_hybrid_mod_has_one_stat_per_line(self):

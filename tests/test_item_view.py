@@ -24,6 +24,27 @@ def pob_text(file: str) -> str:
     return (FIXTURES / file).read_text(encoding="utf-8")
 
 
+def granting_staff(*skills: str) -> dict:
+    """A made-up staff listing granting these skills, in the site's own format (the field as
+    a real listing of 2026-12-22 had it)."""
+    item = {"name": "Test Pillar", "typeLine": "Rending Staff", "baseType": "Rending Staff",
+            "rarity": "Rare", "frameType": 2, "ilvl": 76, "w": 1, "h": 4, "identified": True,
+            "properties": [{"name": "[Staff]", "values": [], "displayMode": 0}],
+            "requirements": [{"name": "Level", "values": [["59", 0]], "displayMode": 0},
+                             {"name": "[Intelligence|Int]", "values": [["60", 0]],
+                              "displayMode": 1}],
+            "implicitMods": ["12% increased Test Speed"],
+            "explicitMods": [
+                {"description": "+4 to Level of all Chaos Spell Skills",
+                 "mods": [{"name": "Test", "tier": "P2"}]},
+                {"description": "+33 to [Intelligence|Intelligence]",
+                 "mods": [{"name": "of Tests", "tier": "S1"}]}]}
+    if skills:
+        item["grantedSkills"] = [{"name": "Grants Skill", "values": [[s, 25]],
+                                  "displayMode": 0, "domain": "skill"} for s in skills]
+    return item
+
+
 def texts(segments) -> str:
     return "".join(s.text for s in segments)
 
@@ -88,6 +109,50 @@ class TradeSourceTests(unittest.TestCase):
         self.assertEqual(sum(l.text.startswith("Bonded: ")
                              for l in section(v, "rune").lines), 3)
         self.assertFalse(any(l.inactive for l in section(v, "rune").lines))
+
+
+class GrantedSkillTests(unittest.TestCase):
+    """1.0.12.3: "Grants Skill: Level 18 …" on a listing, above the item's own mods."""
+
+    def lines(self, item):
+        return [l.text for s in from_trade(item).sections if s.kind == "granted"
+                for l in s.lines]
+
+    def test_one_skill_between_the_implicits_and_the_mods(self):
+        view = from_trade(granting_staff("Level 18 Soulrend"))
+        self.assertEqual([s.kind for s in view.sections], ["implicit", "granted", "explicit"])
+        line, = section(view, "granted").lines
+        self.assertEqual((line.text, line.kind, line.tier, line.badge),
+                         ("Grants Skill: Level 18 Soulrend", "granted", "", ""))
+
+    def test_the_level_is_the_sites_never_raised_by_the_items_mods(self):
+        """The staff has +4 to Level of all Chaos Spell Skills: still the site's 18."""
+        self.assertEqual(self.lines(granting_staff("Level 18 Soulrend")),
+                         ["Grants Skill: Level 18 Soulrend"])
+
+    def test_every_skill_in_the_sites_order(self):
+        """Two of them, one without a level (a base's "Shrapnel Trap"), site markup cleaned."""
+        self.assertEqual(self.lines(granting_staff("[ShrapnelTrap|Shrapnel Trap]",
+                                                   "Level 15 Ember Fusillade")),
+                         ["Grants Skill: Shrapnel Trap",
+                          "Grants Skill: Level 15 Ember Fusillade"])
+
+    def test_no_skill_changes_nothing(self):
+        plain = from_trade(granting_staff())
+        self.assertEqual([s.kind for s in plain.sections], ["implicit", "explicit"])
+        for odd in ([], None, "text", {}, ["text"], [{}], [{"name": "Grants Skill"}]):
+            with self.subTest(field=odd):
+                self.assertEqual(from_trade({**granting_staff(), "grantedSkills": odd}), plain)
+
+    def test_without_mods_it_is_still_shown(self):
+        item = {**granting_staff("Level 18 Soulrend"), "explicitMods": [], "implicitMods": []}
+        self.assertEqual([s.kind for s in from_trade(item).sections], ["granted"])
+
+    def test_a_fetched_listing_keeps_the_field(self):
+        from windhover.pricing.trade import parse_listing
+        listing = parse_listing({"id": "a1", "listing": {},
+                                 "item": granting_staff("Level 18 Soulrend")})
+        self.assertEqual(self.lines(listing.item), ["Grants Skill: Level 18 Soulrend"])
 
 
 class PobSourceTests(unittest.TestCase):
@@ -457,6 +522,33 @@ class ItemCardTests(unittest.TestCase):
         self.assertEqual([unescape(r.text()) for r in runes],
                          [s.filled_by for s in view.sockets])
         self.assertEqual(len({r.mapTo(card, QPoint(0, 0)).x() for r in runes}), 1)
+
+    def test_granted_skills_on_the_card_above_the_mods(self):
+        from html import unescape
+
+        from PySide6.QtCore import QPoint, Qt
+        from windhover.ui import ingame, themes
+        view = from_trade(granting_staff("Level 18 Soulrend", "Level 15 Ember Fusillade"))
+        for key, t in themes.THEMES.items():
+            with self.subTest(theme=key):
+                card = self.card(view, key)
+                granted = [l for l in card.line_labels if l.property("kind") == "granted"]
+                self.assertEqual([unescape(l.text()).split(">")[1].split("<")[0]
+                                  for l in granted],
+                                 ["Grants Skill: Level 18 Soulrend",
+                                  "Grants Skill: Level 15 Ember Fusillade"])
+                where = {l: l.mapTo(card, QPoint(0, 0)).y() for l in card.line_labels}
+                for l in granted:
+                    self.assertTrue(l.alignment() & Qt.AlignmentFlag.AlignHCenter)
+                    self.assertIn(ingame.mod_colour("granted", t), l.text())
+                    self.assertTrue(all(where[l] < y for other, y in where.items()
+                                        if other.property("kind") == "explicit"))
+                    self.assertTrue(all(where[l] > y for other, y in where.items()
+                                        if other.property("kind") == "implicit"))
+                for behind in filter(None, (t.panel_fill, t.surface,
+                                            getattr(t, "stone_light", ""))):
+                    self.assertGreaterEqual(
+                        themes.contrast(ingame.mod_colour("granted", t), behind), 4.5)
 
     def test_long_item_fits_a_short_screen_in_steps(self):
         """Tighter, then no picture, then smaller text; never two columns."""

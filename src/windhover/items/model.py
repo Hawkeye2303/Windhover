@@ -22,6 +22,11 @@ class StatLine:
     """1.0.8.2: the advanced copy marked rolled words, not a number, with "(…)"
     (data/item_text.json "rolled_choice"; Pale Sovereign's Demand's affinities): the marker
     is taken off `raw`, `text` and `template`, and the line is rolled like one with a range."""
+    rolled_values: tuple[float, ...] = ()
+    """1.0.12.2: the numbers as the copy gives them, before the mod's quality raise, when
+    `text` and `values` hold the raised ones ('+4 to Level of all Spell Skills' from a roll
+    of 3 with '35% Increased'); () when nothing raised the line. `raw` and `ranges` stay as
+    copied."""
 
 
 @dataclass(frozen=True)
@@ -31,13 +36,19 @@ class Mod:
     rune, enchant, explicit (plain copy: prefix/suffix unknown), or other (an unknown header)."""
     stats: tuple[StatLine, ...]
     origin: str | None = None
-    """fractured, desecrated or crafted (from the header, or a plain copy's annotation)."""
+    """fractured, desecrated or crafted (from the header, or a plain copy's annotation).
+    A header with several ('Fractured Crafted Prefix Modifier') gives the one the trade site
+    files the mod under: the first in data/item_text.json "mod_origins"."""
+    origins: tuple[str, ...] = ()
+    """1.0.12.2: every one of the header's origins, in "mod_origins"' order."""
     name: str | None = None
     """Affix name, e.g. 'Countess'' (advanced copy only)."""
     tier: int | None = None
     tags: tuple[str, ...] = ()
     quality_boost: int | None = None
-    """'— 41% Increased': the item's catalyst quality raises this mod by that much."""
+    """'— 41% Increased': this mod is raised by that much (the item's typed quality, or
+    another mod's effect). The copy's numbers are the rolls before it; the parser puts the
+    raised values into the lines (`StatLine.rolled_values`)."""
     header: str | None = None
     """The raw '{ … }' header (advanced copy), kept for debugging and unknown kinds."""
 
