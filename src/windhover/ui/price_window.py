@@ -2636,7 +2636,10 @@ class PriceWindow(QWidget):
     def _fit(self) -> None:
         """Resize to the content (v0.54.1, the maintainer's test with Erian's Cobble, 21 stats:
         the window first grows up to the screen's height, less SCREEN_MARGIN; beyond that the
-        stat rows scroll, down to MIN_SCROLL_HEIGHT, then the result rows). The rows' list is
+        stat rows scroll, down to MIN_SCROLL_HEIGHT, then the result rows). 1.0.13.2: a
+        waystone's own properties scroll away only after the result rows gave way (on a
+        1536 x 864 screen the last one, Waystone Drop Chance, was ticked and searched but
+        out of sight right above Search). The rows' list is
         a fixed-height scroll area in the panel's layout above the buttons, so it always ends
         above them; the buttons, the estimate and the listings stay visible. A window whose
         bottom would leave the screen is moved up (not remembered: the place the user dragged
@@ -2656,23 +2659,45 @@ class PriceWindow(QWidget):
         height = self._content_height()
         screen = self.screen() or QApplication.primaryScreen()
         limit = (screen.availableGeometry().height() - SCREEN_MARGIN) if screen else height
-        if height > limit and body is not None:   # the stat rows give way first
-            give = min(height - limit, max(0, rows_height - MIN_SCROLL_HEIGHT))
-            # scrolled, the rows are as wide as the panel less the scroll bar
-            scrolled = (WIDTH - PANEL_MARGINS[0] - PANEL_MARGINS[2]
-                        - self.scroll.verticalScrollBar().sizeHint().width())
-            self.scroll.setFixedHeight(self._row_edge(body, scrolled, rows_height - give))
-            height = self._content_height()
+        # scrolled, the rows are as wide as the panel less the scroll bar
+        scrolled = (WIDTH - PANEL_MARGINS[0] - PANEL_MARGINS[2]
+                    - self.scroll.verticalScrollBar().sizeHint().width())
+
+        def rows_give(least: int) -> None:
+            nonlocal height
+            now = self.scroll.height()
+            give = min(height - limit, now - least)
+            if body is not None and give > 0:
+                self.scroll.setFixedHeight(self._row_edge(body, scrolled, now - give))
+                height = self._content_height()
+
+        kept = self._waystone_height(body, scrolled) if height > limit else 0
+        rows_give(max(MIN_SCROLL_HEIGHT, kept))   # the stat rows give way first
         if height > limit and list_height:        # then the result rows
             give = min(height - limit, max(0, list_height - MIN_SCROLL_HEIGHT))
             self.results.list.setFixedHeight(list_height - give)
             height = self._content_height()
+        if kept:                                  # then a waystone's properties too
+            rows_give(MIN_SCROLL_HEIGHT)
         height = max(height, self._range_panel_room())
         self.setFixedHeight(height)
         if screen is not None and self.isVisible():   # its bottom stays on the screen
             area = screen.availableGeometry()
             if self.frameGeometry().bottom() > area.bottom():
                 self.move(self.x(), max(area.top(), area.bottom() - self.height() + 1))
+
+    def _waystone_height(self, body: QWidget | None, width: int) -> int:
+        """The list's height that shows a waystone's own properties whole (its first
+        section), laid out at `width`; 0 for any other item."""
+        rows = [w for w in self.row_widgets.values()
+                if w.row.section == "Waystone" and not w.isHidden()]
+        if body is None or not rows:
+            return 0
+        layout = body.layout()
+        full = (layout.totalHeightForWidth(width) if layout.hasHeightForWidth()
+                else body.sizeHint().height())
+        layout.setGeometry(QRect(0, 0, width, full))
+        return max(w.geometry().bottom() + 1 for w in rows) + ROW_GAP
 
     @staticmethod
     def _row_edge(body: QWidget, width: int, height: int) -> int:

@@ -130,12 +130,12 @@ class InventedVariantTests(unittest.TestCase):
 
     def test_unknown_property_line(self):
         text = variant("rare_t15_waystone", ("Revives Available: 0 (augmented)\n",
-                                             "Revives Available: 0 (augmented)\nMonster Level: 80\n"))
+                                             "Revives Available: 0 (augmented)\nMap Depth: 80\n"))
         item, view, query = priced(text, SITE)
-        self.assertEqual(item.unrecognised, ["Monster Level: 80"])
+        self.assertEqual(item.unrecognised, ["Map Depth: 80"])
         self.assertEqual(len(item.waystone), 6)                       # the rest is read as before
         self.assertEqual(item.waystone_tier, 15)
-        self.assertEqual(unknown_rows(view), ["Monster Level: 80"])
+        self.assertEqual(unknown_rows(view), ["Map Depth: 80"])
         row = next(r for r in view.rows if r.section == NOT_RECOGNISED)
         self.assertFalse(row.searchable or row.enabled or row.can_match_by_hand)
         self.assertIn(UNRECOGNISED_NOTE, view.notes)
@@ -242,7 +242,7 @@ class SiteListsTests(unittest.TestCase):
 @tests.needs_regex_data
 class WaystoneRegexTests(unittest.TestCase):
     def test_no_waystone_regex_matches_a_monster_level_line(self):
-        """Part F: if 1.0 adds 'Monster Level: N' to waystones, no term of the waystone
+        """Part F: 1.0 shows 'Monster Level: N' on waystones; no term of the waystone
         builder matches that line alone (both copy forms)."""
         from windhover.regex_builder.search import matches, split_terms
         from windhover.regex_engine import waystone as W

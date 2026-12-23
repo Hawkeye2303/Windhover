@@ -3426,12 +3426,12 @@ class PriceResultsTests(UiTestCase):
         self.assertEqual(len(transport.requests), 1)
 
     def test_unrecognised_text_is_listed_and_can_be_saved(self):
-        """v0.25.4: an invented 'Monster Level: 80' line on a waystone is listed at the
+        """v0.25.4: an invented 'Map Depth: 80' line on a waystone is listed at the
         bottom with a note; "Save item text" writes the text this press already read (no
         clipboard read, nothing sent) and turns itself off."""
         from unittest import mock
         text = item_text("rare_t15_waystone").replace(
-            "Revives Available: 0 (augmented)", "Revives Available: 0 (augmented)\nMonster Level: 80")
+            "Revives Available: 0 (augmented)", "Revives Available: 0 (augmented)\nMap Depth: 80")
         transport = RoutingTransport()
         app = self.app_with(transport)
         app.unrecognised_dir = self.settings_path.parent / "unrecognised"
@@ -3442,7 +3442,7 @@ class PriceResultsTests(UiTestCase):
         self.assertTrue(w.unrecognised_box.isVisibleTo(w))
         texts = self.texts(w)
         self.assertIn("Not recognised", texts)   # capitals: the font role
-        self.assertTrue(any(t.startswith("Monster Level: 80") for t in texts))
+        self.assertTrue(any(t.startswith("Map Depth: 80") for t in texts))
         with mock.patch("windhover.hotkeys.clipboard.read_text",
                         side_effect=AssertionError("no clipboard read")):
             w.save_text_button.click()

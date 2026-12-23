@@ -120,12 +120,12 @@
                "Supports "]
   },
   "known_properties": {
-    "_comment": "'Name: value' lines of an item's top sections the app knows (v0.25.4). On a Normal, Magic, Rare or Unique item any other name is kept and also shown as not recognised (new 1.0 text, e.g. 'Monster Level: 80'). Seen in real copies: all but Lightning Damage, Elemental Damage, Block chance, Reload Time and Radius (PoE2 item text not in our copies yet). Names starting with 'Quality' are always known.",
+    "_comment": "'Name: value' lines of an item's top sections the app knows (v0.25.4). On a Normal, Magic, Rare or Unique item any other name is kept and also shown as not recognised (new 1.0 text). 'Monster Level' (1.0.13.2): on every 1.0 waystone (seen on trade listings of 2026-12-23, not in a copy yet); it follows from the tier and the trade site has no filter for it, so it is known and not searched. Seen in real copies: all but Lightning Damage, Elemental Damage, Block chance, Reload Time and Radius (PoE2 item text not in our copies yet). Names starting with 'Quality' are always known.",
     "names": ["Armour", "Evasion Rating", "Energy Shield", "Spirit", "Physical Damage",
               "Fire Damage", "Cold Damage", "Lightning Damage", "Elemental Damage",
               "Chaos Damage", "Critical Hit Chance", "Attacks per Second", "Block chance",
-              "Reload Time", "Limited to", "Radius", "Revives Available", "Item Rarity",
-              "Pack Size", "Monster Rarity", "Monster Effectiveness", "Waystone Drop Chance",
+              "Reload Time", "Limited to", "Radius", "Monster Level", "Revives Available",
+              "Item Rarity", "Pack Size", "Monster Rarity", "Monster Effectiveness", "Waystone Drop Chance",
               "Area Level", "Number of Trials"]
   }
 }
