@@ -2,6 +2,7 @@
 docs/installer.md "Updates"): Ed25519, the signed manifest, GitHub's latest release, the
 checked download, the daily check, and that only the updater may reach GitHub.
 No test reaches the network (tests/__init__.py); GitHub is a fake transport here."""
+import dataclasses
 import hashlib
 import json
 import tempfile
@@ -553,6 +554,21 @@ if UiTestCase is not None:
             self.assertIn(NEXT, panel.status.text())
             self.assertFalse(panel.notes.isHidden())
             self.assertIn("New things.", panel.notes.text())
+            # 1.0.14.6: the download block and Markdown's marks aren't shown, in the banner too
+            release = app.update_release
+            app.update_release = dataclasses.replace(
+                release, notes="**Download: [x](https://example.com/x)**\nThis is the only file "
+                               "you need.\n\nCalmer.\n\n- **More**")
+            panel.refresh()
+            self.assertEqual(panel.notes.text(), "Calmer.\n\n• More")
+            banner = app.main_window.update_banner
+            banner.refresh()
+            self.assertEqual(banner.note.toolTip(), "Calmer.\n\n• More")
+            app.update_release = dataclasses.replace(release, notes="**Download: x**")
+            panel.refresh()
+            self.assertTrue(panel.notes.isHidden() and panel.notes_title.isHidden())
+            app.update_release = release
+            panel.refresh()
             self.assertTrue(panel.install.isHidden())   # from source: no install
             self.assertFalse(panel.page.isHidden())
             with mock.patch("windhover.ui.pages.about.QDesktopServices.openUrl") as opened:

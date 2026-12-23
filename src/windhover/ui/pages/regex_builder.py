@@ -303,8 +303,9 @@ class OptionForm(QWidget):
 
     def set_across(self, across: bool) -> None:
         """The rows side by side (the expanded layout) or under each other."""
-        self.grid.set_across(across)
-        self.updateGeometry()
+        if across != self.grid.across:   # unchanged: no LayoutRequest (it calls this again)
+            self.grid.set_across(across)
+            self.updateGeometry()
 
     def set_tight(self, tight: bool) -> None:
         """Closer rows and wrapped lines in a short window."""
@@ -1201,6 +1202,16 @@ class BuilderPage(QWidget):
         else:
             self._place_compact()
 
+    def _options_width(self, width: int) -> int:
+        """The options' own width in a panel this wide: without the panel's margins, which
+        the theme sets on the panel itself (kit.Panel), not on its layout (1.0.14.3: read
+        from the layout they were 0, so at some widths the rows were counted on fewer lines
+        than they take; the tight options then saved more than estimated and the panel
+        switched between tight and open without end)."""
+        panel = self.options_panel
+        own, inner = panel.contentsMargins(), panel.layout().contentsMargins()
+        return max(1, width - own.left() - own.right() - inner.left() - inner.right())
+
     def _place_expanded(self) -> None:
         """The expanded layout: the options across the top (their heading and some row
         spacing go first in a short window), the mods below on the left and the result with
@@ -1214,11 +1225,10 @@ class BuilderPage(QWidget):
         room = self.height() - self.credit.height() - outer
         rcol = self.result_panel.layout().spacing()
         width = max(1, self.width())
-        m = panel.layout().contentsMargins()
         measured = (panel.heightForWidth(width) if panel.hasHeightForWidth()
                     else panel.minimumSizeHint().height())
         tight_saves = (self.options_heading.sizeHint().height() + panel.layout().spacing()
-                       + self.options.tight_saves(width - m.left() - m.right()))
+                       + self.options.tight_saves(self._options_width(width)))
         full = measured + (tight_saves if self._tight else 0)
 
         def shown(w: QWidget) -> int:
@@ -1272,9 +1282,8 @@ class BuilderPage(QWidget):
         if panel is not None:
             measured = (panel.heightForWidth(width) if panel.hasHeightForWidth()
                         else panel.minimumSizeHint().height())
-            m = panel.layout().contentsMargins()
             tight_saves = (self.options_heading.sizeHint().height() + panel.layout().spacing()
-                           + self.options.tight_saves(width - m.left() - m.right()))
+                           + self.options.tight_saves(self._options_width(width)))
             full = measured + (tight_saves if self._tight else 0)
             options = (full + self.side_col.spacing(),
                        full - tight_saves + self.side_col.spacing())

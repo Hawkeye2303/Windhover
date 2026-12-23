@@ -524,8 +524,8 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "<i>error.log</i>: this tool's own error messages (why it couldn't start, a "
                "setting that was reset to its default, tracking errors, and once per run a "
                "report of which part of this tool was busy if it used more than half a CPU "
-               "core for 30 seconds), at most about 200 KB; no chat, clipboard or network "
-               "data;",
+               "core for 30 seconds, with the main window's page, tab, theme, size and state), "
+               "at most about 200 KB; no chat, clipboard or network data;",
                "<i>crash.log</i>: if this tool itself crashes, the date, its version and "
                "where in its own code each of its threads was (file names, line numbers and "
                "function names only), written by Python's fault handler; the run's start line "

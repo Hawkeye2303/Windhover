@@ -7,7 +7,9 @@ for SUSTAIN_S (30 s) in a row, it writes once per run of the app, to error.log i
 userdata folder: every Python thread's name and CPU time so far, and every thread's stack
 taken three times half a second apart (where the busy part keeps being). Then it ends.
 A thread, not a Qt timer, so it still reports when the UI thread itself is stuck.
-Only this process's own numbers and code locations are written: no game data, no input.
+Only this process's own numbers and code locations are written, and since 1.0.14.7 what the
+main window showed (page, tab, theme, size, state: `MainWindow.state_line`, words of the app
+itself): no game data, no input, no names, no item text.
 Started only by `ui/app.main`, stopped when the app quits.
 """
 from __future__ import annotations
@@ -102,10 +104,13 @@ def busy_report(samples: int = 3, pause: float = 0.5) -> str:
 
 class CpuWatch:
     def __init__(self, folder: Path, *, cpu=time.process_time, clock=time.monotonic,
-                 interval: float = INTERVAL_S, report=busy_report):
+                 interval: float = INTERVAL_S, report=busy_report, shown=None):
+        """shown: () -> (clock time, text) or None: what the main window showed, noted by the
+        UI thread itself (`OverlayApp.window_state`), so this thread never touches Qt."""
         self.folder = Path(folder)
         self._cpu, self._clock, self.interval = cpu, clock, max(INTERVAL_S, interval)
         self._report = report
+        self.shown = shown
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self.written: Path | None = None
@@ -127,10 +132,17 @@ class CpuWatch:
                 self.write()
                 return   # once per run of the app
 
+    def _shown_line(self) -> str:
+        state = self.shown() if self.shown is not None else None
+        if not state:
+            return ""
+        noted, text = state   # older than a tick or two: the UI thread itself is stuck
+        return f"{text} (noted {max(0.0, self._clock() - noted):.0f} s before)\n"
+
     def write(self) -> Path | None:
         from .errorlog import note
         try:
-            report = self._report()
+            report = self._shown_line() + self._report()
         except Exception:   # the report must never take the app down
             report = "".join(traceback.format_exc())
         self.written = note(self.folder, f"CPU above {THRESHOLD:.0%} of one core for "

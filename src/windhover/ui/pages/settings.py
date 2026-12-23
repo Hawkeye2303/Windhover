@@ -275,8 +275,9 @@ class _KeyGrid(QWidget):
     def _align(self) -> None:
         for label, edit, hint in self.rows:
             _match_baseline(label, edit)
-            if self.wide:   # its first line on the field's text
-                hint.setContentsMargins(0, 0, 0, 0)
+            if self.wide:   # its first line on the field's text (1.0.14.4: the top never set
+                # to 0 first: with nothing changed that asked for a new layout twice per hint)
+                hint.setContentsMargins(0, hint.contentsMargins().top(), 0, 0)
                 _match_baseline(hint, edit)
             else:           # under the field, a gap before the next key
                 hint.setContentsMargins(0, 0, 0, 8)
@@ -1155,6 +1156,10 @@ class SettingsPage(QWidget):
             path = getattr(self.app, "settings_path", None)
             if path is not None:
                 settings.save(path)
+
+    def tab_name(self) -> str:
+        """The open section, for the CPU report (MainWindow.state_line)."""
+        return self.current_section()
 
     def current_section(self) -> str:
         return next(n for n, s in self.sections.items() if s is self.stack.currentWidget())

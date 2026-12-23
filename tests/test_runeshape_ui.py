@@ -365,7 +365,7 @@ class RuneshapeAppTests(UiTestCase):
                                   text=True, env=env, timeout=180, cwd=d)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         result = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual(result["themes"], 4)
+        self.assertEqual(result["themes"], 5)
         self.assertEqual(result["cut"], {})
 
     def test_the_settings_page(self):

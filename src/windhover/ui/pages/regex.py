@@ -300,6 +300,14 @@ class RegexPage(QWidget):
 
     # ---- views ----
 
+    def tab_name(self) -> str:
+        """The open tab and a builder's layout, for the CPU report (MainWindow.state_line)."""
+        shown = self.views.currentWidget()
+        for key, text, _ in VIEWS:
+            if key != "saved" and self.builders.get(key) is shown:
+                return f"{text} ({'expanded' if shown.expanded else 'compact'})"
+        return VIEWS[0][1]
+
     def show_view(self, key: str) -> None:
         """'saved' = the saved entries; a builder key ('waystone', ...) = that builder,
         built now if it isn't yet."""

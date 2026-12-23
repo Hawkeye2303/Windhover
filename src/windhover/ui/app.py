@@ -173,6 +173,7 @@ class OverlayApp:
         self.status = ""
         self.startup = startup if startup is not None else StartWithWindows()
         self.main_window = None   # built on first open
+        self.window_state: tuple[float, str] | None = None   # for the CPU report (cpu_watch)
         self._browser_inbox = None   # the browser extension's messages (v0.74.0)
         # feature/trade-site-compare: a Compare click in the browser places the comparison
         # at the browser's right edge (tests give a stand-in rectangle), Copy for PoB writes
@@ -2545,7 +2546,15 @@ class OverlayApp:
             return "No hotkey set."
         return self.hotkeys.manager.describe()
 
+    def _note_window_state(self) -> None:
+        """What the main window shows, as plain text, once per tick: the CPU report
+        (cpu_watch, its own thread) reads this and never a window (1.0.14.7)."""
+        text = ("Main window: not opened yet" if self.main_window is None
+                else self.main_window.state_line())
+        self.window_state = (time.monotonic(), text)
+
     def refresh(self) -> None:
+        self._note_window_state()
         if self.live is not None and not self.settings.league:
             # no league chosen: runs take the dated league running when they start, also
             # after the app has been running across a league start (v0.25.0)
@@ -4647,6 +4656,7 @@ def main() -> int:
             from .. import migration
             migration.migrate_userdata(folder)   # once: the old file names, after a backup
             app = OverlayApp(qt_app)
+            watch.shown = lambda: app.window_state
             instance.activated.connect(app.open_main_window)
             instance.browser_message.connect(app.receive_browser)   # v0.74.0
             instance.browser_contact.connect(app.browser_contact)

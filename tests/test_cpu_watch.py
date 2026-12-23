@@ -62,6 +62,17 @@ class ReportTests(unittest.TestCase):
             self.assertIn("CPU above 50% of one core for 30 s", text)
             self.assertIn("the report", text)
 
+    def test_the_entry_says_what_the_main_window_showed(self):
+        with tempfile.TemporaryDirectory() as d:
+            watch = CpuWatch(Path(d), report=lambda: "the report", clock=lambda: 103.2,
+                             shown=lambda: (100.0, "Main window: page Runs"))
+            text = watch.write().read_text(encoding="utf-8")
+            self.assertIn("Main window: page Runs (noted 3 s before)\nthe report", text)
+        for shown in (None, lambda: None):   # not told, or before the first tick
+            with tempfile.TemporaryDirectory() as d:
+                watch = CpuWatch(Path(d), report=lambda: "the report", shown=shown)
+                self.assertNotIn("Main window", watch.write().read_text(encoding="utf-8"))
+
     def test_the_thread_starts_and_stops(self):
         with tempfile.TemporaryDirectory() as d:
             watch = CpuWatch(Path(d))

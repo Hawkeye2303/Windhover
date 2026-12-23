@@ -967,6 +967,10 @@ class BuildPage(QWidget):
         self._apply_tab()
 
     # ---- the right column's tabs and All stats (v0.48.0) ----
+    def tab_name(self) -> str:
+        """The open tab, for the CPU report (MainWindow.state_line)."""
+        return {"all": "All stats", "browser": "Browser"}.get(self._tab, "Overview")
+
     def _tab_chosen(self, index: int) -> None:
         self._tab = {1: "all", 2: "browser"}.get(index, "overview")
         self.tip.hide()

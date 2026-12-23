@@ -6,7 +6,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QVBoxLayout, QWidget
 
 from ... import APP_NAME, app_version
-from ... import updater
+from ... import release_notes, updater
 from .. import kit
 from .common import page_column
 from .reads import NOT_AFFILIATED, TRADE_SITE_NOTE, regex_credit
@@ -159,12 +159,12 @@ class UpdatesPanel(QWidget):
         self.progress.setVisible(downloading)
         if not downloading:
             self.progress.setText("")
-        shown = release is not None and bool(release.notes.strip())
+        notes = release_notes.plain(release.notes) if release is not None else ""
+        shown = bool(notes)
         self.notes_title.setVisible(shown)
         self.notes.setVisible(shown)
         if shown:
             self.notes_title.setText(f"What's new in {release.version}")
-            notes = release.notes.strip()
             if len(notes) > NOTES_SHOWN:
                 notes = notes[:NOTES_SHOWN].rstrip() + " …"
             self.notes.setText(notes)

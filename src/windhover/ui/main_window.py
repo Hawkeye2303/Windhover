@@ -234,6 +234,20 @@ class MainWindow(QWidget):
     def current_page(self) -> QWidget:
         return self.pages[self.stack.currentIndex()][2]
 
+    def state_line(self) -> str:
+        """What this window shows, for the CPU report in error.log (1.0.14.7): the page, its
+        tab, the theme, the size and the window's state. Only the app's own words and
+        numbers: never a name, an item, a build or a saved entry."""
+        page = self.current_page()
+        tab = getattr(page, "tab_name", lambda: "")()
+        state = ("hidden" if not self.isVisible() else "minimised" if self.isMinimized()
+                 else "maximised" if self.isMaximized() else "open")
+        if state in ("open", "maximised"):
+            state += ", in front" if self.isActiveWindow() else ", not in front"
+        return (f"Main window: page {self.pages[self.stack.currentIndex()][0]}"
+                f"{f', tab {tab}' if tab else ''}, theme {self.app.settings.theme_main}, "
+                f"{self.width()}x{self.height()} at {self.devicePixelRatioF():.0%}, {state}")
+
     def _show_page(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         if self.isVisible():

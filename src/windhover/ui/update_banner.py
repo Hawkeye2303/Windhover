@@ -10,33 +10,26 @@ checked before anything runs); nothing here asks the network by itself.
 """
 from __future__ import annotations
 
-import re
-
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
-from .. import APP_NAME, updater
+from .. import APP_NAME, release_notes, updater
 from . import kit
 from .themes import theme_of
 
 NOTE_CHARS = 160
-"""The banner's note: the first line of the release notes, cut to this."""
+"""The banner's note: the first real line of the release notes, cut to this."""
 NO_NOTE = "About → Updates shows what's new."
 
 
 def short_note(notes: str) -> str:
-    """The first line of a release's notes that says something (headings, rules and list
-    marks left out, Markdown's emphasis taken off), cut to NOTE_CHARS."""
-    for line in (notes or "").splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or set(line) <= set("-=*_ "):
-            continue
-        line = re.sub(r"^([-*+]|\d+[.)])\s+", "", line)
-        line = re.sub(r"(\*\*|__|`)", "", line).strip()
-        if line:
-            return line if len(line) <= NOTE_CHARS else line[:NOTE_CHARS - 1].rstrip() + "…"
-    return NO_NOTE
+    """The first line of a release's notes that says something, after the download block and
+    the title (`release_notes.first_line`), cut to NOTE_CHARS."""
+    line = release_notes.first_line(notes)
+    if not line:
+        return NO_NOTE
+    return line if len(line) <= NOTE_CHARS else line[:NOTE_CHARS - 1].rstrip() + "…"
 
 
 class UpdateBanner(kit.Themed, QWidget):
@@ -92,7 +85,7 @@ class UpdateBanner(kit.Themed, QWidget):
             f"{APP_NAME} {release.version} is available.")
         note = message if failed else short_note(release.notes)
         self.note.setText(note)
-        self.note.setToolTip(release.notes.strip() or note)
+        self.note.setToolTip(release_notes.plain(release.notes) or note)
         installable = updater.can_install()
         self.install.setVisible(installable)
         self.install.setEnabled(not app.update_busy())
