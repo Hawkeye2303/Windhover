@@ -9,6 +9,7 @@ import unittest
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from tests.real_screen import on_a_normal_screen
 from tests.test_ui import QApplication, UiTestCase, _wait_for
 
 ICON = "https://web.poecdn.com/gen/image/{}/item.png"
@@ -289,7 +290,8 @@ class InventoryTests(UiTestCase):
         row = _BuildRow()
         self.addCleanup(row.deleteLater)
         entry = type("E", (), dict(path="x.xml", title="Twister Gemling FR",
-                                   who="Gemling Legionnaire", level=97, problem="",
+                                   # longer than any class: cut in every font
+                                   who="Gemling Legionnaire of the Long Name", level=97, problem="",
                                    mtime=0))()
         row.resize(330, 30)
         row.show_entry(entry, False, 86400 * 30)
@@ -300,7 +302,7 @@ class InventoryTests(UiTestCase):
         shown = row.who.fontMetrics().horizontalAdvance(row.who.text())
         self.assertLessEqual(name_needed + shown, room + 4)
         self.assertTrue(row.who.text().endswith("…"))
-        self.assertIn("Gemling Legionnaire 97", row.who.toolTip())
+        self.assertIn("Gemling Legionnaire of the Long Name 97", row.who.toolTip())
 
     def test_a_full_build_fills_every_slot_with_its_symbol(self):
         page = self.page_for(gear_build())
@@ -411,6 +413,7 @@ class InventoryTests(UiTestCase):
             bottom = widget.mapTo(view, QPoint(0, widget.height())).y()
             self.assertLessEqual(bottom, view.height(), type(widget).__name__)
 
+    @on_a_normal_screen   # the 1280 px window is wider than an 800 px one
     def test_the_tooltip_is_its_own_window_beside_the_item_on_the_screen(self):
         """v0.44.0: a focus-free window beside the slot, never covering it, fully on the
         screen (it may reach past the main window)."""

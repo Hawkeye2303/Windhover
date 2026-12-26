@@ -161,7 +161,9 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("1.0.6.8", CHARACTER_SUGGESTION_KEYS + CHARACTER_PICKER_KEYS),
                  ("1.0.7.1", ("trade_pacing",)),
                  ("1.0.8.3", DISCORD_AREA_KEYS),
-                 ("1.0.9.5", ("reduce_motion",)))
+                 ("1.0.9.5", ("reduce_motion",)),
+                 ("1.0.15.16", ("update_retry_at",)),
+                 ("1.0.15.41", ("runeshape_close_seconds",)))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -195,7 +197,10 @@ Careful). 1.0.8.3: `discord_show_area_level` and `discord_show_map_count` (Setti
 Discord's area options; main 1.0.8 ignores and keeps them, and shows the plain area name).
 1.0.9.5: `reduce_motion` (Settings > Appearance "Reduce motion"; main 1.0.9 ignores and
 keeps it, and animates as before; a saved "breach" theme falls back to Gold there and is
-kept in the file only until main saves the settings)."""
+kept in the file only until main saves the settings). 1.0.15.16: `update_retry_at`
+(GitHub's wait over a restart; main 1.0.15 ignores and keeps it). 1.0.15.41:
+`runeshape_close_seconds` (the Runeshape prices' time limit; main 1.0.15 ignores and keeps
+it, and closes them after 60 s)."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -206,6 +211,8 @@ Ctrl+D the app presses Alt itself, only around its one C (`hotkeys/copy.py`)."""
 PRICE_KEY_NOTE = ("The price key is now Ctrl+D (Ctrl+Alt+D made the game's Inspect prompt "
                   "cover small items).")
 """Shown once, in the first price window after the move (the maintainer's words)."""
+RUNESHAPE_CLOSE_RANGE = (5, 120)
+"""`runeshape_close_seconds`: the shortest and longest time limit (s)."""
 TRADE_PACING_CHOICES = ("standard", "careful")
 """`trade_pacing`'s values (1.0.7.1); anything else reads as "standard"."""
 COPY_RELEASE_CHOICES = (0, 30, 80)
@@ -240,7 +247,9 @@ def _move_price_key(settings: "Settings") -> str:
     return "note"
 
 
-REMOVED_KEYS = {"hotkey_compare_clipboard": "Ctrl+Alt+V, Compare copied item, removed in v0.79.22"}
+REMOVED_KEYS = {"hotkey_compare_clipboard": "Ctrl+Alt+V, Compare copied item, removed in v0.79.22",
+                "price_total_runes": "the price window's Runes switch isn't remembered since "
+                                     "1.0.15.51; the key was never in a release"}
 """Settings of features that were removed, with why (1.0.0.36, the maintainer's request): dropped
 when the settings load, with a line in error.log beside the file, and no longer written
 back by `save` (the files are copied to userdata/backups/ once before the first save without
@@ -295,6 +304,19 @@ def _keep_broken(path: Path) -> Path | None:
     return target
 
 
+def _read_waiting(path: Path) -> str:
+    """The file's text; one another program holds right now is tried again for a second."""
+    import time
+    for _ in range(10):
+        try:
+            return path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            raise
+        except OSError:
+            time.sleep(0.1)
+    return path.read_text(encoding="utf-8")
+
+
 def _main_or_side_copy(path: Path) -> dict | None:
     """The data of settings.json; when it is missing or damaged, that of settings.full.json
     (which holds the same values: v0.46.5, review D-2; before, defaults were used and the
@@ -307,7 +329,7 @@ def _main_or_side_copy(path: Path) -> dict | None:
     folder, side = path.parent, full_copy_path(path)
     problem = None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(_read_waiting(path))
         if isinstance(data, dict):
             return data
         problem = "is not a settings object"
@@ -325,7 +347,7 @@ def _main_or_side_copy(path: Path) -> dict | None:
         kept = _keep_broken(path)
         problem += f"; kept as {kept.name}" if kept else "; could not move it aside"
     try:
-        data = json.loads(side.read_text(encoding="utf-8"))
+        data = json.loads(_read_waiting(side))
         if isinstance(data, dict):
             if problem:
                 note(folder, f"settings: {path.name} {problem}; using {side.name}")
@@ -441,8 +463,10 @@ class Settings:
     runeshape_read: bool = False
     """Settings → Hotkeys, under the price key → "Read the Runeshape panel" (1.0.1.22; there since
     1.0.1.53, before under League, contact, price window; off by default; docs/remnant-ocr.md, CLAUDE.md section 1 "Screen")."""
+    runeshape_close_seconds: int = 20
+    """Under it: the prices close by themselves this long after they are in (1.0.15.41)."""
     runeshape_save_crops: bool = False
-    """Its debug setting ("Save panel pictures", beside it): each press that finds the panel saves the panel's crop to
+    """Its debug setting ("Save panel pictures", below it): each press that finds the panel saves the panel's crop to
     userdata/ocr_debug/ (the last 20; never in the repository)."""
     """Price window: tick all mods when it opens (like Exiled Exchange 2). False = all
     mods start unticked."""
@@ -619,6 +643,10 @@ class Settings:
     1.0.4 ignores the key and keeps it."""
     update_last_check: str = ""
     """When the last check answered (ISO time, UTC), for the daily check."""
+    update_retry_at: float = 0.0
+    """The time (epoch seconds) before which GitHub asked for no more checks (a 403/429's
+    reset time, 1.0.15.16), so the check at the next start obeys it too. 1.0.15 ignores the
+    key and keeps it."""
     update_notified_version: str = ""
     """The last version the tray notification "<app> <version> is available" was shown for
     (1.0.4.6), so a restart doesn't notify again for the same version; a newer one notifies
@@ -638,7 +666,9 @@ class Settings:
         the file and dropped what it didn't know) comes from the side copy."""
         data = _main_or_side_copy(path)
         if data is None:
-            return cls()
+            settings = cls()
+            settings._unread = path.is_file() or full_copy_path(path).is_file()
+            return settings
         known = {f.name for f in fields(cls)}
         for key, value in _read_json(full_copy_path(path)).items():
             if key in known and key not in data:
@@ -667,6 +697,8 @@ class Settings:
             settings.price_key_moved = "done"
         if settings.copy_release_ms not in COPY_RELEASE_CHOICES:
             settings.copy_release_ms = 30
+        low, high = RUNESHAPE_CLOSE_RANGE
+        settings.runeshape_close_seconds = min(high, max(low, settings.runeshape_close_seconds))
         if settings.trade_pacing not in TRADE_PACING_CHOICES:
             settings.trade_pacing = "standard"
         from ..migration import update_settings
@@ -737,6 +769,8 @@ class Settings:
         path.parent.mkdir(parents=True, exist_ok=True)
         self.sync_characters()   # My characters' records and names the same on disk
         data = asdict(self)
+        if getattr(self, "_unread", False):   # not a field: never in the file
+            backup_before_new_format(path, "unread")   # they couldn't be opened at the start
         _backup_before_new_format(path)   # v0.50 (log_point)
         on_disk, full = _read_json(path), _read_json(full_copy_path(path))
         for version, keys in NEWER_FORMATS:   # v0.47 (upgrade search), v0.59 (builders)
@@ -753,6 +787,7 @@ class Settings:
             tmp = target.with_suffix(".tmp")
             tmp.write_text(text, encoding="utf-8")
             tmp.replace(target)
+        self._unread = False   # only now: a save that failed copies again
 
     def sync_characters(self) -> None:
         """`characters` (records) follows `my_characters` (names, the list the app and older

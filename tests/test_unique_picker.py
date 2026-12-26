@@ -222,6 +222,47 @@ class UniquePickerTests(UiTestCase):
         self.assertEqual(transport.count("/search/"), 2)
         self.assertEqual(transport.bodies[1]["query"]["name"], "The Adorned")
 
+    def _picked_and_another(self):
+        """The app while Megalomaniac's search runs, "Choose another" already clicked."""
+        app, transport, _icons = self.open_picker()
+        w = app.price_window
+        self._tile(app, "Megalomaniac")
+        self.assertIsNotNone(app._search_job)
+        w.other_unique_button.click()
+        return app, w, transport
+
+    def _tile(self, app, name):
+        QTest.mouseClick(self.tiles(app)[name], Qt.MouseButton.LeftButton)
+
+    def _searched_both(self, app, w, transport):
+        self.wait_jobs(app)
+        self.assertEqual([b["query"]["name"] for b in transport.bodies],
+                         ["Megalomaniac", "The Adorned"])
+        self.assertTrue(w.results.row_widgets())
+        self.assertEqual(w.results.notice.text(), "")
+
+    def test_another_pick_while_the_first_search_runs_never_shows_its_listings(self):
+        """Review finding PC-2: the first unique's listings came up under the second's
+        name, and nothing said that the second pick hadn't searched."""
+        app, w, transport = self._picked_and_another()
+        self._tile(app, "The Adorned")
+        self.assertIn("previous search is still running", w.results.notice.text())
+        self.wait_jobs(app)
+        self.assertFalse(w.results.has_results)
+        self.assertEqual(w.results.row_widgets(), [])
+        self.assertIsNone(app._price_check)
+        self.assertTrue(w.search_button.isEnabled())
+        w.search_button.click()
+        self._searched_both(app, w, transport)
+
+    def test_the_open_picker_never_gets_the_first_picks_listings(self):
+        app, w, transport = self._picked_and_another()
+        self.wait_jobs(app)
+        self.assertFalse(w.results.has_results)
+        self.assertTrue(w.view.picking)
+        self._tile(app, "The Adorned")                 # searched at once
+        self._searched_both(app, w, transport)
+
     def test_one_candidate_skips_the_picker(self):
         app, transport, _ = self.open_picker()
         app.show_price_check(UNID_UNIQUE_DIAMOND.replace("\nDiamond\n", "\nTime-Lost Diamond\n"))

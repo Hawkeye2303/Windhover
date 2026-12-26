@@ -10,7 +10,7 @@ import json
 import re
 import unicodedata
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from difflib import SequenceMatcher
 from pathlib import Path
 
@@ -131,6 +131,25 @@ class Reading:
     """Words read after the level that aren't part of the reward (a rune icon read as "6")."""
     gem: str = ""
     """SKILL_GEM or SUPPORT_GEM for a gem row (1.0.1.50), else ""."""
+    quantity_read: bool = True
+    """False: the row showed no "Nx" (1.0.15.42), so 1 is a guess for an exchange item."""
+    quantity_fixed: bool = False
+    """A letter was read as a digit other than 1 ("sx" as 5x; "lx" for 1x is this font's
+    ordinary misread)."""
+
+    @property
+    def quantity_missing(self) -> bool:
+        """An exchange item's row always says "Nx"; only a gem without its level doesn't."""
+        return self.kind == EXCHANGE and not self.quantity_read and not self.level_missing
+
+    @property
+    def quantity_unsure(self) -> bool:
+        return self.quantity_missing or (self.kind == EXCHANGE and self.quantity_fixed)
+
+    @property
+    def sure(self) -> bool:
+        """Nothing to gain from reading the row again."""
+        return self.match == EXACT and not self.quantity_unsure and not self.level_fixed
 
     @property
     def level_missing(self) -> bool:
@@ -189,6 +208,16 @@ class Catalogue:
     def read(self, text: str) -> Reading | None:
         """The reward a line of text names, or None when it names none (rune icons, the
         title, chat: such text is dropped and never kept)."""
+        reading = self._read(text)
+        if reading is None:
+            return None
+        m = _QUANTITY.match(text.strip())
+        if m is None:
+            return replace(reading, quantity_read=False)
+        number, fixed = _number(m.group(1))
+        return replace(reading, quantity_fixed=True) if fixed and number != 1 else reading
+
+    def _read(self, text: str) -> Reading | None:
         raw = text.strip()
         notes: list[str] = []
         quantity, rest = 1, raw

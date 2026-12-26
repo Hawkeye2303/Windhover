@@ -21,6 +21,8 @@ FILTERS = {"result": [{"id": "map_filters", "title": "Waystone Filters",
 ITEMS = {"result": [{"id": "map", "label": "Maps",
                      "entries": [{"type": "Waystone (Tier 15)"}, {"type": "Waystone (Tier 16)"}]}]}
 STATIC = {"result": [{"id": "Currency", "label": "Currency", "entries": [{"id": "divine"}]}]}
+STATS = {"result": [{"id": "explicit", "entries": [
+    {"id": "explicit.stat_1", "text": "# to maximum Life", "type": "explicit"}]}]}
 LEAGUES = {"result": [{"id": "Forbidden Rites", "realm": "poe2", "text": "Forbidden Rites"},
                       {"id": "HC Forbidden Rites", "realm": "poe2", "text": "HC Forbidden Rites"},
                       {"id": "Standard", "realm": "poe2", "text": "Standard"},
@@ -91,6 +93,63 @@ class TradeDataToolTests(unittest.TestCase):
             self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["filters.json", "meta.json"])
         self.assertIn("rate limited, retry in 60s", text)
         self.assertIn("the rest weren't requested", text)
+
+
+class OddListTests(unittest.TestCase):
+    """Review finding I: a list that arrived empty, cut short or in another shape replaced
+    the good one, and price checks stayed broken until a later update."""
+
+    def update(self, folder, items=ITEMS, leagues=LEAGUES):
+        return run(["--send"], ok(FILTERS), ok(fixture("trade_data_stats.json")), ok(items),
+                   ok(STATIC), ok(leagues), save=folder)
+
+    def saved(self, folder, name="items.json"):
+        return json.loads((Path(folder) / name).read_text(encoding="utf-8"))
+
+    def test_an_unusable_list_keeps_the_one_before(self):
+        odd = {"empty": {"result": []},
+               "a group that is text": {"result": ["maintenance"]},
+               "an entry that is text": {"result": [{"id": "map", "entries": ["x", "y"]}]},
+               "under half": {"result": [{"id": "map", "entries": [{"type": "Item 1"}]}]}}
+        full = {"result": [{"id": "map", "entries": [{"type": f"Item {n}"} for n in range(3)]}]}
+        for name, items in odd.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as d:
+                self.update(d, full)
+                before = self.saved(d, "meta.json")["items"]
+                status, requests, text = self.update(d, items)
+                self.assertEqual(self.saved(d), full)
+                self.assertEqual(self.saved(d, "meta.json")["items"], before)
+                self.assertEqual(len(requests), 5)            # the other lists still arrive
+                self.assertEqual(status, 1)
+                self.assertIn("Item types: ", text)
+                self.assertIn("The list from before is kept", text)
+                self.assertFalse(list(Path(d).glob("*.tmp")))
+
+    def test_an_unusable_first_list_is_not_saved(self):
+        with tempfile.TemporaryDirectory() as d:
+            status, _, text = self.update(d, {"result": []})
+            self.assertEqual(status, 1)
+            self.assertFalse((Path(d) / "items.json").exists())
+            self.assertIn("It wasn't saved", text)
+
+    def test_a_replaced_list_is_kept_beside_the_new_one(self):
+        more = {"result": [{"id": "map", "entries": [
+            *ITEMS["result"][0]["entries"], {"type": "Waystone (Tier 17)"}]}]}
+        with tempfile.TemporaryDirectory() as d:
+            self.update(d)
+            self.assertEqual(self.update(d, more)[0], 0)
+            self.assertEqual((self.saved(d), self.saved(d, "items.prev.json")), (more, ITEMS))
+            self.update(d, more)                              # no change: still the older one
+            self.assertEqual(self.saved(d, "items.prev.json"), ITEMS)
+            self.assertFalse((Path(d) / "stats.prev.json").exists())
+
+    def test_leagues_may_become_few(self):
+        """Leagues end: three of four gone is no sign of a cut list."""
+        few = {"result": [{"id": "Standard", "realm": "poe2"}]}
+        with tempfile.TemporaryDirectory() as d:
+            self.update(d)
+            self.assertEqual(self.update(d, leagues=few)[0], 0)
+            self.assertEqual(self.saved(d, "leagues.json"), few)
 
 
 class LeagueCheckTests(unittest.TestCase):

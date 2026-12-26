@@ -7,9 +7,10 @@ them (or, for the unrecognised lines, takes the heading's place).
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QLabel, QSizePolicy
+from PySide6.QtWidgets import QSizePolicy
 
 from .themes import Theme
+from .widgets import Label
 
 LINES = {
     "searching": "It That Searches…",      # above "Searching the trade site…"
@@ -43,7 +44,7 @@ def section_title(t: Theme, title: str, unknown: str) -> str:
     return LINES["unknown"] if t.voice and title == unknown else title
 
 
-class VoiceLine(QLabel):
+class VoiceLine(Label):
     """The voice line above the plain words: hidden while it has nothing to say (always in a
     theme without the voice). Big: centred and larger, above "No listings found."; small:
     beside "few listings"."""

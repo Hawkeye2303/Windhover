@@ -472,6 +472,39 @@ class RefusedHoldTests(unittest.TestCase):
         c.price_check(query, LEAGUE)
         self.assertEqual(len(transport.requests), 3)
 
+    def test_a_refusal_of_no_single_mod_holds_the_whole_league(self):
+        """Review finding F: a league the site no longer has refused every item's search, one
+        new 4xx per item. Another league goes at once."""
+        from windhover.pricing.trade import LEAGUE_HELD_TEXT, RefusedRecently
+        gone = {"error": {"code": 1, "message": "Resource not found"}}
+        c, transport, clock = client(ok(gone, SEARCH_LIMITS, status=404))
+        with self.assertRaises(TradeError) as first:
+            c.price_check(base_type_query("Corsair Cap"), LEAGUE)
+        self.assertTrue(first.exception.holds_league)
+        clock.t += 20
+        with self.assertRaises(RefusedRecently) as held:
+            c.price_check(base_type_query("Leather Cap"), LEAGUE)
+        self.assertEqual(len(transport.requests), 1)       # nothing sent
+        self.assertEqual(str(held.exception), LEAGUE_HELD_TEXT.format(seconds=40))
+        self.assertTrue(held.exception.league)
+        transport.responses += [ok(fixture("trade_search.json"), SEARCH_LIMITS),
+                                ok(fixture("trade_fetch.json"), FETCH_LIMITS)] * 2
+        c.price_check(base_type_query("Leather Cap"), "Standard")
+        clock.t += 40
+        c.price_check(base_type_query("Leather Cap"), LEAGUE)
+        self.assertEqual(len(transport.requests), 5)
+
+    def test_too_complex_holds_only_its_own_search(self):
+        c, transport, _clock = client(
+            ok({"error": {"code": 2, "message": "Query is too complex."}}, SEARCH_LIMITS,
+               status=400),
+            ok(fixture("trade_search.json"), SEARCH_LIMITS),
+            ok(fixture("trade_fetch.json"), FETCH_LIMITS))
+        with self.assertRaises(TradeError):
+            c.price_check(base_type_query("Corsair Cap"), LEAGUE)
+        c.price_check(base_type_query("Leather Cap"), LEAGUE)
+        self.assertEqual(len(transport.requests), 3)
+
     def test_a_changed_search_or_another_league_goes_at_once(self):
         c, transport, clock = client(ok(self.REFUSED, SEARCH_LIMITS, status=400),
                                      ok(fixture("trade_search.json"), SEARCH_LIMITS),

@@ -376,12 +376,18 @@
     ]
   },
   "pseudo": {
-    "_comment": "Pseudo totals computed from the item's matched lines, implicits included (trade text -> factor). VERIFIED by the user on the trade site (grey pseudo lines on listings, 2026-12-05; test cases): a two-element resistance line counts once per element (Cold and Lightning x2 in total Elemental), an element-and-chaos line counts once in total Elemental and twice in total Resistance, pure chaos resistance doesn't count in total Elemental, 'all Elemental Resistances' counts three times in total Elemental (and once in 'total to all Elemental Resistances'), flat '+# to maximum Energy Shield' on jewellery = total maximum Energy Shield; VERIFIED 2026-12-06 (Widowhail listing): negative values count (a rune's '-20% to all Elemental Resistances' = -60% total Elemental Resistance, x3 like positives), rune lines count, and '-20% to Chaos Resistance' isn't in total Elemental. A negative total (decided by the maintainer 2026-12-06) starts unticked, even 'lead', with a maximum slightly above it, and its lines keep their own defaults. Very likely but not checked directly: the chaos total on its own, and an ES implicit counting towards total maximum Energy Shield (resistance implicits do count). Ids and labels from the downloaded /data/stats pseudo list; every resistance/attribute/life/mana/ES line in /data/stats is a term. Order = order in the window. Default: shown only when it adds something (two or more lines, or a line other than the pseudo's own = first term), unticked. 'show_always': shown whenever the item has one of its lines, unticked. 'lead' (decided by the maintainer 2026-12-05): shown whenever the item has one of its lines, ticked like mods, and the lines it sums start unticked. 'requires': shown only when each listed pseudo also has a line on the item (total Resistance needs elemental and chaos; otherwise it equals one of them). Total attributes stays a default (unticked) pseudo on purpose: the mod rows cover the specific attribute. Flat ES on armour matches the '(Local)' stat, which is not a term: the Defences row covers it.",
+    "_comment": "Pseudo totals computed from the item's matched lines, implicits included (trade text -> factor). VERIFIED by the user on the trade site (grey pseudo lines on listings, 2026-12-05; test cases): a two-element resistance line counts once per element (Cold and Lightning x2 in total Elemental), an element-and-chaos line counts once in total Elemental and twice in total Resistance, pure chaos resistance doesn't count in total Elemental, 'all Elemental Resistances' counts three times in total Elemental (and once in 'total to all Elemental Resistances'), flat '+# to maximum Energy Shield' on jewellery = total maximum Energy Shield; VERIFIED 2026-12-06 (Widowhail listing): negative values count (a rune's '-20% to all Elemental Resistances' = -60% total Elemental Resistance, x3 like positives), rune lines count, and '-20% to Chaos Resistance' isn't in total Elemental. A negative total (decided by the maintainer 2026-12-06) starts unticked, even 'lead', with a maximum slightly above it, and its lines keep their own defaults. Very likely but not checked directly: the chaos total on its own, and an ES implicit counting towards total maximum Energy Shield (resistance implicits do count). Ids and labels from the downloaded /data/stats pseudo list; every resistance/attribute/life/mana/ES line in /data/stats is a term. Order = order in the window. Default: shown only when it adds something (two or more lines, or a line other than the pseudo's own = first term), unticked. 'show_always': shown whenever the item has one of its lines, unticked. 'lead' (decided by the maintainer 2026-12-05): shown whenever the item has one of its lines, ticked like mods, and the lines it sums start unticked. 'requires': shown only when each listed pseudo also has a line on the item (total Resistance needs elemental and chaos; otherwise it equals one of them). Total attributes stays a default (unticked) pseudo on purpose: the mod rows cover the specific attribute. Flat ES on armour matches the '(Local)' stat, which is not a term: the Defences row covers it. 'attribute' (1.0.15.30): what an attribute adds to this total, as the site counts it: per_point for each point of the pseudo named in 'total' (so its lines are listed once, there). 2 life per Strength and 2 mana per Intelligence: Path of Building 0.26.0 (PoE2 1.0), and VERIFIED on the site 2026-12-26 (docs/research/trade-api.md section 15). Only on an item with a life (mana) line of its own; the attribute's lines keep their own ticks.",
     "stats": [
       {
         "id": "pseudo.pseudo_total_life",
         "label": "+# total maximum Life",
         "lead": true,
+        "attribute": {
+          "total": "pseudo.pseudo_total_strength",
+          "name": "Strength",
+          "per_point": 2,
+          "gives": "life"
+        },
         "terms": {
           "# to maximum Life": 1
         }
@@ -530,6 +536,12 @@
       {
         "id": "pseudo.pseudo_total_mana",
         "label": "+# total maximum Mana",
+        "attribute": {
+          "total": "pseudo.pseudo_total_intelligence",
+          "name": "Intelligence",
+          "per_point": 2,
+          "gives": "mana"
+        },
         "terms": {
           "# to maximum Mana": 1
         }

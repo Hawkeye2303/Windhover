@@ -1,10 +1,68 @@
+import contextlib
+import io
 import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import tests  # noqa: F401  (adds src/ to sys.path)
 from windhover.config.settings import Settings
+
+
+class LockedFilesTests(unittest.TestCase):
+    """Review finding TB-3: another program holds both settings files while Windhover starts.
+    It took the defaults, and the next save wrote them over the user's settings."""
+
+    def start(self, folder, locked_reads):
+        """The settings loaded while the first `locked_reads` reads of each file fail."""
+        path = Path(folder) / "settings.json"
+        Settings(league="Standard", my_characters=["Testchar"]).save(path)
+        reads, real = {}, Path.read_text
+
+        def read_text(file, *args, **kwargs):
+            reads[file.name] = reads.get(file.name, 0) + 1
+            if reads[file.name] <= locked_reads and file.name.startswith("settings"):
+                raise PermissionError(13, "used by another process")
+            return real(file, *args, **kwargs)
+        with mock.patch.object(Path, "read_text", read_text), \
+                mock.patch("time.sleep") as slept:
+            settings = Settings.load(path)
+        self.assertLessEqual(sum(call.args[0] for call in slept.call_args_list), 2.0)
+        return path, settings
+
+    def test_a_short_lock_is_waited_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, settings = self.start(folder, 3)
+            self.assertEqual((settings.league, settings.my_characters), ("Standard", ["Testchar"]))
+            settings.save(path)
+            self.assertFalse((Path(folder) / "backups").exists())
+
+    def test_a_longer_lock_keeps_a_copy_before_the_first_save(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path, settings = self.start(folder, 10 ** 6)
+            self.assertEqual(settings.my_characters, [])       # the defaults, for this start
+            held = PermissionError(13, "used by another process")
+            with mock.patch("shutil.copy2", side_effect=held), \
+                    mock.patch.object(Path, "replace", side_effect=held), \
+                    contextlib.redirect_stderr(io.StringIO()), self.assertRaises(OSError):
+                settings.save(path)                            # still held: nothing written
+            settings.save(path)
+            copies = sorted((Path(folder) / "backups").glob("settings*.json"))
+            self.assertTrue(copies)
+            for copy in copies:
+                self.assertEqual(json.loads(copy.read_text(encoding="utf-8"))["my_characters"],
+                                 ["Testchar"], copy.name)
+            settings.league = "Hardcore"
+            settings.save(path)                                # only before the first save
+            self.assertEqual(sorted((Path(folder) / "backups").glob("settings*.json")), copies)
+
+    def test_a_first_start_makes_no_copy_and_does_not_wait(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch("time.sleep") as slept:
+            path = Path(folder) / "settings.json"
+            Settings.load(path).save(path)
+            slept.assert_not_called()
+            self.assertFalse((Path(folder) / "backups").exists())
 
 
 class SettingsTests(unittest.TestCase):
@@ -58,6 +116,23 @@ class SettingsTests(unittest.TestCase):
         for odd in ("fast", 3, None, ""):
             self.path.write_text(json.dumps({"trade_pacing": odd}), encoding="utf-8")
             self.assertEqual(Settings.load(self.path).trade_pacing, "standard", odd)
+
+    def test_the_runeshape_time_limit_with_a_backup_before_its_format(self):
+        """1.0.15.41: `runeshape_close_seconds`, 20 by default, 5 to 120; the settings files
+        are copied once before the first save that adds it."""
+        self.path.parent.mkdir(parents=True)
+        self.path.write_text(json.dumps({"league": "Standard"}), encoding="utf-8")
+        s = Settings.load(self.path)
+        self.assertEqual(s.runeshape_close_seconds, 20)
+        s.save(self.path)
+        backups = list((self.path.parent / "backups").glob("*before-1.0.15.41*"))
+        self.assertTrue(backups)
+        self.assertNotIn("runeshape_close_seconds",
+                         json.loads(backups[0].read_text(encoding="utf-8")))
+        for given, read in ((45, 45), (1, 5), (9999, 120), ("soon", 20)):
+            self.path.write_text(json.dumps({"runeshape_close_seconds": given}),
+                                 encoding="utf-8")
+            self.assertEqual(Settings.load(self.path).runeshape_close_seconds, read, given)
 
     def test_missing_file_gives_defaults(self):
         s = Settings.load(self.path)
@@ -343,6 +418,22 @@ class SettingsTests(unittest.TestCase):
         Settings.load(self.path).save(self.path)           # nothing left to drop or back up
         self.assertEqual((self.path.parent / "error.log").read_text(encoding="utf-8"), before)
         self.assertEqual(len(list((self.path.parent / "backups").glob("*before-1.0.0.36*"))), 2)
+
+    def test_the_unreleased_runes_key_is_dropped(self):
+        """`price_total_runes` was in the settings files of 1.0.15.32 to 1.0.15.50 only."""
+        self.user_settings()
+        side = self.path.with_name("settings.full.json")
+        for target in (self.path, side):
+            data = json.loads(target.read_text(encoding="utf-8"))
+            data["price_total_runes"] = False
+            target.write_text(json.dumps(data), encoding="utf-8")
+        loaded = Settings.load(self.path)
+        self.assertEqual(loaded.hotkey_hideout, "F6")
+        self.assertFalse(hasattr(loaded, "price_total_runes"))
+        loaded.save(self.path)
+        for target in (self.path, side):
+            self.assertNotIn("price_total_runes", json.loads(target.read_text(encoding="utf-8")))
+        self.assertEqual(Settings.load(self.path), loaded)
 
     def test_a_key_only_in_the_side_copy_is_dropped_too(self):
         self.user_settings()

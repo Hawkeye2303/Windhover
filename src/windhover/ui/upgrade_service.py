@@ -252,7 +252,8 @@ class UpgradeService:
             self.search_job = None
             self.last_refused = refused(exc)   # a held search (RefusedRecently) isn't one:
             self.last_error = exc              # nothing was sent, _problem_text says why
-            on_failed(refusal_text(exc, summary) + HELD_NOTE if self.last_refused
+            held = LEAGUE_HELD_NOTE if getattr(exc, "holds_league", False) else HELD_NOTE
+            on_failed(refusal_text(exc, summary) + held if self.last_refused
                       else app._problem_text(exc))
 
         self.search_job = app._run_job(work, lambda _g, text: on_progress(text), done, failed)
@@ -423,6 +424,10 @@ def measure_of_compare(raw: dict):
 HELD_NOTE = " The same search isn't sent again for a minute; changing a filter makes a new one."
 """Added to a refusal (1.0.6.2): the trade client holds a refused search for a minute
 (pricing.trade.REFUSED_HOLD_SECONDS), so a Search of it within that minute sends nothing."""
+LEAGUE_HELD_NOTE = (" Nothing more is searched in this league for a minute. If it happens "
+                    "again, the league may have ended or the trade data may be out of date: "
+                    "Settings → Update trade data.")
+"""The same when the refusal may be the league's (`TradeError.holds_league`, 1.0.15.15)."""
 
 
 def refusal_text(exc, filters: str) -> str:

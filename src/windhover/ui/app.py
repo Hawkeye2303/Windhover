@@ -33,6 +33,7 @@ from . import app_icon, festive, theme, themes
 from .overlay import OverlayWindow
 from .tray import Tray
 from .view_model import OverlayNote, build_view
+from .widgets import back_on_screen, restore
 
 POLL_MS = 1000
 POINT_SAVE_S = 30.0
@@ -62,20 +63,36 @@ UNKNOWN_STAT_TEXT = ("The trade site didn't accept this mod right now: \u201c{na
                      "is usually a short hiccup on the site. Search again in a minute, or "
                      "untick it and search now.")
 """A 400 "Unknown stat provided: <id>"; the mod's row is highlighted, never unticked."""
+NOT_COPIED, NOT_COMPARED = "Not copied for Path of Building", "Not compared"
+UNREADABLE_LISTING = f"{APP_NAME} can't read this listing's item."
+PRICE_KEY_REPLACED = ("You pressed another hotkey before this item was copied. Press the price "
+                      "key again.")
+PRICE_CHECK_ERROR = "Couldn't read this item (details in error.log)"
+UNKNOWN_ITEM_TEXT = (f"{APP_NAME} doesn't know this item yet, so there is nothing to search by. "
+                     "<a href='update-trade'>Update trade data</a>, or tick a modifier.")
+"""A search with no name, type, category or stat filter would find any item at all: never
+sent (1.0.15.14)."""
 UNKNOWN_STAT_AGAIN = (" It refused this mod more than 10 minutes ago too, so the downloaded "
                       "trade data may be out of date: <a href='update-trade'>Update trade "
                       "data</a>")
 """Added when the same stat is refused again more than UPDATE_OFFER_SECONDS after its first
 refusal: one click, never started by itself."""
-REJECTED_TEXT = ("The trade site didn't accept this search ({said}). The same search can be "
-                 "sent again in a minute; changing a filter makes a new search.")
-"""Any other refusal by the site itself (a 4xx other than 429)."""
+REJECTED_TEXT = ("The trade site didn't accept this search ({said}). Nothing more is searched "
+                 "in this league for a minute. If it happens again, the league may have ended "
+                 "or the downloaded trade data may be out of date: "
+                 "<a href='update-trade'>Update trade data</a>")
+"""Any other refusal by the site itself (a 4xx other than 429): it may be the league, so the
+whole league is held (`TradeError.holds_league`)."""
 REPEAT_TEXT = ("The trade site didn't accept this exact search a moment ago: it can be sent "
                "again in {seconds} s. Changing a filter makes a new search.")
 """A Search of a query refused less than REFUSED_HOLD_SECONDS ago: nothing is sent."""
 KEY_HOOK_STOPPED = "Keyboard helper stopped: hotkeys may also reach the game."
 """Shown on the overlay, in the tray tooltip and on the main window's status line when the
 keyboard hook helper ended by itself and isn't restarted (v0.46.7, review C-1)."""
+LOG_LOOK_S = 10.0
+"""No Client.txt at the start: a chosen path is looked at again this often (1.0.15.19)."""
+LOG_SEARCH_S = 60.0
+"""The same with no path chosen: the search reads the registry and Steam's files."""
 LOG_SILENT_S = 180.0
 """The PoE2 window open this long while Client.txt hasn't grown at all since it appeared:
 the game isn't writing to that file (v0.46.12, replacing v0.46.9's 2 minutes in front)."""
@@ -169,6 +186,7 @@ class OverlayApp:
         self._point_clock = time.monotonic
         self._note_clock = time.monotonic   # the overlay's information note (INFO_NOTE_S)
         self._point_saved_at: float | None = None
+        self._log_looked_at: float | None = None   # when Client.txt was last looked for
         self.live: LiveTracking | None = None
         self.status = ""
         self.startup = startup if startup is not None else StartWithWindows()
@@ -236,6 +254,7 @@ class OverlayApp:
         # fix/unknown-stat: every 4xx counts toward GGG's invalid-request threshold, so a
         # query the site refused is never sent again from that window (its price check)
         self._search_key = None   # (league, query key) of the running Search
+        self._rune_limits = ()   # its limits a listing must reach without runes (1.0.15.36)
         self._refused_until: dict[tuple, float] = {}   # such keys -> monotonic end of hold
         self._stat_first_refused: dict[str, float] = {}   # stat id -> monotonic time
         self._trade_update_note = False   # the price window shows the update's progress
@@ -485,6 +504,22 @@ class OverlayApp:
         self.status = ""
         self.start_character_scan(path)
 
+    def _look_for_log(self) -> None:
+        """No Client.txt yet (the game not installed, its drive not ready at the start):
+        looked for again on the refresh tick, a chosen path every LOG_LOOK_S, the automatic
+        search (the registry and Steam's files) every LOG_SEARCH_S. Found: tracking starts
+        as at a start, with the catch-up."""
+        now = self._note_clock()
+        if self._log_looked_at is None:
+            self._log_looked_at = now
+        wait = LOG_LOOK_S if self.settings.client_txt else LOG_SEARCH_S
+        if now - self._log_looked_at < wait:
+            return
+        self._log_looked_at = now
+        self.start_tracking()
+        if self.live is not None:
+            self.start_catch_up()
+
     def start_hotkeys(self) -> None:
         """(Re)create the hotkeys from settings. They only exist while PoE2 is in front."""
         from ..hotkeys import copy as copy_keys   # Settings → Diagnostics (1.0.0.43)
@@ -572,11 +607,14 @@ class OverlayApp:
 
     def _hotkey_action_done(self, action: str, result) -> None:
         """Called by the hotkey manager right after an action ran from a key press."""
-        if self._runeshape is not None:   # any of this tool's hotkeys closes the labels
-            self._runeshape.close("hotkey")
+        if self._runeshape is not None:   # the price key closes its labels
+            self._runeshape.hotkey_pressed(action)
         if action in ("price_check", "build_compare", "loot_copy"):
             if action == "price_check":
                 self._price_key_pressed()
+            elif (self.price_window is not None and self.price_window.reading
+                  and self.price_window.isVisible()):   # its press's wait ends here
+                self._price_copy_failed(PRICE_KEY_REPLACED)
             # result: CopyStarted (sequence number before). One waiter for both keys: one
             # read per press at most, and the text goes to this press's window only
             self.copy_waiter().start(result, action)
@@ -642,25 +680,43 @@ class OverlayApp:
             pick_unique(window.view, name)
         except ValueError:
             return
-        window.show_view(window.view, self.pricing_league(),
-                         search_ready=self._search_job is None)
+        running = self._search_job is not None   # the unique picked before this one's
+        window.show_view(window.view, self.pricing_league(), search_ready=not running)
+        if running:
+            window.set_search_state(False, False, "The previous search is still running.")
+            window.results.show_notice("The previous search is still running: press Search "
+                                       "when it has finished.", calm=True)
+            return
         self._pick_search = True
         self.run_search()
         if self._search_job is None:   # not started (busy, league, contact): no flag left
             self._pick_search = False
 
     def choose_another_unique(self) -> None:
-        """"Choose another": back to the picker; nothing is sent."""
+        """"Choose another": back to the picker; nothing is sent. The picked unique's search,
+        still running or done, belongs to it alone: its listings never show again."""
         from .price_view import unpick_unique
         window = self.price_window
         if window is None or window.view is None:
             return
+        self._price_generation += 1
+        self._price_check = None
         unpick_unique(window.view)
         window.show_view(window.view, self.pricing_league(),
                          search_ready=self._search_job is None)
         self.update_budget()
 
     def show_price_check(self, text: str) -> bool:
+        """`_show_price_check`; an error in it is written to error.log and said in the
+        window, which would otherwise stay on "Reading the item…"."""
+        try:
+            return self._show_price_check(text)
+        except Exception:
+            traceback.print_exc()
+            self._price_copy_failed(PRICE_CHECK_ERROR)
+            return False
+
+    def _show_price_check(self, text: str) -> bool:
         """Parse the copied text and show it in the price window. A text that isn't an item
         opens the window with "Not recognised: <its first line>" (v0.76.12; it closed the
         window before). True if an item was shown."""
@@ -750,8 +806,10 @@ class OverlayApp:
         press then shows "Not recognised: <first line>", v0.79.7; the other sources say so
         themselves)."""
         from ..items import ItemParseError, parse_item
+        from ..items.parser import drop_invisible
         from ..pob.rules import item_class_of, load_rules, wearable
         from .compare_window import price_of_listing, price_of_text
+        text = drop_invisible(text)   # no icon characters for PoB (1.0.15.34)
         try:
             item = parse_item(text)
         except ItemParseError:
@@ -818,9 +876,11 @@ class OverlayApp:
         clipboard. `fill`/`ticked`: from the Build page's upgrade search (v0.47.0)."""
         from .listing_compare import listing_item_text
         cached = None if fill or ticked is not None else self._listing_compares.get(listing.id)
-        if cached is not None:
-            self._show_listing_result(listing, *cached)
-            return
+        if cached is not None:      # only for the build it was worked out with (another
+            comparer, _problem = self.pob_comparer()    # set or DPS skill, saved in PoB)
+            if comparer is not None and cached[2] == comparer.state_key():
+                self._show_listing_result(listing, *cached[:2])
+                return
         from .compare_window import price_of_listing
         text, why = listing_item_text(listing.item)
         if why:
@@ -926,21 +986,22 @@ class OverlayApp:
 
         def work():
             from ..pob.engine import outdated_warning
+            key = comparer.state_key()
             result = comparer.compare(text, cancelled)
             loaded = comparer.loaded
             return (result, loaded.info if loaded is not None else None,
-                    outdated_warning(comparer.pob_folder), comparer.working_state())
+                    outdated_warning(comparer.pob_folder), comparer.working_state()), key
 
         self._pob_submit("compare_all", work,
-                         lambda payload: self._compare_all_done(gen, listing, text, payload),
+                         lambda answer: self._compare_all_done(gen, listing, text, *answer),
                          lambda exc: self._compare_all_failed(gen, listing, exc))
 
-    def _compare_all_done(self, gen: int, listing, text: str, payload) -> None:
+    def _compare_all_done(self, gen: int, listing, text: str, payload, key) -> None:
         from .listing_compare import cell_of
         state = self._compare_all
         if state is None or state["gen"] != gen or self.price_window is None:
             return
-        self._listing_compares[listing.id] = (text, payload)
+        self._listing_compares[listing.id] = (text, payload, key)
         results = self.price_window.results
         results.set_cell(listing.id, cell_of(payload[0]))
         state["done"] += 1
@@ -1540,6 +1601,7 @@ class OverlayApp:
         import math
         import time
         from ..pricing.prices import CX_TABLE, PriceError
+        from .rune_listings import limits as rune_limits
         window, item = self.price_window, self.price_item
         busy = self.trade_busy_reason()
         if busy and window is not None and self._search_job is None:   # another trade job
@@ -1566,15 +1628,20 @@ class OverlayApp:
             window.results.show_notice(window.view.range_problem())
             return
         query = self._current_query()
+        if query.finds_anything:   # a new item in none of the lists, nothing ticked
+            window.results.show_notice(UNKNOWN_ITEM_TEXT, rich=True, calm=True)
+            return
         key = (league, query.key())
         held = self._refused_left(key)
         if held > 0:   # fix/unknown-stat: never the same refused query within its hold
+            from ..pricing.trade import LEAGUE_HELD_TEXT
+            text = LEAGUE_HELD_TEXT if (league, None) in self._refused_until else REPEAT_TEXT
             window.results.show_placeholder("")
-            window.results.show_notice(REPEAT_TEXT.format(seconds=math.ceil(held)),
-                                       calm=True)
+            window.results.show_notice(text.format(seconds=math.ceil(held)), calm=True)
             self.update_budget()
             return
         self._search_key = key
+        self._rune_limits = rune_limits(window.view)
         trade, cache = self.trade_client(), self.price_cache()
         by = "price check: picker" if self._pick_search else "price check: Search"
 
@@ -1695,13 +1762,20 @@ class OverlayApp:
         catalogue = self.exchange_catalogue()
         names = catalogue.currencies if catalogue is not None else {}
         rows = result_rows(check.listings, datetime.now(timezone.utc),
-                           converter(rates, config, names))
+                           converter(rates, config, names), self._rune_check())
         self.price_window.results.show_results(check.search.total, rows,
                                                estimate_text(rows, rates, config),
                                                cached=check.from_cache)
         self.price_window.results.set_compare_available(self.listings_comparable())
         self._price_check, self._price_rates = check, rates
         self._more_state()   # 1.0.2.7: the next 10 only on "Load 10 more"
+
+    def _rune_check(self):
+        """What a listing has without its runes when it passes the shown search only with
+        them (1.0.15.36, ui/rune_listings.py); None with the Runes switch on or not shown."""
+        from .rune_listings import only_with_runes
+        limits, stats = self._rune_limits, self.trade_stats()
+        return (lambda listing: only_with_runes(listing.item, limits, stats)) if limits else None
 
     # ---- more listings of the shown search (v0.77.0) ----
 
@@ -1712,6 +1786,7 @@ class OverlayApp:
         window, check = self.price_window, self._price_check
         if window is None or check is None:
             return
+        import html
         from .result_view import missing_note
         results = window.results
         shown, total = len(results.result_rows), check.search.total
@@ -1724,7 +1799,8 @@ class OverlayApp:
             return f"{text}. {gone}" if gone else text
 
         if problem:
-            results.set_more(f"{problem} <a href='more'>Try again</a>", True)
+            results.set_more(f"{html.escape(problem, quote=False)} "
+                             "<a href='more'>Try again</a>", True)
         elif check.more and self.trade_blocked("fetch"):   # 1.0.2.4: no button during a
             results.set_more(line(f"Showing {shown} of {total:,}"), False)   # block
         elif check.more:   # v0.79.16: a button at the end of the list, never a scroll
@@ -1738,6 +1814,16 @@ class OverlayApp:
             results.set_more(line(f"All {shown} listings shown"), False)
         else:
             results.set_more(gone, False)
+        if self._filters_changed():   # while the search or the "Load 10 more" ran, or
+            results.mark_stale()      # before a block's end offered the next ten again
+
+    def _filters_changed(self) -> bool:
+        """The price window's filters no longer make the search whose listings are shown."""
+        from ..pricing.query_builder import RangeError
+        try:
+            return self._search_key != (self.pricing_league(), self._current_query().key())
+        except RangeError:
+            return True
 
     def load_more_listings(self) -> bool:
         """The next listings of the shown search, one fetch of 10, on a worker thread, only
@@ -1788,7 +1874,8 @@ class OverlayApp:
             catalogue = self.exchange_catalogue()
             names = catalogue.currencies if catalogue is not None else {}
             rows = result_rows(new, datetime.now(timezone.utc),
-                               converter(self._price_rates, config, names))
+                               converter(self._price_rates, config, names),
+                               self._rune_check())
             results = self.price_window.results
             everything = results.result_rows + rows
             results.append_results(rows, estimate_text(everything, self._price_rates, config))
@@ -1839,13 +1926,17 @@ class OverlayApp:
         invites it: no "Press Search to try again", only the site's reason. An unknown stat
         is named and its row highlighted, never unticked (a valid stat was refused for about
         half a minute: docs/price-checker.md); refused again more than UPDATE_OFFER_SECONDS
-        after the first time, the notice offers Update trade data (one click)."""
+        after the first time, the notice offers Update trade data (one click). A refusal that
+        names no mod and isn't "too complex" may be the league's (ended, renamed): every
+        search of that league is held, with the same offer (1.0.15.15)."""
         import html
         import time
         window = self.price_window
         now = time.monotonic()
         if self._search_key is not None:
             self._refused_until[self._search_key] = now + REFUSED_HOLD_SECONDS
+            if exc.holds_league:
+                self._refused_until[(self._search_key[0], None)] = now + REFUSED_HOLD_SECONDS
         window.results.show_placeholder("")
         stat = exc.unknown_stat
         if stat:
@@ -1864,17 +1955,19 @@ class OverlayApp:
             said = f"HTTP {exc.status}"
             if exc.site_message.strip():
                 said += f": {exc.site_message.strip().rstrip('.')}"
-            window.results.show_notice(REJECTED_TEXT.format(said=said), calm=True)
+            window.results.show_notice(
+                REJECTED_TEXT.format(said=html.escape(said, quote=False)), rich=True, calm=True)
         self.update_budget()   # the countdown on Search
 
     def _refused_left(self, key) -> float:
-        """Seconds until a refused query (league, query key) may be sent again; 0 if it may.
-        Ended holds are dropped."""
+        """Seconds until a refused query (league, query key) may be sent again, or any query
+        of its league while that is held; 0 if it may. Ended holds are dropped."""
         import time
         now = time.monotonic()
         for k in [k for k, until in self._refused_until.items() if until <= now]:
             del self._refused_until[k]
-        return max(0.0, self._refused_until.get(key, 0.0) - now)
+        return max(0.0, self._refused_until.get(key, 0.0) - now,
+                   self._refused_until.get((key[0], None), 0.0) - now)
 
     def _shown_query_held(self) -> float:
         """The hold left on the query the price window's filters make now (0: none)."""
@@ -2098,7 +2191,10 @@ class OverlayApp:
             return self.trade_client().exchange_url(league)
         if window.view.range_problem():   # 1.0.3.1: never a search with min above max
             return None
-        return self.trade_client().open_in_browser_url(self._current_query(), league)
+        query = self._current_query()
+        if query.finds_anything:
+            return None
+        return self.trade_client().open_in_browser_url(query, league)
 
     def _current_query(self):
         """The trade query for the price window's current rows, chips and buyout mode."""
@@ -2123,6 +2219,10 @@ class OverlayApp:
         elif (self.price_window is not None and self.price_window.view is not None
               and self.price_window.view.range_problem()):
             self.price_window.results.show_notice(self.price_window.view.range_problem())
+        elif (self.price_window is not None and self.price_window.view is not None
+              and not self.price_window.view.picking and self.price_item is not None
+              and self._current_query().finds_anything):
+            self.price_window.results.show_notice(UNKNOWN_ITEM_TEXT, rich=True, calm=True)
 
     # ---- one listing on the trade site (v0.46.0, pricing/listing_link.py) ----
 
@@ -2280,7 +2380,9 @@ class OverlayApp:
         (one write for the click). Works with the game closed: no hotkey, no game check."""
         inbox = self.browser_inbox()
         listing = inbox.clicked_listing(message)
+        failed = NOT_COPIED if message["type"] == "copy" else NOT_COMPARED
         if listing is None:
+            self._browser_click_failed(failed, UNREADABLE_LISTING)
             self._browser_changed(listings=False)
             return
         if message["type"] == "copy":
@@ -2288,9 +2390,19 @@ class OverlayApp:
             return
         inbox.add_history(message["league"], listing)
         self._compare_near = self.browser_window_rect()
-        self.compare_listing(listing)
-        self._compare_near = None
+        try:
+            self.compare_listing(listing)
+        except Exception as exc:   # noqa: BLE001  (odd data from the site, as for a copy)
+            print(f"compare: odd data from the site ({type(exc).__name__})", file=sys.stderr)
+            self._browser_click_failed(failed, UNREADABLE_LISTING)
+        finally:
+            self._compare_near = None
         self._browser_changed()
+
+    def _browser_click_failed(self, title: str, text: str) -> None:
+        """The extension's button already says "Copied" or "Sent" (it hears only that the
+        app has the message): a Windows notification says that nothing came of it."""
+        self.tray.notify("browser", title, text)
 
     def browser_window_rect(self):
         """The browser window in front, as a rectangle in Qt's coordinates (its size and
@@ -2319,9 +2431,11 @@ class OverlayApp:
             text = to_pob_text(listing_text(listing.item))
         except ListingTextError as exc:
             print(f"copy for PoB: not copied ({exc})", file=sys.stderr)
+            self._browser_click_failed(NOT_COPIED, UNREADABLE_LISTING)
             return False
         except Exception:   # noqa: BLE001  (odd data from the site, review C-1: not copied)
             print("copy for PoB: not copied (odd data from the site)", file=sys.stderr)
+            self._browser_click_failed(NOT_COPIED, UNREADABLE_LISTING)
             return False
         write = self.clipboard_write
         if write is None:
@@ -2329,7 +2443,11 @@ class OverlayApp:
         if self._clipboard_owner is None:   # Windows wants an owner window: ours, never shown
             from PySide6.QtWidgets import QWidget
             self._clipboard_owner = QWidget()
-        return bool(write(int(self._clipboard_owner.winId()), text))
+        if write(int(self._clipboard_owner.winId()), text):
+            return True
+        self._browser_click_failed(NOT_COPIED, "Another program was using the clipboard. "
+                                               "Click Copy for PoB again.")
+        return False
 
     def _open_upgrade_panel(self):
         """The Find upgrades panel when it is open (also behind the browser), else None."""
@@ -2478,7 +2596,8 @@ class OverlayApp:
         view = build_price_view(item, None, self.trade_stats(),
                                 mods_ticked=self.settings.price_mods_ticked,
                                 site=self.site_lists(),
-                                req_level_ticked=self.settings.price_req_level_ticked)
+                                req_level_ticked=self.settings.price_req_level_ticked,
+                                runes=window.view.runes)
         new = next((r for r in view.rows
                     if r.section == row.section and r.text == row.text), None)
         if new is None:   # it merged with another row of the same stat: show it all anew
@@ -2527,6 +2646,8 @@ class OverlayApp:
             self.price_window.changed.connect(self.update_budget)
             results.listings_replaced.connect(lambda: self.cancel_compare_all(forget=True))
             self.price_window.closed.connect(self.cancel_compare_all)
+        if not self.price_window.isVisible():
+            back_on_screen(self.price_window)
         return self.price_window
 
     def _update_names_from_window(self) -> None:
@@ -2555,6 +2676,8 @@ class OverlayApp:
 
     def refresh(self) -> None:
         self._note_window_state()
+        if self.live is None:
+            self._look_for_log()
         if self.live is not None and not self.settings.league:
             # no league chosen: runs take the dated league running when they start, also
             # after the app has been running across a league start (v0.25.0)
@@ -2568,6 +2691,8 @@ class OverlayApp:
                 traceback.print_exc()
                 self.status = f"Tracking error: {exc}"
             self._save_point()
+            if self._runeshape is not None:   # another area: its prices are of the last one
+                self._runeshape.check_area()
             # Yule's in-game garlands may twinkle over the game only in town or hideout
             self.festive.set_quiet_area(self.live.tracker.location_category
                                         in (AreaCategory.TOWN, AreaCategory.HIDEOUT))
@@ -2683,7 +2808,7 @@ class OverlayApp:
         version in a run."""
         if self._update_job is not None or self._update_download is not None:
             return False
-        if periodic and self._update_clock() < self._update_retry_at:
+        if (periodic or from_start) and self._update_clock() < self._update_retry_at:
             return False
         from .update_jobs import UpdateCheckJob
         repository = self.update_repository()
@@ -2699,6 +2824,8 @@ class OverlayApp:
             self._update_job = None
             if j.retry_at is not None:   # a 403/429: nothing before the time it gave
                 self._update_retry_at = max(self._update_retry_at, j.retry_at)
+                self.settings.update_retry_at = self._update_retry_at   # over a restart too
+                self.settings.save(self.settings_path)
             answered = not j.message
             if answered or not periodic:
                 self.update_checked = True
@@ -2745,6 +2872,9 @@ class OverlayApp:
         check now and then one every 10 minutes; with it off, as before: only with "Check for
         updates once a day at start" on and a day gone since the last check that answered."""
         from ..updater import due
+        saved = self.settings.update_retry_at   # GitHub's wait from before this start
+        if saved - self._update_clock() < 86400:   # (further off: a wrong clock, ignored)
+            self._update_retry_at = max(self._update_retry_at, saved)
         if self.settings.update_check_periodic:
             if self.check_for_updates(from_start=True):
                 return True
@@ -3129,10 +3259,10 @@ class OverlayApp:
         """At start, before live tracking's first poll: read the part of Client.txt after
         the saved point on a worker thread (catch_up.py); _catch_up_finished writes what is
         missing. Never blocks: the check, the measuring and the read all run there."""
-        if self._catch_up_started:
+        if self._catch_up_started or self.live is None:   # no log yet: when it turns up
             return
         self._catch_up_started = True
-        if not self.settings.catch_up_on_start or self.live is None:
+        if not self.settings.catch_up_on_start:
             return
         self._run_catch_up(self.settings.log_point, None)
 
@@ -4388,6 +4518,11 @@ class OverlayApp:
             self._runeshape.close("setting")
         return ""
 
+    def set_runeshape_close_seconds(self, seconds: int) -> None:
+        """Settings: the Runeshape prices' time limit (1.0.15.41; from the next press on)."""
+        self.settings.runeshape_close_seconds = int(seconds)
+        self.settings.save(self.settings_path)
+
     def set_runeshape_save_crops(self, on: bool) -> None:
         """Settings: save each found panel's crop to userdata/ocr_debug/ (the last 20)."""
         self.settings.runeshape_save_crops = bool(on)
@@ -4495,8 +4630,11 @@ class OverlayApp:
         self.settings.overlay_visible = visible
         self.settings.save(self.settings_path)
         if visible:
+            shown = self.window.isVisible()
             self.window.show()
             self.refresh()
+            if not shown:       # now it has its size
+                back_on_screen(self.window)
         else:
             self.window.hide()
         if self.main_window is not None:
@@ -4536,6 +4674,7 @@ class OverlayApp:
             from .main_window import MainWindow   # imported and built only on first open
             self.main_window = MainWindow(self)
             self.festive.main_window(self.main_window, self.main_window.garland_room)
+        restore(self.main_window)
         self.main_window.show()
         self.main_window.raise_()
         self.main_window.activateWindow()

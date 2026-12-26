@@ -659,6 +659,8 @@ class RegexPage(QWidget):
             if twin is not None:
                 answer = self.ask_duplicate(twin)
                 if answer == "open":
+                    # not saved over this entry's own regex when the other one opens
+                    self.regex.setPlainText(self.store.get(self.current_id).regex)
                     self.select_entry(twin.id)
                     return False
                 if answer != "save":

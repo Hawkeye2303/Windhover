@@ -5,11 +5,16 @@ The panel's title is faint decorative lettering that the recogniser can't read r
 so the panel is found from its rows instead: the reward texts are right-aligned, so their
 right edges line up, and they stand in one column. Every distance is measured in text
 heights, so any resolution, game UI scale and DPI work alike.
+
+Two rows that line up are a panel. One readable row alone could be any text on the screen (a
+loot label on the ground says "3x Exalted Orb" too), so it counts only when it stands on the
+panel's paper strip (1.0.15.42, runeshape/strip.py, looked at in the same picture).
 """
 import statistics
+from collections.abc import Callable
 from dataclasses import dataclass
 
-from .rewards import Catalogue, Reading
+from .rewards import CLOSE, EXACT, WEAK, Catalogue, Reading
 
 
 @dataclass(frozen=True)
@@ -70,10 +75,63 @@ class Panel:
                 self.bottom + h)
 
 
-def find_panel(lines: list[OcrLine], catalogue: Catalogue) -> Panel | None:
-    """The panel's rows, top to bottom, or None when the lines don't form one."""
-    layout = catalogue.settings.layout
+def find_panel(lines: list[OcrLine], catalogue: Catalogue,
+               on_strip: Callable[[float, float, float], bool] | None = None) -> Panel | None:
+    """The panel's rows, top to bottom, or None when the lines don't form one. on_strip
+    (right edge, middle, text height) says whether a line stands on the panel's paper; with
+    it a panel of one row, or with one readable row, is found too."""
     read = [(line, catalogue.read(line.text)) for line in lines if line.text.strip()]
+    panel = _column_panel(read, catalogue.settings.layout)
+    if panel is None and on_strip is not None:
+        panel = _strip_panel(read, catalogue.settings.layout, on_strip)
+    return panel
+
+
+def _strip_panel(read, layout: dict, on_strip) -> Panel | None:
+    """A panel with fewer than min_rows readable rows: the lines on paper strips that share
+    a right edge, at least one of them a known reward; the others are shown as "?"."""
+    on_paper = [(line, r) for line, r in read
+                if (r is not None or _looks_like_reward_text(line.text))
+                and line.h > 0 and on_strip(line.right_of(r), line.middle, line.h)]
+    known = [(line, r) for line, r in on_paper if r is not None]
+    if not known:
+        return None
+    line, reading = known[0]
+    h, edge = line.h, line.right_of(reading)
+    rows = _longest_run([(l, r) for l, r in on_paper
+                         if abs(l.right_of(r) - edge) <= layout["edge_tolerance"] * h],
+                        h, layout, keep=line)
+    return Panel(tuple(Row(l, r) for l, r in rows), edge, h)
+
+
+def merged(first: Panel | None, second: Panel | None) -> Panel | None:
+    """Two readings of one picture (1.0.15.42): each row as the one that read it better has
+    it, and the rows only one of them found."""
+    if first is None or second is None:
+        return first or second
+    h = first.text_height
+    if abs(first.right - second.right) > 2 * h:   # not the same column: the longer one
+        return max(first, second, key=lambda p: len(p.rows))
+    rows = list(first.rows)
+    for row in second.rows:
+        same = next((i for i, r in enumerate(rows)
+                     if abs(r.line.middle - row.line.middle) <= h), None)
+        if same is None:
+            rows.append(row)
+        elif _sureness(row.reading) > _sureness(rows[same].reading):
+            rows[same] = row
+    return Panel(tuple(sorted(rows, key=lambda r: r.line.middle)), first.right, h)
+
+
+def _sureness(reading: Reading | None) -> tuple:
+    if reading is None:
+        return (0,)
+    return (1, {WEAK: 0, CLOSE: 1, EXACT: 2}[reading.match], not reading.quantity_unsure,
+            not reading.level_missing, not reading.level_fixed)
+
+
+def _column_panel(read, layout: dict) -> Panel | None:
+    """At least min_rows rewards in one column."""
     matched = [(line, r) for line, r in read if r is not None]
     if len(matched) < layout["min_rows"]:
         return None
@@ -119,9 +177,12 @@ def find_panel(lines: list[OcrLine], catalogue: Catalogue) -> Panel | None:
     return Panel(tuple(ordered), edge, h)
 
 
-def _longest_run(group, h: float, layout: dict):
+def _longest_run(group, h: float, layout: dict, keep: OcrLine | None = None):
     """The longest run of lines, top to bottom, whose neighbours are step_min to step_max
-    text heights apart (one column of rows)."""
+    text heights apart (one column of rows); keep: the run that holds this line."""
+    def key(run):
+        return (keep is None or any(line is keep for line, _ in run), len(run))
+
     group = sorted(group, key=lambda item: item[0].middle)
     best, run = [], []
     for item in group:
@@ -130,9 +191,9 @@ def _longest_run(group, h: float, layout: dict):
             if step < layout["step_min"]:
                 continue   # the same row read twice, or a line inside it: keep the first
             if step > layout["step_max"]:
-                best, run = max(best, run, key=len), []
+                best, run = max(best, run, key=key), []
         run.append(item)
-    return max(best, run, key=len)
+    return max(best, run, key=key)
 
 
 def _looks_like_reward_text(text: str) -> bool:

@@ -36,6 +36,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
+from ...hotkeys.clipboard import MAX_TEXT_CHARS
 from ...pob import all_stats, item_kind
 from .. import kit
 from ..inventory import (
@@ -158,7 +159,7 @@ class PasteField(QPlainTextEdit):
     def insertFromMimeData(self, source) -> None:   # noqa: N802
         text = source.text() if source.hasText() else ""
         self.clear()
-        self.pasted.emit(text)
+        self.pasted.emit(text[:MAX_TEXT_CHARS])   # as much as a copied item (1.0.15.4)
 
 
 class _BuildRow(QFrame):
@@ -1218,8 +1219,9 @@ class BuildPage(QWidget):
         sets = dict(details.sets)
         sets[key] = {"item_set": self.item_set, "skill_set": self.skill_set,
                      "spec": self.tree}[key].currentData()
-        same = all(str(sets.get(k)) == str(details.file_sets.get(k)) for k in details.file_sets)
-        self.app.set_pob_sets(None if same else sets)
+        # only what differs: the others follow the file when another is made active in PoB
+        sets = {k: v for k, v in sets.items() if str(v) != str(details.file_sets.get(k))}
+        self.app.set_pob_sets(sets or None)
         self.refresh_pob()
 
     # ---- gear ----

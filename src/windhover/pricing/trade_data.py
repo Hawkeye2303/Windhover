@@ -14,6 +14,8 @@ names the site uses. They come from GGG's own trade API, not from game files. Sa
 downloaded.
 """
 import json
+import shutil
+import tempfile
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -87,6 +89,37 @@ def _some(items: Iterable[str], n: int = 3) -> str:
     return ", ".join(items[:n]) + (f" and {len(items) - n} more" if len(items) > n else "")
 
 
+def _count(kind: str, data) -> int:
+    """How many entries of a list the app can use, read with the loaders the price checks
+    use; 0 when it is empty or they can't read it (another shape)."""
+    from .exchange_ids import ExchangeCatalogue
+    from .site_lists import SiteLists
+    from .stat_match import TradeStats
+    try:
+        if kind == "stats":
+            TradeStats.from_data(data)
+        elif kind == "static":
+            ExchangeCatalogue.from_data(data)
+        elif kind in ("items", "filters"):
+            with tempfile.TemporaryDirectory() as folder:
+                (Path(folder) / f"{kind}.json").write_text(json.dumps(data), encoding="utf-8")
+                SiteLists.from_folder(Path(folder))
+        return len(entries(kind, data))
+    except (AttributeError, TypeError, ValueError, KeyError):
+        return 0
+
+
+def _refused(kind: str, had: int, count: int) -> str:
+    """Why a list that arrived isn't used ("" = it is): nothing usable in it, or under half
+    of the one before (leagues do end, so not for them)."""
+    if count and (kind == "leagues" or count * 2 >= had):
+        return ""
+    what = f"only {count} of {had} arrived" if count else "what arrived can't be used"
+    return (f"{LABELS[kind]}: {what}. "
+            + ("The list from before is kept" if had else "It wasn't saved")
+            + "; try the update again later.")
+
+
 def compare(kind: str, old: Mapping | None, new: Mapping) -> ListChange:
     new_entries = entries(kind, new)
     if old is None:
@@ -101,7 +134,7 @@ def compare(kind: str, old: Mapping | None, new: Mapping) -> ListChange:
 class DataResult:
     changes: list[ListChange] = field(default_factory=list)
     error: str = ""
-    """Why the run stopped early ('' = all lists arrived)."""
+    """Why the run stopped early, or which list wasn't used ('' = all lists are in place)."""
     leagues: list[str] = field(default_factory=list)
     """The site's PoE2 league ids (empty if that list didn't arrive)."""
     league_check: list[str] = field(default_factory=list)
@@ -136,7 +169,8 @@ def download(client: TradeClient, save_dir: Path, *,
              report: Callable[[float, str], None] = lambda f, t: None,
              cancelled: Callable[[], bool] = lambda: False,
              now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)) -> DataResult:
-    """One GET per list, in KINDS order; each is saved as soon as it arrives."""
+    """One GET per list, in KINDS order; each is saved as soon as it arrives, the list it
+    replaces kept as <kind>.prev.json. One the app couldn't use is not saved (`_refused`)."""
     save_dir.mkdir(parents=True, exist_ok=True)
     meta_path = save_dir / "meta.json"
     try:
@@ -144,6 +178,7 @@ def download(client: TradeClient, save_dir: Path, *,
     except (OSError, ValueError):
         meta = {}
     result = DataResult()
+    kept: list[str] = []
     for n, kind in enumerate(KINDS):
         if cancelled():
             raise DataCancelled()
@@ -162,6 +197,14 @@ def download(client: TradeClient, save_dir: Path, *,
             old = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else None
         except (OSError, ValueError):
             old = None
+        had = _count(kind, old) if old is not None else 0
+        if problem := _refused(kind, had, _count(kind, data)):
+            kept.append(problem)
+            continue
+        if not had:
+            old = None   # nothing usable in it: as if there were none
+        elif old != data:
+            shutil.copyfile(path, save_dir / f"{kind}.prev.json")
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         tmp.replace(path)
@@ -174,5 +217,6 @@ def download(client: TradeClient, save_dir: Path, *,
         if kind == "leagues":
             result.leagues = parse_leagues(data)
             result.league_check = league_check(result.leagues, our_leagues)
+    result.error = "\n".join([*kept, *([result.error] if result.error else [])])
     report(1.0, "Done.")
     return result

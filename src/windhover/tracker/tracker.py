@@ -91,6 +91,10 @@ class Tracker:
         self.last_session: Session | None = None
         self.current_run: Run | None = None
 
+        self.areas_entered = 0
+        """Areas entered since the start (the same one again counts too): the Runeshape
+        prices close when it moves (1.0.15.41)."""
+
         self._location: _Location | None = None
         # Session time is counted up to _time_since (None = no open session). While an
         # area's loading line is awaited (_loading_from = when the area was entered),
@@ -143,6 +147,7 @@ class Tracker:
             self._ensure_session(t, partial=True)
             match event:
                 case ev.AreaEntered():
+                    self.areas_entered += 1
                     self._enter_area(event)
                 case ev.LoadingScreenFinished():
                     self._set_area_name(event.area_name)

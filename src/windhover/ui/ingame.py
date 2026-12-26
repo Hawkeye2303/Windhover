@@ -114,6 +114,20 @@ def frame_path(rect: QRectF, t: Theme) -> QPainterPath:
     return path
 
 
+def fill_shape(p: QPainter, path: QPainterPath, t: Theme, alpha: float) -> None:
+    """The in-game background in a small shape without a frame (the Runeshape tabs): the
+    theme's fill, and Breach's stone over it (`frame_art`)."""
+    colour = QColor(t.panel_fill)
+    colour.setAlphaF(alpha)
+    p.fillPath(path, colour)
+    if t.frame_art == "stone":
+        from . import breach
+        p.save()
+        p.setOpacity(0.9 * alpha)
+        p.fillPath(path, breach.tile_brush("stone"))
+        p.restore()
+
+
 def paint_frame(p: QPainter, rect: QRectF, t: Theme, opacity: float = 1.0,
                 fill: str | None = None, edge: str | None = None) -> None:
     """The window's background and edge (see the module text). `rect` in widget pixels.
@@ -264,6 +278,7 @@ QPushButton[role="link"]:hover {{ color: {t.text}; }}
 #valueChoice:checked {{ color: {t.text}; border-color: {t.ring_dim}; background: {chip_on}; }}
 #resultRow {{ border-radius: {t.radius_control}px; }}
 #resultRow:hover {{ background: {hover}; }}
+#resultRow[withRune="true"] QLabel:enabled {{ color: {t.help}; }}
 QScrollArea, #body {{ background: transparent; border: none; }}
 QScrollBar:vertical {{ background: transparent; width: 6px; margin: 0px; }}
 QScrollBar::handle:vertical {{ {styles.handle_fill(t, t.edge)}; border-radius: 3px; min-height: 24px; }}

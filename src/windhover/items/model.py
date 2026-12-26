@@ -101,6 +101,8 @@ class Item:
     mods: list[Mod] = field(default_factory=list)
     flags: set[str] = field(default_factory=set)
     """corrupted, twice_corrupted, mirrored, sanctified, fractured, unidentified, unusable."""
+    flavour: tuple[str, ...] = ()
+    """A unique's flavour text, its section's lines (1.0.15.55): never a mod, never reported."""
     unrecognised: list[str] = field(default_factory=list)
     """Text the parser kept but couldn't place (v0.25.4): an unknown property name, a line
     that looks like data in a section it would otherwise skip, an unknown flag or modifier

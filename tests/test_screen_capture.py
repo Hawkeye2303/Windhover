@@ -322,7 +322,7 @@ class SampleTests(unittest.TestCase):
         """What the user expects of each panel: random uniques grey and never best; the
         quantity multiplied; the gem without its level "level ?" and never best."""
         from windhover.runeshape.rewards import EXCHANGE
-        from windhover.runeshape.value import BAD, NONE, finish, mark_best, priced, unpriced
+        from windhover.runeshape.value import BAD, NONE, mark_best, priced, unpriced
         from tests.test_runeshape import CONFIG, RULES, quote, table
         pictures = {p.stem: p for p in self.samples()}
         t = table()
@@ -332,7 +332,6 @@ class SampleTests(unittest.TestCase):
             rows = [priced(r, [quote(0.01)] * (1 if not r.reading.level_missing else 2), t,
                            CONFIG, RULES) if r.reading.kind == EXCHANGE else unpriced(r)
                     for r in panel.rows]
-            finish(rows, t, CONFIG)
             mark_best(rows)
             values[stem] = rows
         uniques = values["2-random-uniques"]
@@ -356,7 +355,7 @@ class SampleTests(unittest.TestCase):
         values = [unpriced(r) for r in panel.rows]
         self.assertEqual(len(values), 8)
         self.assertTrue(all((v.text, v.colour) == ("not on exchange", NONE) for v in values))
-        self.assertIsNone(mark_best(values))
+        self.assertEqual(mark_best(values), [])
         self.assertEqual(values[0].reasons[0], "Verisium Pile isn't traded on the Currency Exchange.")
         for v in values[1:3]:
             self.assertEqual(v.reasons[:2], ["Support gem: traded on the trade site, not the "
@@ -371,7 +370,7 @@ class SampleTests(unittest.TestCase):
         sample with its prices and colours as shown: six Ancient Runes priced in exalted,
         "Unique Jewellery" not on the exchange, Best on the most valuable row that isn't red
         (Shattering, 3.2 ex, yellow: Discovery's 4.2 and Detonation's 4.0 were red)."""
-        from windhover.runeshape.value import BAD, NONE, WARN, finish, mark_best, priced, unpriced
+        from windhover.runeshape.value import BAD, NONE, WARN, mark_best, priced, unpriced
         from tests.test_runeshape import CONFIG, RULES, quote, table
         panel = self.read(self.samples_by_stem()["6-ancient-runes"], 1.0)
         t = table()   # 1 divine = 400 exalted
@@ -379,13 +378,111 @@ class SampleTests(unittest.TestCase):
         values = [priced(r, [quote(ex / 400, volume)], t, CONFIG, RULES)
                   for r, (ex, volume) in zip(panel.rows, shown)]
         values.append(unpriced(panel.rows[6]))
-        finish(values, t, CONFIG)
         mark_best(values)
         self.assertEqual([v.text for v in values],
-                         ["1.7 ex", "4.2 ex", "3.2 ex", "2.0 ex", "3.0 ex", "4.0 ex",
+                         ["1.7 ex", "4.2 ex", "3.2 ex", "2 ex", "3 ex", "4 ex",
                           "not on exchange"])
         self.assertEqual([v.colour for v in values], [BAD, BAD, WARN, BAD, WARN, BAD, NONE])
         self.assertEqual([v.best for v in values], [False, False, True] + [False] * 4)
+
+    def rebuilt(self, stem: str, keep: tuple[int, ...], smudge: int | None = None):
+        """A sample's panel with only the rows in `keep`, moved to the top; the rest covered
+        with the panel's own empty paper. smudge: that row's text made unreadable."""
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QColor, QImage, QPainter
+        picture = self.samples_by_stem()[stem]
+        middles = [r.line.middle for r in self.read(picture, 1.0).rows]
+        left, right, step = {"3-orbs-gems-runes": (36, 414, 36),
+                             "6-ancient-runes": (32, 531, 47.4)}[stem]
+        source = QImage(str(picture)).convertToFormat(QImage.Format.Format_ARGB32)
+        image, width, half = source.copy(), right - left, step / 2
+        p = QPainter(image)
+        for place, i in enumerate(keep):
+            p.drawImage(QRect(left, round(middles[0] + place * step - half), width, round(step)),
+                        source, QRect(left, round(middles[i] - half), width, round(step)))
+        y, end = round(middles[0] + len(keep) * step - half), round(middles[-1] + half) + 2
+        while y < end:
+            h = min(60, end - y)
+            p.drawImage(QRect(left, y, width, h), source, QRect(left, end + 4, width, h))
+            y += h
+        if smudge is not None:   # strokes over the letters, the paper round them untouched
+            middle = round(middles[0] + smudge * step)
+            for x in range(right - 150, right - 8, 7):
+                p.fillRect(QRect(x, middle - 5, 4, 9), QColor("#5b4c39"))
+        p.end()
+        return image
+
+    WINDOWS = {"3-orbs-gems-runes": 819, "6-ancient-runes": 1080}
+    """The height of the game's window each sample was taken from: the panel scales with it."""
+
+    def read_image(self, image, scale: float):
+        from PySide6.QtCore import Qt
+        from windhover.screen import ocr
+        from windhover.ui.runeshape import read_frame
+        image = image.scaled(round(image.width() * scale), round(image.height() * scale),
+                             Qt.AspectRatioMode.IgnoreAspectRatio,
+                             Qt.TransformationMode.SmoothTransformation)
+        frame = Frame(image.width(), image.height(), pixels(image))
+        return read_frame(frame, CATALOGUE, Settings.load(), ocr.recognize)[1]
+
+    def test_panels_of_1_2_3_and_6_rows_at_common_window_sizes(self):
+        """1.0.15.42: panels rebuilt from real ones (720p, 1080p, 1440p, 4K). One row was
+        never found; with two, a quantity or both rows could get lost."""
+        for stem, order in (("3-orbs-gems-runes", (0, 1, 3)), ("6-ancient-runes", (3, 0, 2, 1, 4, 5))):
+            rows = self.expected(self.samples_by_stem()[stem])["rows"]
+            for count in (1, 2, 3, 6):
+                if count > len(order):
+                    continue
+                keep = order[:count]
+                image = self.rebuilt(stem, keep)
+                for height in (720, 1080, 1440, 2160):
+                    with self.subTest(stem, rows=count, window=height):
+                        panel = self.read_image(image, height / self.WINDOWS[stem])
+                        self.assertIsNotNone(panel)
+                        self.assertEqual([[r.reading.name, r.reading.quantity, r.reading.level,
+                                           r.reading.kind] if r.reading else None
+                                          for r in panel.rows], [rows[i] for i in keep])
+
+    def test_one_unreadable_row_of_two_keeps_the_others_price(self):
+        for bad in (0, 1):
+            image = self.rebuilt("3-orbs-gems-runes", (1, 3), smudge=bad)
+            for height in (1080, 1440):
+                with self.subTest(bad=bad, window=height):
+                    panel = self.read_image(image, height / 819)
+                    self.assertIsNotNone(panel)
+                    good = ("Mind Rune", "Uncut Skill Gem")[bad]
+                    self.assertIn(good, [r.reading.name for r in panel.rows if r.reading])
+
+    def test_a_loot_label_is_never_taken_for_a_panel_of_one_row(self):
+        """One reward's name alone, as a label on the ground: light on dark, and dark on a
+        light box as loot filters colour it, up to paper's own colour."""
+        from PySide6.QtCore import QPointF, QRectF
+        from PySide6.QtGui import QColor, QFont, QGlyphRun, QImage, QPainter, QRawFont
+        from windhover.screen import ocr
+        scene = QImage(str(self.samples_by_stem()["1-vaal-relic-no-panel"])).convertToFormat(
+            QImage.Format.Format_ARGB32)
+        raw = QRawFont(str(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts" / "georgia.ttf"),
+                       16, QFont.HintingPreference.PreferNoHinting)
+        names = 0
+        for box, ink in (("#1a1512", "#aa9e82"), ("#d9caa6", "#2a1d10"), ("#ffffff", "#b00000")):
+            image = scene.copy()
+            glyphs = raw.glyphIndexesForString("3x Exalted Orb")
+            advances = [a.x() for a in raw.advancesForGlyphIndexes(glyphs)]
+            p = QPainter(image)
+            p.fillRect(QRectF(192, 296, sum(advances) + 16, 26), QColor(box))
+            p.setPen(QColor(ink))
+            run = QGlyphRun()
+            run.setRawFont(raw)
+            run.setGlyphIndexes(glyphs)
+            run.setPositions([QPointF(200 + sum(advances[:i]), 315) for i in range(len(glyphs))])
+            p.drawGlyphRun(QPointF(0, 0), run)
+            p.end()
+            for scale in (1.0, 1080 / 819):
+                with self.subTest(box=box, scale=round(scale, 2)):
+                    self.assertIsNone(self.read_image(image, scale))
+            names += any(CATALOGUE.read(line.text) is not None for line in
+                         ocr.recognize(pixels(image), image.width(), image.height()))
+        self.assertGreater(names, 0)   # the name itself was readable
 
     def samples_by_stem(self) -> dict:
         return {p.stem: p for p in self.samples()}

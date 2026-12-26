@@ -7,6 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..config.paths import DATA_DIR
+from ..items.parser import ItemParseError, drop_invisible, parse_item, plain_spaces
 
 DATA = DATA_DIR / "pob.json"
 SEPARATOR = "--------"
@@ -46,10 +47,19 @@ def load_rules(path: Path = DATA) -> PobRules:
 
 
 def item_class_of(text: str) -> str | None:
-    for line in text.replace("\r", "").split("\n")[:3]:
+    for line in drop_invisible(text).replace("\r", "").split("\n")[:3]:
         if line.startswith("Item Class: "):
             return line[len("Item Class: "):].strip()
     return None
+
+
+def _flavour_of(text: str) -> list[str]:
+    if "Rarity: Unique" not in text:
+        return []
+    try:
+        return list(parse_item(text).flavour)
+    except ItemParseError:
+        return []
 
 
 def to_pob_text(text: str, rules: PobRules | None = None) -> str:
@@ -58,12 +68,14 @@ def to_pob_text(text: str, rules: PobRules | None = None) -> str:
     PoB reads the game's advanced copy itself: the `{ Prefix Modifier "…" (Tier: 1) — … }`
     headers, roll ranges ("45(40-50)"), "(rune)"/"(implicit)" markers and the flags. This
     only removes what PoB would wrongly read as a modifier or as the item's name: the
-    "You cannot use this item" warning, help sentences, and on flasks and charms the lines
+    "You cannot use this item" warning, help sentences, a unique's flavour text (1.0.15.55:
+    PoB took a line with a colon in it for a modifier), and on flasks and charms the lines
     describing what they do. The header dashes are left as the game writes them (" — "):
     PoB then reads the affix name but no tags, so it applies no catalyst bonus on top of a
     value that already has it (checked in tests: PoB's values equal the copy's)."""
     rules = rules or load_rules()
-    lines = [line.rstrip() for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
+    # 1.0.15.34: without the game's icon characters, which PoB wouldn't match
+    lines = [plain_spaces(line) for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")]
     sections: list[list[str]] = [[]]
     for line in lines:
         if line.strip() == SEPARATOR:
@@ -71,8 +83,11 @@ def to_pob_text(text: str, rules: PobRules | None = None) -> str:
         elif line.strip():
             sections[-1].append(line.strip())
     item_class = item_class_of(text)
+    flavour = _flavour_of(text)
     cleaned: list[list[str]] = []
     for section in sections:
+        if flavour and section == flavour:
+            continue
         kept = [l for l in section if not any(p.search(l) for p in rules.drop_lines)]
         if kept and all(any(p.search(l) for p in rules.help_text) for l in kept):
             continue

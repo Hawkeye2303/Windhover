@@ -41,7 +41,7 @@ from . import kit, theme, themes
 from .styles import main_qss
 from .hotkey_lines import TOOL_LINES
 from .pages.reads import TRADE_SITE_NOTE
-from .widgets import DropDown
+from .widgets import DropDown, restore
 
 STEPS = ("Welcome", "Game data", "League", "The game's log", "Character names",
          "Path of Building", "Your tools", "Done")
@@ -58,8 +58,9 @@ WHAT = ("{app} runs beside Path of Exile 2: it tracks your maps and sessions fro
         "exchange rates.").format(app=APP_NAME)
 RULES = ("{app} never reads the game's memory or its network traffic, nor your screen unless "
          "you turn on the Runeshape option (Settings → Hotkeys). It reads the game's log file, "
-         "reads the clipboard only right after your own key press and contacts websites only "
-         "when you ask it to; the page "
+         "reads the clipboard only right after your own key press, contacts websites when you "
+         "ask it to and looks for a new version on GitHub by itself (About turns that off); "
+         "the page "
          "“What this tool reads” lists every file, key and website.").format(app=APP_NAME)
 DOWNLOAD = "Download trade data and item names"
 DOWNLOAD_LINE = ("Downloads the trade site's lists and the item names, waiting for the sites' "
@@ -108,6 +109,7 @@ def bring_to_front(window: QWidget) -> None:
     """Shown, raised and activated. Windows lets a program take the front only when the user
     just acted for it (started it, clicked its notification or tray icon), which is when this
     runs; never while the game is in front."""
+    restore(window)
     window.show()
     window.raise_()
     window.activateWindow()

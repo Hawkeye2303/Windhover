@@ -768,6 +768,47 @@ if UiTestCase is not None:
             self.turn(app)
             self.assertEqual(len(app.update_transport.requests), sent + 1)
 
+        def test_githubs_wait_is_kept_over_a_restart(self):
+            """Review finding E: the time a 403/429 gave was forgotten at a restart, and the
+            check at start went at once."""
+            app = self.periodic_app()
+            app.start_daily_update_check()
+            self.wait(app)
+            app.update_transport.routes[self.api()] = answer(
+                403, headers={"X-RateLimit-Reset": str(int(self.clock[0]) + 3000),
+                              "X-RateLimit-Remaining": "0"})
+            self.turn(app)
+            over = self.clock[0] + 3000
+            self.assertEqual(self.saved().update_retry_at, over)
+            app.quit()
+
+            def restarted(at):
+                again = self.periodic_app()
+                self.clock[0] = at
+                return again
+            for periodic in (True, False):
+                with self.subTest(periodic=periodic):
+                    again = restarted(over - 2900)
+                    again.settings.update_check_periodic = periodic
+                    again.settings.update_last_check = ""        # the daily check is due
+                    self.assertFalse(again.start_daily_update_check())
+                    self.wait(again)
+                    self.assertEqual(again.update_transport.requests, [])
+                    if periodic:                                 # goes when the wait is over
+                        self.assertEqual(again._update_timer.interval(), 2900 * 1000)
+                    again.quit()
+            again = restarted(over)
+            self.assertTrue(again.start_daily_update_check())
+            self.wait(again)
+            self.assertEqual(len(again.update_transport.requests), 1)
+
+        def test_a_kept_wait_far_in_the_future_is_ignored(self):
+            """The PC's clock was wrong when it was saved: never checked again otherwise."""
+            app = self.periodic_app()
+            app.settings.update_retry_at = self.clock[0] + 30 * 86400
+            self.assertTrue(app.start_daily_update_check())
+            self.wait(app)
+
         def test_a_network_error_waits_for_the_next_turn(self):
             app = self.periodic_app()
             app.start_daily_update_check()

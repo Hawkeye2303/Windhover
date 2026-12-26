@@ -84,12 +84,11 @@ class Theme:
     # ---- in-game windows ----
     panel_fill: str = ""          # the in-game windows' background (faded by the opacity setting)
     field: str = "box"            # in-game number fields: "box" or "underline" (v0.35.0)
-    label_good: str = "#4fe098"   # the Runeshape labels' confidence colours (1.0.1.50): small
-    label_warn: str = "#ffd23f"   # text over the game, so plainly green, yellow and red; the
-    label_bad: str = "#ff695e"    # softer good / warn / bad (Yule's coral and amber) read
-                                  # alike there, the maintainer's in-game test of 2026-12-16;
-                                  # green leans to emerald so it stays apart from the red
-                                  # for colour-blind eyes too (tests/test_runeshape_ui.py)
+    label_good: str = "#4fe098"   # the Runeshape prices' confidence colours (1.0.1.50): small
+    label_warn: str = "#ffdb4d"   # text over the game, so plainly green, yellow and red, the
+    label_bad: str = "#ff7466"    # same in every theme; apart for colour-blind eyes, readable
+                                  # on Breach's lit stone, the red apart from Yule's accent
+                                  # (1.0.15.48, tests/test_runeshape_ui.py ColourTests)
     # ---- the logo (v0.40.0) ----
     logo_ink: str = ""            # the logo on a light background (a light taskbar or tray);
                                   # on dark ones it is the accent

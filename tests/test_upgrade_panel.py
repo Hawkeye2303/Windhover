@@ -5,6 +5,7 @@ are compared with the build by themselves (locally), a new search drops the old
 comparisons; the runes and quality switches reach PoB and mark the result; no build, an
 empty slot and an empty result say so calmly."""
 import os
+import time
 import json
 import unittest
 
@@ -77,6 +78,20 @@ class Transport(RoutingTransport):
         if "currency-exchange" in url:
             return ok({"next_change_id": 0, "markets": []})
         raise AssertionError(f"unexpected request: {url}")
+
+
+class HeldTransport(Transport):
+    """A trade site that answers only while `open` is set."""
+
+    def __init__(self, *args):
+        import threading
+        super().__init__(*args)
+        self.open = threading.Event()
+        self.open.set()
+
+    def send(self, method, url, headers, body):
+        self.open.wait(30)
+        return super().send(method, url, headers, body)
 
 
 class PanelBase(PobWindowBase):
@@ -860,18 +875,21 @@ class ThreePartsTests(PanelBase):
         self.assertEqual(named, [card.name])
         self.assertEqual(self.transport.requests, [])
 
-    def test_gold_needs_a_little_more_than_1920_for_three_columns(self):
+    def test_gold_has_three_columns_at_1920_with_the_windows_fonts_only(self):
         """Merged in 1.0.0.30: Gold, the default theme since 1.0.0, has a sidebar (236 px)
-        where Blue and Violet have a rail, so at 1920 × 1080 its parts' room (1588 px) is
-        17 px short of the wide rule (both least widths, 470 × 1.2 for the results, the
-        gaps): 1 | 2 on top, the results below, Search pinned. The same on the branch;
-        the rule (docs/plan-find-upgrades.md 3.1) is one for every theme."""
+        where Blue and Violet have a rail, so at 1920 × 1080 its parts' room is 1588 px. The
+        wide rule (both least widths, 470 × 1.2 for the results, the gaps) asks for 1566
+        with the Windows fonts, as the app draws: three columns. The suite's own letters are
+        boxes, wider, and need 17 px more than there is: 1 | 2 on top, the results below,
+        Search pinned. The rule (docs/plan-find-upgrades.md 3.1) is one for every theme."""
+        from PySide6.QtGui import QFontDatabase
         from tests.layout_check import settle
         self.main_theme = "gold"
         app, panel = self.open()
         self.ranked(app, panel)
         window = app.main_window
-        for size, kind in (((1920, 1080), "medium"), ((2560, 1440), "wide"),
+        full = "wide" if QFontDatabase.families() else "medium"
+        for size, kind in (((1920, 1080), full), ((2560, 1440), "wide"),
                            ((1024, 640), "narrow")):
             window.resize(*size)
             settle()
@@ -1632,6 +1650,122 @@ class MixesTests(PanelBase):
         self.assertEqual(self.transport.count("/fetch/"), len(
             [u for u in requests if "/fetch/" in u]) + 1)
         self.assertEqual(self.transport.count("/search/"), 2)
+
+    # ---- an answer that comes after the panel moved on (review finding BB-4) ----
+
+    def held_search(self):
+        """The panel on Ring 2 with a trade site whose answers can be held back
+        (`self.transport.open`)."""
+        app, panel = self.open(transport=HeldTransport(self._ok(search_answer(n=40))))
+        self.ranked(app, panel)
+        return app, panel
+
+    def answered(self, app, panel):
+        self.transport.open.set()
+        self.settle(app, panel, lambda: app.upgrade_service().search_job is None
+                    and app._pob_job is None and not app._pob_tasks)
+
+    def kept(self, app, panel, slot):
+        service = app.upgrade_service()
+        return service.mixes(service.targets(panel.details)[slot])
+
+    def test_a_search_answered_after_another_slot_was_picked_stays_with_its_slot(self):
+        app, panel = self.held_search()
+        self.transport.open.clear()
+        panel.search_button.click()
+        panel.open_for("Gloves")
+        self.answered(app, panel)
+        self.assertEqual(panel.target.slot, "Gloves")
+        self.assertEqual(panel.listings, [])                   # the ring's aren't gloves
+        self.assertIsNone(panel.shown_mix)
+        self.assertTrue(panel.search_button.isEnabled())
+        self.assertIn("Ring 2", panel.search_note.text())
+        self.assertEqual(self.kept(app, panel, "Gloves"), [])
+        kept = self.kept(app, panel, "Ring 2")
+        self.assertEqual([len(m.listings) for m in kept], [10])
+        self.assertEqual(kept[0].mode, "normal")
+        requests = list(self.transport.requests)               # back to the ring: its row
+        panel.open_for("Ring 2")
+        panel.show_mix(kept[0])
+        self.compared(app, panel)
+        self.assertEqual(self.transport.requests, requests)
+
+    def test_the_list_isnt_built_again_for_every_compared_listing(self):
+        """Review finding BB-9: each of the ten comparisons rebuilt the whole list, the
+        longer the slower; now at most four times a second, and once at the end."""
+        app, panel = self.open(transport=Transport(self._ok(search_answer(n=40))))
+        self.ranked(app, panel)
+        built = []
+        refill = panel._refill
+
+        def counted():
+            built.append(sum(r.measure is not None for r in panel.listings))
+            refill()
+        panel._refill = counted
+        panel.search_button.click()
+        started = time.monotonic()
+        self.compared(app, panel)
+        took = time.monotonic() - started
+        self.assertEqual(built[-1], 10)                 # the last one has them all
+        self.assertLessEqual(len(built), 4 + took / 0.25)
+        self.assertLess(len(built), 10)
+        self.assertFalse(panel.refill_timer.isActive())
+        from windhover.ui.upgrade_panel import ListingRow
+        rows = [w for w in panel.list_box.findChildren(ListingRow) if not w.isHidden()]
+        self.assertEqual(len(rows) + panel.hidden_worse(), 10)
+
+    def test_the_slot_picked_again_keeps_its_own_stats(self):
+        """Review finding BB-1: a slot already measured, another one picked, the first again
+        before that was measured: the other slot's stats landed under the first one."""
+        app, panel = self.open(mode="slowbuild")
+        self.ranked(app, panel)
+        names = [r.candidate.text for r in panel.stat_results]
+        panel.open_for("Gloves")
+        panel.open_for("Ring 2")
+        self.settle(app, panel, lambda: app._pob_job is None and not app._pob_tasks)
+        self.assertEqual(panel.target.slot, "Ring 2")
+        self.assertEqual([r.candidate.text for r in panel.stat_results], names)
+        self.assertNotIn("Cancelled", panel.stats_status.text())
+        panel.open_for("Gloves")                               # and still measured on a pick
+        self.ranked(app, panel)
+        self.assertNotEqual([r.candidate.text for r in panel.stat_results], names)
+
+    def test_ten_more_while_comparing_leave_no_listing_uncompared(self):
+        """Review findings BB-3 and G: "Load 10 more" dropped the comparisons still waiting."""
+        app, panel = self.open(mode="slowbuild",
+                               transport=Transport(self._ok(search_answer(n=40))))
+        self.ranked(app, panel)
+        panel.search_button.click()
+        self.settle(app, panel, lambda: len(panel.listings) == 10
+                    and any(r.measure is not None for r in panel.listings))
+        waiting = [r for r in panel.listings if r.measure is None]
+        self.assertTrue(waiting)                               # still comparing
+        panel.more_results.click()
+        self.settle(app, panel, lambda: len(panel.listings) == 20
+                    and app._pob_job is None and not app._pob_tasks)
+        self.assertEqual([r for r in panel.listings if r.measure is None and not r.problem], [])
+
+    def test_ten_more_go_to_the_search_they_were_asked_for(self):
+        app, panel = self.held_search()
+        self.searched(app, panel, 3)
+        first = panel.shown_mix
+        self.searched(app, panel, 5)
+        second = panel.shown_mix
+        self.transport.open.clear()
+        panel.more_results.click()
+        panel.show_mix(first)
+        self.answered(app, panel)
+        self.assertIs(panel.shown_mix, first)
+        self.assertEqual((len(first.listings), first.more_fetches), (10, 0))
+        self.assertEqual((len(second.listings), second.more_fetches), (20, 1))
+        self.assertEqual(len(second.rows), 20)
+        self.assertTrue(panel.more_results.isEnabled())
+        self.transport.open.clear()                            # and with another slot
+        panel.more_results.click()
+        panel.open_for("Gloves")
+        self.answered(app, panel)
+        self.assertEqual(panel.listings, [])
+        self.assertEqual(len(first.listings), 20)
 
     def test_the_best_by_value_is_marked(self):
         app, panel = self.open()

@@ -105,6 +105,18 @@ class GoalTests(unittest.TestCase):
         self.assertEqual(goals.broken_floors(goal, {}), [])
         self.assertEqual(goals.default_floor("FireMaximumHitTaken", BEFORE), 9000.0)
 
+    def test_a_rule_at_the_builds_own_value_isnt_broken_by_the_fields_rounding(self):
+        """Review finding BB-6: the rule's field keeps 6 decimals (whole numbers from a
+        million up), so half of the fractional values made a rule a hair above the build:
+        a listing that changes nothing then broke it."""
+        for value, saved in ((49202.66666666667, 49202.666667), (50717.384615384615, 50717.384615),
+                             (1234567.5678, 1234568.0), (2000000.4, 2000000.0)):
+            goal = goals.Goal("dps", floors=(goals.Floor("TotalEHP", saved),))
+            self.assertEqual(goals.broken_floors(goal, {"TotalEHP": value}), [], value)
+        for value, saved in ((49202.6, 49202.666667), (1234567.0, 1234568.0)):   # really lower
+            goal = goals.Goal("dps", floors=(goals.Floor("TotalEHP", saved),))
+            self.assertEqual(len(goals.broken_floors(goal, {"TotalEHP": value})), 1, value)
+
     def test_settings_round_trip_and_bad_data(self):
         goal = Goal("custom", [Part("TotalEHP", "high")], [Floor("Life", 1800.0)],
                     [AlwaysStat("explicit.stat_1", "+# to maximum Life", 50.0)])

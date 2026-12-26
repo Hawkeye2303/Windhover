@@ -27,6 +27,7 @@ from datetime import date
 from pathlib import Path
 
 from .config.paths import DATA_DIR, USERDATA_DIR
+from .items.parser import drop_invisible
 
 LIMITS_FILE = DATA_DIR / "regex.json"
 STORE_PATH = USERDATA_DIR / "regex.json"
@@ -45,8 +46,9 @@ def search_box_limit(path: Path = LIMITS_FILE) -> int:
 
 def clean_regex(text: str) -> str:
     """The text as it would be pasted: line breaks removed (a search box takes one line;
-    a regex copied from a web page often ends with one). Nothing else is changed."""
-    return text.replace("\r", "").replace("\n", "")
+    a regex copied from a web page often ends with one) and characters nobody sees (an item
+    line's icon character, 1.0.15.34). Nothing else is changed."""
+    return drop_invisible(text).replace("\r", "").replace("\n", "")
 
 
 KIND_SEPARATOR = " · "

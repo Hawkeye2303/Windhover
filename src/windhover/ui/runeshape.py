@@ -11,33 +11,41 @@ Rules (CLAUDE.md section 1 "Screen", the maintainer's decisions of 2026-12-15):
   is saved to userdata/ocr_debug/ (the last 20), never in the repository;
 - nothing read here causes input to the game; prices come from the Currency Exchange as a
   price check's do (the same downloads, on this press);
-- the labels never take focus and let every click through; they close on Esc, the mouse
-  leaving them, the game losing focus, any of this tool's hotkeys, or after 60 s, checked
-  by one 250 ms timer that runs only while they are shown. No key is watched but Esc.
+- the labels never take focus and let every click and key through to the game; they close on
+  any new key press or mouse button press (raw input, no hook, only while the prices show:
+  press_watch.py), the price key, the game losing focus, another area in the log, or after
+  the time limit of the settings. One 250 ms timer looks at the last three and at the mouse
+  position, only while they are shown. None of this looks at the screen again: only another
+  price-key press does.
 """
 import logging
 import math
+import statistics
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QCursor, QFontMetricsF, QGuiApplication, QPainter, QPen
-from PySide6.QtWidgets import QLabel, QWidget
+from PySide6.QtGui import (QColor, QCursor, QFont, QFontMetricsF, QGuiApplication, QPainter,
+                           QPainterPath, QPen)
+from PySide6.QtWidgets import QWidget
 
-from . import themes
-from ..runeshape.panel import Panel, find_panel
+from . import ingame, themes
+from ..runeshape.panel import Panel, Row, find_panel, merged
 from ..runeshape.rewards import EXCHANGE, Catalogue, Settings
-from ..runeshape.value import (BAD, GOOD, NONE, WARN, Quote, RowValue, Rules, finish,
-                               mark_best, priced, unpriced)
+from ..runeshape.strip import strip_check
+from ..runeshape.value import (BAD, GOOD, WARN, Quote, RowValue, Rules, mark_best, priced,
+                               unpriced)
+from .widgets import Label
 
 log = logging.getLogger("windhover.runeshape")
 
 DEBUG_FOLDER = "ocr_debug"
 DEBUG_KEEP = 20
-CLOSE_AFTER_S = 60.0
-AWAY_S = 0.5
+LOADING_S = 60.0
+"""The longest the labels wait for their prices; then, and once the prices are in, the time
+limit of the settings counts (`runeshape_close_seconds`, 1.0.15.41)."""
 TICK_MS = 250
 NO_PANEL = "No Runeshape panel was found on screen."
 
@@ -59,13 +67,29 @@ def to_logical(x: float, y: float) -> tuple[QPointF, float]:
 class Placement:
     """Where the rows are, in logical coordinates."""
     rows: tuple[QRectF, ...]
-    """Each row's box on the parchment (the best row's outline)."""
+    """Each row's box on the parchment."""
     label_x: float
+    """Where the tabs start: just right of the rows' paper."""
     text_height: float
+    step: float = 0.0
+    """The distance of two one-line rows; 0: not known, the text height decides."""
+    screen: QRectF | None = None
+    """The screen they are on; None: no limit."""
+
+
+ONE_LINE = 3.4
+"""Rows at most this many text heights apart are one-line rows (2.2 to 3.1 measured on the
+real panels; one with its runes above the text is about 4)."""
+
+
+def screen_at(x: float, y: float) -> QRectF | None:
+    """The screen a point in logical coordinates is on."""
+    screen = QGuiApplication.screenAt(QPointF(x, y).toPoint())
+    return QRectF(screen.geometry()) if screen is not None else None
 
 
 def place(panel: Panel, layout: dict, origin_x: float, origin_y: float,
-          mapper=to_logical) -> Placement:
+          mapper=to_logical, screen: QRectF | None = None) -> Placement:
     """The rows' boxes and the label column, from the panel found in a picture whose top-left
     pixel is at (origin_x, origin_y) on the screen (physical pixels)."""
     h = panel.text_height
@@ -79,17 +103,65 @@ def place(panel: Panel, layout: dict, origin_x: float, origin_y: float,
         bottom_right, _ = mapper(origin_x + panel.right + 0.6 * h, origin_y + mid + 1.15 * h)
         rows.append(QRectF(top_left, bottom_right))
     label, scale = mapper(origin_x + panel.right + layout["label_gap"] * h, origin_y + panel.top)
-    return Placement(tuple(rows), label.x(), h / scale)
+    middles = [box.center().y() for box in rows]
+    steps = [b - a for a, b in zip(middles, middles[1:])
+             if layout["step_min"] * h <= (b - a) * scale <= ONE_LINE * h]
+    return Placement(tuple(rows), label.x(), h / scale,
+                     statistics.median(steps) if steps else 0.0, screen)
 
 
 # ---- the labels window ----
 
-class RuneshapeLabels(QWidget):
-    """One label beside each row, the best row outlined. Never takes focus; every click goes
-    through to the game. Painted from the theme's tokens only."""
-    PAD_X, PAD_Y, BAR = 8, 3, 4
+class _NoPresses:
+    """Without Windows' input (tests): never a press."""
 
-    def __init__(self, theme_key: str, *, escape=None, game_in_front=None, cursor=None,
+    def start(self) -> None: ...
+
+    def stop(self) -> None: ...
+
+
+def _width(font: QFont, text: str) -> float:
+    return QFontMetricsF(font).horizontalAdvance(text)
+
+
+def _draw(painter: QPainter, font: QFont, colour: str, text: str, box: QRectF,
+          align=Qt.AlignmentFlag.AlignLeft) -> float:
+    """One line of text in the box, its capitals exactly in the middle (so fonts of two
+    sizes or families line up beside each other); returns its width."""
+    width = _width(font, text)
+    left = {Qt.AlignmentFlag.AlignRight: box.right() - width,
+            Qt.AlignmentFlag.AlignHCenter: box.center().x() - width / 2}.get(align, box.left())
+    painter.setFont(font)
+    painter.setPen(QColor(colour))
+    painter.drawText(QPointF(left, box.center().y() + QFontMetricsF(font).capHeight() / 2), text)
+    return width
+
+
+def _marker(left: float, tab: QRectF, tip: float) -> QPainterPath:
+    """A page marker's outline: from `left` to the tab's end, pointed on the right."""
+    path = QPainterPath(QPointF(left, tab.top()))
+    path.lineTo(tab.right() - tip, tab.top())
+    path.lineTo(tab.right(), tab.center().y())
+    path.lineTo(tab.right() - tip, tab.bottom())
+    path.lineTo(left, tab.bottom())
+    path.closeSubpath()
+    return path
+
+
+class RuneshapeLabels(QWidget):
+    """One tab beside each row, starting at the row's paper like a page marker (1.0.15.48,
+    the maintainer's pick of three designs): the total in green, yellow or red for how sure it is
+    (`value.GOOD`, `WARN`, `BAD`); all of one width, the best one framed in the accent, with
+    its tip.
+    Never takes focus; every click goes through to the game. Painted from the theme's tokens
+    only. Sizes are for a 1080p game and grow with the panel (`_scale`)."""
+    PAD, GAP, TIP, HEIGHT = 12, 10, 7, 28
+    BEST_TIP, BEST_HEIGHT = 9, 32
+    STEP = 47.5
+    """The distance of two rows of the panel at 1080p."""
+    FILL = 0.95
+
+    def __init__(self, theme_key: str, *, presses=None, game_in_front=None, cursor=None,
                  clock=time.monotonic):
         super().__init__(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
                          | Qt.WindowType.WindowStaysOnTopHint
@@ -100,7 +172,8 @@ class RuneshapeLabels(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.theme = themes.get(theme_key, themes.DEFAULT_INGAME)
-        self.escape = escape or (lambda: False)
+        self.presses = presses or _NoPresses()
+        """Tells `press_seen` of a new key or mouse button press: `press_watch.PressWatch`."""
         self.game_in_front = game_in_front or (lambda: True)
         self.cursor_pos = cursor or QCursor.pos
         self.clock = clock
@@ -108,10 +181,11 @@ class RuneshapeLabels(QWidget):
         self.placement: Placement | None = None
         self.note = ""
         self.closed_by = ""
-        self._shown_at = 0.0
-        self._away_since: float | None = None
-        self._zone = QRectF()
-        self._pills: list[QRectF] = []
+        self.close_after = 20.0
+        self._deadline = 0.0
+        self._tabs: list[QRectF] = []
+        self._detail = 0
+        self._note_box = QRectF()
         self.tip = _RowTip(self.theme)
         self.timer = QTimer(self, interval=TICK_MS)
         self.timer.timeout.connect(self.tick)
@@ -121,29 +195,35 @@ class RuneshapeLabels(QWidget):
     def set_theme(self, key: str) -> None:
         self.theme = themes.get(key, themes.DEFAULT_INGAME)
         self.tip.set_theme(self.theme)
+        if self.placement is not None:   # other fonts, other widths
+            self._layout()
         self.update()
 
-    def show_rows(self, placement: Placement, values: list[RowValue], note: str = "") -> None:
+    def show_rows(self, placement: Placement, values: list[RowValue], note: str = "",
+                  waiting: bool = False) -> None:
+        """waiting: the prices are still being loaded (`set_values` brings them)."""
         self.placement, self.values, self.note = placement, values, note
         self._layout()
+        self._deadline = self.clock() + (LOADING_S if waiting else self.close_after)
         if not self.isVisible():
-            self._shown_at = self.clock()
-            self._away_since = None
             self.closed_by = ""
-            start = self.cursor_pos()
-            margin = 3 * placement.text_height
-            zone = QRectF(self.geometry()).adjusted(-margin, -margin, margin, margin)
-            self._zone = zone.united(QRectF(start.x() - margin, start.y() - margin,
-                                            2 * margin, 2 * margin))
             self.show()
-            self.timer.start()
+        self.timer.start()
+        if waiting:   # only presses after the prices appeared count
+            self.presses.stop()
+        else:
+            self.presses.start()
         self.update()
 
     def set_values(self, values: list[RowValue], note: str = "") -> None:
+        """The prices are in (or won't come): the time limit counts from here."""
         if self.placement is None:
             return
         self.values, self.note = values, note
+        self._deadline = self.clock() + self.close_after
         self._layout()
+        if self.isVisible():
+            self.presses.start()
         self.update()
 
     def set_note(self, note: str) -> None:
@@ -153,6 +233,7 @@ class RuneshapeLabels(QWidget):
 
     def close_labels(self, why: str) -> None:
         self.timer.stop()
+        self.presses.stop()
         self.tip.hide()
         if self.isVisible():
             self.closed_by = why
@@ -160,132 +241,170 @@ class RuneshapeLabels(QWidget):
 
     # geometry and painting
 
-    def _fonts(self):
-        return self.theme.font("figure"), self.theme.font("small")
+    def _step(self) -> float:
+        p = self.placement
+        return p.step or 2.45 * p.text_height
 
-    def _pill_text(self, value: RowValue) -> tuple[str, str]:
-        extra = []
-        if value.quantity > 1 and value.low is not None:
-            extra.append(f"for {value.quantity}")   # the total for N, never "×N" (read as each)
-        if value.best:
-            extra.append("Best")
-        return value.text, "  ".join(extra)
+    def _scale(self) -> float:
+        """1 at 1080p, larger with the panel on larger screens; on small ones the text keeps
+        its size while the rows leave room for it."""
+        step = self._step()
+        return max(0.75, min(1.0, step / (self.HEIGHT + 3)), min(2.0, step / self.STEP))
+
+    def _font(self, role: str) -> QFont:
+        font = self.theme.font(role)
+        font.setPixelSize(round(font.pixelSize() * self._scale()))
+        if role.startswith("figure") and not font.styleName() and font.weight() < 600:
+            font.setWeight(QFont.Weight.DemiBold)   # thin figures are hard to read over the game
+        return font
+
+    def _price_font(self, value: RowValue) -> QFont:
+        if value.low is None:
+            return self._font("small")
+        return self._font("figureLarge" if value.best else "figure")
+
+    def _texts(self, value: RowValue, detail: int = 0) -> tuple[str, str]:
+        """(the row's total, the smaller text at the tab's end: the price of one, an old
+        price's age). detail > 0: too little room, that text is left to the hover."""
+        extra = "" if detail else "  ".join(t for t in (value.each_text, value.age) if t)
+        return value.text, extra
+
+    def _need(self, value: RowValue, detail: int) -> float:
+        """The width a row's tab needs, its point included."""
+        s = self._scale()
+        text, extra = self._texts(value, detail)
+        w = self.PAD * s + _width(self._price_font(value), text)
+        if extra:
+            w += self.GAP * s + _width(self._font("small"), extra)
+        return w + (self._cap_width(detail) + 9 * s if value.best else self.PAD * s + self.TIP * s)
+
+    def _cap_width(self, detail: int) -> float:
+        """The best tab's accent end up to where the other tabs end."""
+        s = self._scale()
+        return (8 + self.TIP) * s + (_width(self._font("label"), "Best") if detail < 2 else 0)
 
     def _layout(self) -> None:
-        p = self.placement
-        figure, small = self._fonts()
-        fm, sm = QFontMetricsF(figure), QFontMetricsF(small)
-        pill_h = fm.height() + 2 * self.PAD_Y
-        pills = []
+        p, s, step = self.placement, self._scale(), self._step()
+        room = p.screen.right() - p.label_x - 2 if p.screen is not None else math.inf
+        for detail in range(3):   # everything, then without the small text, then without "Best"
+            width = max((self._need(v, detail) for v in self.values), default=0.0)
+            if width + self.BEST_TIP * s <= room:
+                break
+        width = math.ceil(min(width, room - self.BEST_TIP * s))
+        self._detail = detail
+        height = min(self.HEIGHT * s, step - 3)
+        best_height = min(self.BEST_HEIGHT * s, 2 * (step - 2) - height)
+        tabs = []
         for box, value in zip(p.rows, self.values):
-            text, extra = self._pill_text(value)
-            w = self.BAR + self.PAD_X + fm.horizontalAdvance(text) + self.PAD_X
-            if extra:
-                w += sm.horizontalAdvance(extra) + self.PAD_X
-            pills.append(QRectF(p.label_x, box.center().y() - pill_h / 2, w, pill_h))
+            h = best_height if value.best else height
+            w = width + (self.BEST_TIP * s if value.best else 0)
+            tabs.append(QRectF(p.label_x, box.center().y() - h / 2, w, h))
         area = QRectF()
-        for r in (*p.rows, *pills):
+        for r in tabs:
             area = area.united(r)
+        self._note_box = QRectF()
         if self.note:
-            note_w = sm.horizontalAdvance(self.note) + 2 * self.PAD_X
-            area = area.united(QRectF(p.label_x, area.bottom() + 4, note_w, sm.height() + 6))
-        area = area.adjusted(-3, -3, 3, 3)
-        geometry = area.toAlignedRect()
+            font = self._font("small")
+            h = QFontMetricsF(font).height() + 6
+            w = min(_width(font, self.note) + 2 * self.PAD * s, room)
+            top = area.bottom() + 4
+            if p.screen is not None and top + h > p.screen.bottom():
+                top = area.top() - 4 - h
+            self._note_box = QRectF(p.label_x, top, w, h)
+            area = area.united(self._note_box)
+        geometry = area.adjusted(-2, -2, 2, 2).toAlignedRect()
         self.setGeometry(geometry)
         offset = QPointF(geometry.topLeft())
-        self._pills = [r.translated(-offset) for r in pills]
-        self._rows = [r.translated(-offset) for r in p.rows]
+        self._tabs = [r.translated(-offset) for r in tabs]
+        self._note_box.translate(-offset)
 
     def colour_of(self, value: RowValue) -> str:
-        """The row's confidence colour: the price text and the bar (the maintainer's request of
-        2026-12-15: the bar alone was easy to miss). Grey (muted) without a price. The
-        labels' own tokens (1.0.1.50): plainly green, yellow and red, as the theme's softer
-        meaning colours read alike over the game. Each is at least 4.5:1 on the label's
-        background in every theme, also over a white scene (tests/test_runeshape_ui.py)."""
+        """The price's colour says how sure it is, the best one's too; the quiet one without a
+        price."""
         t = self.theme
-        return {GOOD: t.label_good, WARN: t.label_warn, BAD: t.label_bad,
-                NONE: t.muted}[value.colour]
+        return {GOOD: t.label_good, WARN: t.label_warn, BAD: t.label_bad}.get(value.colour,
+                                                                              t.muted)
 
     def paintEvent(self, event) -> None:   # noqa: N802 (Qt)
         if self.placement is None:
             return
-        t = self.theme
-        figure, small = self._fonts()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        for row, pill, value in zip(self._rows, self._pills, self.values):
-            if value.best:   # the outline only: the row's own text stays readable
-                painter.setPen(QPen(QColor(t.accent), 2))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawRoundedRect(row.adjusted(1, 1, -1, -1), 4, 4)
-            fill = QColor(t.panel_fill)
-            fill.setAlphaF(0.94)
-            painter.setPen(QPen(QColor(t.accent if value.best else t.edge), 1.5 if value.best else 1))
-            painter.setBrush(fill)
-            painter.drawRoundedRect(pill, t.radius_chip / 2, t.radius_chip / 2)
-            bar = QRectF(pill.left() + 1, pill.top() + 1, self.BAR, pill.height() - 2)
-            painter.fillRect(bar, QColor(self.colour_of(value)))
-            text, extra = self._pill_text(value)
-            x = pill.left() + self.BAR + self.PAD_X
-            painter.setFont(figure)
-            painter.setPen(QColor(self.colour_of(value)))
-            fm = QFontMetricsF(figure)
-            painter.drawText(QRectF(x, pill.top(), fm.horizontalAdvance(text) + 1, pill.height()),
-                             int(Qt.AlignmentFlag.AlignVCenter), text)
-            if extra:
-                x += fm.horizontalAdvance(text) + self.PAD_X
-                painter.setFont(small)
-                painter.setPen(QColor(t.accent_hi if value.best else t.muted))
-                painter.drawText(QRectF(x, pill.top(), pill.right() - x, pill.height()),
-                                 int(Qt.AlignmentFlag.AlignVCenter), extra)
+        for tab, value in zip(self._tabs, self.values):
+            self._paint_tab(painter, tab, value)
         if self.note:
-            sm = QFontMetricsF(small)
-            top = max((p.bottom() for p in self._pills), default=0) + 4
-            box = QRectF(self._pills[0].left() if self._pills else 0, top,
-                         sm.horizontalAdvance(self.note) + 2 * self.PAD_X, sm.height() + 6)
-            fill = QColor(t.panel_fill)
-            fill.setAlphaF(0.94)
-            painter.setPen(QPen(QColor(t.edge), 1))
-            painter.setBrush(fill)
-            painter.drawRoundedRect(box, 4, 4)
-            painter.setFont(small)
-            painter.setPen(QColor(t.muted))
-            painter.drawText(box, int(Qt.AlignmentFlag.AlignCenter), self.note)
+            path = QPainterPath()
+            path.addRoundedRect(self._note_box, 4, 4)
+            self._paint_plate(painter, path, self.theme.edge, 1)
+            font = self._font("small")
+            painter.setFont(font)
+            painter.setPen(QColor(self.theme.muted))
+            text = QFontMetricsF(font).elidedText(self.note, Qt.TextElideMode.ElideRight,
+                                                  self._note_box.width() - 8)
+            painter.drawText(self._note_box, int(Qt.AlignmentFlag.AlignCenter), text)
         painter.end()
+
+    def _paint_plate(self, painter: QPainter, path: QPainterPath, edge: str, line: float) -> None:
+        ingame.fill_shape(painter, path, self.theme, self.FILL)
+        painter.setPen(QPen(QColor(edge), line))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(path)
+
+    def _paint_tab(self, painter: QPainter, tab: QRectF, value: RowValue) -> None:
+        t, s = self.theme, self._scale()
+        text, extra = self._texts(value, self._detail)
+        tip = (self.BEST_TIP if value.best else self.TIP) * s
+        end = tab.right() - tip   # where its point begins
+        path = _marker(tab.left(), tab, tip)
+        if value.best:
+            cap = tab.right() - self.BEST_TIP * s - self._cap_width(self._detail)
+            ingame.fill_shape(painter, path, t, self.FILL)
+            painter.fillPath(_marker(cap, tab, tip), QColor(t.accent))
+            painter.setPen(QPen(QColor(t.ring_colour or t.accent), 1.4))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawPath(path)
+            if self._detail < 2:
+                _draw(painter, self._font("label"), t.on_accent, "Best",
+                      QRectF(cap + 8 * s, tab.top(), end - cap, tab.height()))
+            end = cap - 9 * s
+        else:
+            self._paint_plate(painter, path, t.edge, 1)
+            end -= self.PAD * s
+        x = tab.left() + self.PAD * s
+        _draw(painter, self._price_font(value), self.colour_of(value), text,
+              QRectF(x, tab.top(), end - x, tab.height()))
+        if extra:
+            _draw(painter, self._font("small"), t.muted, extra,
+                  QRectF(tab.left(), tab.top(), end - tab.left(), tab.height()),
+                  Qt.AlignmentFlag.AlignRight)
 
     # closing and the hover tip (the 250 ms check, only while shown)
 
     def tick(self) -> None:
-        now = self.clock()
-        if now - self._shown_at >= CLOSE_AFTER_S:
+        if self.clock() >= self._deadline:
             return self.close_labels("timeout")
-        if self.escape():
-            return self.close_labels("escape")
         if not self.game_in_front():
             return self.close_labels("focus")
-        pos = QPointF(self.cursor_pos())
-        if not self._zone.contains(pos):
-            if self._away_since is None:
-                self._away_since = now
-            elif now - self._away_since >= AWAY_S:
-                return self.close_labels("mouse")
-        else:
-            self._away_since = None
-        self._hover(pos)
+        self._hover(QPointF(self.cursor_pos()))
+
+    def press_seen(self) -> None:
+        self.close_labels("input")
 
     def _hover(self, pos: QPointF) -> None:
         local = pos - QPointF(self.geometry().topLeft())
-        for pill, value in zip(self._pills, self.values):
-            if pill.adjusted(-2, -2, 2, 2).contains(local):
-                self.tip.show_for(value, self.geometry().topLeft() + pill.topRight().toPoint())
+        for tab, value in zip(self._tabs, self.values):
+            if tab.adjusted(-2, -2, 2, 2).contains(local):
+                self.tip.show_for(value, tab.translated(QPointF(self.geometry().topLeft())),
+                                  self.placement.screen)
                 return
         self.tip.hide()
 
 
-class _RowTip(QLabel):
+class _RowTip(Label):
     """Why a label has its colour: the row as read and the reasons. Its own small window
     beside the label, shown while the mouse is over it (found by the 250 ms check, as the
     labels let the mouse through), never focus, never a click."""
+    WIDTH = 360
 
     def __init__(self, theme):
         super().__init__(None, Qt.WindowType.ToolTip | Qt.WindowType.FramelessWindowHint
@@ -294,7 +413,6 @@ class _RowTip(QLabel):
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setWordWrap(True)
-        self.setMaximumWidth(360)
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.set_theme(theme)
         self.hide()
@@ -304,14 +422,23 @@ class _RowTip(QLabel):
         self.setStyleSheet(f"QLabel {{ background: {theme.panel_fill}; color: {theme.text}; "
                            f"border: 1px solid {theme.edge}; padding: 6px 8px; }}")
 
-    def show_for(self, value: RowValue, at) -> None:
+    def show_for(self, value: RowValue, tab: QRectF, screen: QRectF | None) -> None:
+        """Right of the tab, or, without room there, under it; never on the panel."""
+        room = screen.right() - tab.left() if screen is not None else self.WIDTH
+        self.setMaximumWidth(int(max(160, min(self.WIDTH, room))))
         r = value.reading
         lines = [f"{r.quantity}x {r.name}" + (f" (Level {r.level})" if r.level else "")
                  if r is not None else "Not read"]
         lines += value.hover_lines()
         self.setText("\n".join(lines))
         self.adjustSize()
-        self.move(at.x() + 6, at.y())
+        x, y = tab.right() + 6, tab.top()
+        if screen is not None:
+            if x + self.width() > screen.right():
+                x, y = tab.left(), tab.bottom() + 4
+            if y + self.height() > screen.bottom():
+                y = min(y, screen.bottom() - self.height())
+        self.move(math.floor(x), math.floor(y))
         self.show()
 
 
@@ -333,6 +460,10 @@ class RuneshapeCheck(QObject):
         self._catalogue: Catalogue | None = None
         self._catalogue_key = None
         self._reason = ""
+        self._was_shown = False
+        """Prices were showing when the price key was pressed: a press that then finds no
+        panel only closes them (1.0.15.41)."""
+        self._area: int | None = None
 
     # the parts the tests replace
 
@@ -378,12 +509,33 @@ class RuneshapeCheck(QObject):
         if self.labels is not None:
             self.labels.close_labels(why)
 
+    def hotkey_pressed(self, action: str) -> None:
+        """The price key closes the labels (before a picture is taken, so they are never in
+        it) and then reads the panel anew (`press`); this tool's other keys leave them."""
+        if action == "price_check":
+            self._was_shown = self.labels is not None and self.labels.isVisible()
+            self.close("hotkey")
+
+    def _area_now(self) -> int | None:
+        live = getattr(self.app, "live", None)
+        return live.tracker.areas_entered if live is not None else None
+
+    def _area_changed(self) -> bool:
+        return self._area is not None and self._area_now() != self._area
+
+    def check_area(self) -> None:
+        """After each look at the log (1.0.15.41): another area closes the labels. Only our
+        own window; nothing is sent to the game."""
+        if self._area_changed():
+            self.close("area")
+
     def press(self, reason: str) -> None:
         """A price-check press that copied nothing and read nothing: one picture, read on a
         worker thread. `reason` is the copy's (shown when no panel is found)."""
         from ..screen.capture import CaptureError
         self.close("press")
         self._reason = reason
+        self._area = self._area_now()
         if not self.english():   # no picture it couldn't read; one clear line instead
             self._not_installed()
             return
@@ -431,8 +583,11 @@ class RuneshapeCheck(QObject):
         if not self._current(gen):
             return
         frame, panel = result
+        if self._area_changed():   # left while the picture was read: nothing to show
+            return
         if panel is None:
-            self._no_panel(NO_PANEL)
+            if not self._was_shown:   # else: the panel is closed, and so are its prices
+                self._no_panel(NO_PANEL)
             return
         self.panel = panel
         log.debug("runeshape: %d rows: %s", len(panel.rows),
@@ -440,22 +595,33 @@ class RuneshapeCheck(QObject):
         if self.app.price_window is not None:
             self.app.price_window.close_window()   # this press has no item to show
         placement = place(panel, self.settings.layout, frame.left, frame.top)
+        placement = replace(placement, screen=screen_at(placement.label_x,
+                                                        placement.rows[0].center().y()))
         values = [unpriced(row) for row in panel.rows]
         labels = self.labels_window()
         needs_price = any(r.reading is not None and r.reading.kind == EXCHANGE
                           for r in panel.rows)
-        labels.show_rows(placement, values, "Getting exchange prices…" if needs_price else "")
+        labels.show_rows(placement, values, "Getting exchange prices…" if needs_price else "",
+                         waiting=needs_price)
         if needs_price:
             self._start_prices(panel)
 
     def labels_window(self) -> RuneshapeLabels:
         if self.labels is None:
             backend = self.app._backend() if hasattr(self.app, "_backend") else None
-            escape = getattr(backend, "escape_pressed", None)
-            self.labels = RuneshapeLabels(self.app.settings.theme_ingame, escape=escape,
+            make = getattr(backend, "press_watch", None)
+            watch = make() if make is not None else None
+            self.labels = RuneshapeLabels(self.app.settings.theme_ingame, presses=watch,
                                           game_in_front=self._game_in_front)
+            if watch is not None:
+                watch.pressed.connect(self.labels.press_seen)
         else:
             self.labels.set_theme(self.app.settings.theme_ingame)
+        if self.app.hotkeys is not None and hasattr(self.labels.presses, "own_shortcut"):
+            manager = self.app.hotkeys.manager   # another one after a key was changed
+            manager.on_own_press = self.labels.presses.own_shortcut
+            self.labels.presses.own_keys = lambda: [vk for _, vk in manager.hook_keys().values()]
+        self.labels.close_after = float(self.app.settings.runeshape_close_seconds)
         return self.labels
 
     def _game_in_front(self) -> bool:
@@ -478,10 +644,10 @@ class RuneshapeCheck(QObject):
             from ..pricing.prices import CX_TABLE
             def progress(done, total):
                 report(f"Looking back: {done} of {total} earlier hours…")
-            latest, _ = cache.table(league, CX_TABLE,
-                                    on_wait=lambda s: report(f"Waiting for the exchange host: "
-                                                             f"{math.ceil(s)} s…"))
-            return latest, price_rows(panel, cache, ids, league, latest, progress)
+            latest, stale = cache.table(
+                league, CX_TABLE, on_wait=lambda s: report(f"Waiting for the exchange host: "
+                                                           f"{math.ceil(s)} s…"))
+            return latest, *price_rows(panel, cache, ids, league, latest, stale, progress)
 
         app._run_job(work, self._prices_progress, self._prices_done, self._prices_failed)
 
@@ -492,60 +658,95 @@ class RuneshapeCheck(QObject):
     def _prices_done(self, gen, payload) -> None:
         if not self._current(gen) or self.labels is None or self.panel is None:
             return
-        latest, quotes = payload
+        latest, quotes, problems = payload
         cache = self.app.price_cache()
         rules = Rules.from_settings(self.settings.confidence, cache.config)
         values = []
         for i, row in enumerate(self.panel.rows):
             if i in quotes:
                 values.append(priced(row, quotes[i], latest, cache.config, rules))
+            elif i in problems:   # its own reason; the other rows keep their prices
+                values.append(self._without_price(row, problems[i]))
             else:
                 values.append(unpriced(row))
                 if values[-1].text == "…":
                     values[-1].text = "no price"
                     values[-1].reasons.insert(0, "Its exchange id isn't known yet.")
-        finish(values, latest, cache.config)   # one unit for the whole panel
         mark_best(values)
-        self.labels.set_values(values)
+        self.labels.set_values(values, "Some prices couldn't be loaded: hover a label for why."
+                               if problems else "")
+
+    def _without_price(self, row: Row, exc) -> RowValue:
+        value = unpriced(row)
+        if value.text == "…":
+            why = self.app._problem_text(exc) if hasattr(self.app, "_problem_text") else str(exc)
+            value.text = "no price"
+            value.reasons.insert(0, f"No exchange price: {why}")
+        return value
 
     def _prices_failed(self, gen, exc) -> None:
         if not self._current(gen) or self.labels is None or self.panel is None:
             return
-        why = self.app._problem_text(exc) if hasattr(self.app, "_problem_text") else str(exc)
-        values = []
-        for row in self.panel.rows:
-            v = unpriced(row)
-            if v.text == "…":
-                v.text = "no price"
-                v.reasons.insert(0, f"No exchange price: {why}")
-            values.append(v)
+        values = [self._without_price(row, exc) for row in self.panel.rows]
         self.labels.set_values(values, "No exchange prices: hover a label for why.")
 
 
 def read_frame(frame, catalogue: Catalogue, settings: Settings, recognise,
                save_to: Path | None = None):
-    """On the worker thread: read the picture, find the panel (reading it again enlarged
-    when the text is small and nothing was found), save the panel's crop when asked.
-    Returns (frame, panel or None)."""
+    """On the worker thread: read the picture, find the panel, save the panel's crop when
+    asked. The same picture is read once more, enlarged, when nothing was found or a row
+    wasn't read surely (1.0.15.42), and each row keeps its better reading. Returns (frame,
+    panel or None)."""
+    on_strip = strip_check(frame.bgra, frame.width, frame.height)
     lines = recognise(frame.bgra, frame.width, frame.height, 1.0)
-    panel = find_panel(lines, catalogue)
-    heights = sorted(l.h for l in lines if l.text.strip())
-    small = heights and heights[len(heights) // 2] < settings.capture["small_text_px"]
-    if panel is None and small:
+    panel = find_panel(lines, catalogue, on_strip)
+    if panel is None or not all(r.reading is not None and r.reading.sure for r in panel.rows):
         from PySide6.QtCore import Qt as _Qt
-        image = _image(frame)
         factor = float(settings.capture["upscale"])
-        big = image.scaled(int(frame.width * factor), int(frame.height * factor),
-                           _Qt.AspectRatioMode.IgnoreAspectRatio,
-                           _Qt.TransformationMode.SmoothTransformation)
+        big = _image(frame).scaled(int(frame.width * factor), int(frame.height * factor),
+                                   _Qt.AspectRatioMode.IgnoreAspectRatio,
+                                   _Qt.TransformationMode.SmoothTransformation)
         data = bytes(big.constBits())[: big.width() * big.height() * 4]
-        panel = find_panel(recognise(data, big.width(), big.height(), factor), catalogue)
+        panel = merged(panel, find_panel(recognise(data, big.width(), big.height(), factor),
+                                         catalogue, on_strip))
+        if panel is not None:
+            panel = replace(panel, rows=tuple(_with_quantity(frame, r, catalogue, recognise)
+                                              for r in panel.rows))
     if panel is not None and save_to is not None:
         try:
             save_crop(frame, panel, settings.layout, save_to)
         except OSError as exc:
             log.warning("runeshape: the panel picture wasn't saved (%s)", exc)
     return frame, panel
+
+
+QUANTITY_LEFT, QUANTITY_PX = 2.5, 28
+"""The missing quantity's part of the picture: from this many text heights left of the name
+(more takes in the rune icon beside it, which hid the "3x" in the first place), enlarged to
+this text height."""
+
+
+def _with_quantity(frame, row: Row, catalogue: Catalogue, recognise) -> Row:
+    """A row whose "Nx" wasn't read surely ("3x Greater Orb of Transmutation" came back without its
+    3x at some sizes, 1.0.15.42): only its text, cut from the same picture, once more."""
+    if row.reading is None or not row.reading.quantity_unsure:
+        return row
+    from PySide6.QtCore import QRect, Qt as _Qt
+    line, h = row.line, row.line.h
+    part = QRect(int(line.x - QUANTITY_LEFT * h), int(line.middle - 1.15 * h),
+                 int(line.w + (QUANTITY_LEFT + 0.6) * h), int(2.3 * h))
+    part = part.intersected(QRect(0, 0, frame.width, frame.height))
+    factor = QUANTITY_PX / h
+    cut = _image(frame).copy(part).scaled(
+        max(1, int(part.width() * factor)), max(1, int(part.height() * factor)),
+        _Qt.AspectRatioMode.IgnoreAspectRatio, _Qt.TransformationMode.SmoothTransformation)
+    data = bytes(cut.constBits())[: cut.width() * cut.height() * 4]
+    for again in recognise(data, cut.width(), cut.height(), factor):
+        reading = catalogue.read(again.text)
+        if (reading is not None and reading.quantity_read and not reading.quantity_unsure
+                and reading.name == row.reading.name):
+            return Row(line, replace(reading, tail_words=row.reading.tail_words))
+    return row
 
 
 def _image(frame):
@@ -574,13 +775,42 @@ def save_crop(frame, panel: Panel, layout: dict, folder: Path) -> Path:
     return path
 
 
-def price_rows(panel: Panel, cache, ids, league: str, latest, progress=None) -> dict:
-    """On the worker thread: {row index: [Quote, ...]} for each exchange row. A row with its
-    item known: that item's price (the last full hour, else the look-back, as a price
-    check); a levelled row without its level: every level that traded in the latest hour.
-    A row whose exchange id isn't known is left out."""
-    from ..pricing.prices import PriceResult
+def price_rows(panel: Panel, cache, ids, league: str, latest, stale: bool = False,
+               progress=None) -> tuple[dict, dict]:
+    """On the worker thread: ({row index: [Quote, ...]}, {row index: why it has no price}).
+    A row with its item known: that item's price (the last full hour, else the look-back, as
+    a price check); a levelled row without its level: every level that traded in the latest
+    hour. A row whose exchange id isn't known is in neither.
+
+    One row's failed look-back leaves the others alone (1.0.15.43, review finding PB-1): the
+    row takes the last good price among the hours already saved, with its age, else it has a
+    reason. After one failed download (stale: the latest hour's failed too) this press asks
+    for nothing more; the other rows use what is saved."""
+    from ..pricing.prices import ExchangeGap, NoExchangeData, PriceError, PriceResult
     out: dict[int, list[Quote]] = {}
+    problems: dict[int, Exception] = {}
+    now = cache.clock()
+    failure: Exception | None = PriceError("the latest prices couldn't be loaded") if stale else None
+
+    def result_for(item_id: str) -> PriceResult | None:
+        nonlocal failure
+        price = latest.by_id.get(item_id)
+        if price is not None:
+            return PriceResult(price, latest, max(0.0, now - latest.fetched_at), stale)
+        problem = failure
+        if problem is None:
+            try:
+                return cache.exchange_price(item_id, league, on_progress=progress)
+            except (NoExchangeData, ExchangeGap) as exc:   # looked, nothing there: no failure
+                problem = exc
+            except PriceError as exc:
+                problem = failure = exc
+        for table in cache.saved_hours(league):            # newest first, no download
+            price = table.by_id.get(item_id)
+            if price is not None:
+                return PriceResult(price, table, max(0.0, now - (int(table.etag) + 3600)), True)
+        raise problem
+
     for i, row in enumerate(panel.rows):
         r = row.reading
         if r is None or r.kind != EXCHANGE:
@@ -589,19 +819,23 @@ def price_rows(panel: Panel, cache, ids, league: str, latest, progress=None) -> 
             match = ids.match(r.exchange_name)
             if match is None or not match.id:
                 continue
-            result = cache.exchange_price(match.id, league, on_progress=progress)
+            try:
+                result = result_for(match.id)
+            except PriceError as exc:
+                problems[i] = exc
+                continue
             quote = Quote.from_result(result, latest, match.verified) if result else None
             out[i] = [quote] if quote is not None else []
             continue
         quotes = []
-        age = max(0.0, cache.clock() - latest.fetched_at)
+        age = max(0.0, now - latest.fetched_at)
         for name in r.level_names():
             match = ids.match(name)
             price = latest.by_id.get(match.id) if match else None
             if price is not None:
-                q = Quote.from_result(PriceResult(price, latest, age, False), latest,
+                q = Quote.from_result(PriceResult(price, latest, age, stale), latest,
                                       match.verified)
                 if q is not None:
                     quotes.append(q)
         out[i] = quotes
-    return out
+    return out, problems

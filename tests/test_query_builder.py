@@ -173,7 +173,7 @@ class RelicAndChestTests(unittest.TestCase):
     def test_waystone_drawbacks_keep_a_maximum(self):
         _, view = state("rare_t15_waystone")
         flask = {r.text: r for r in view.rows}["Players gain 30% reduced Flask Charges"]
-        self.assertEqual((flask.min, flask.max), (None, 33))
+        self.assertEqual((flask.min, flask.max), (None, 30))   # exact on a waystone
 
     def test_two_honour_numbers_use_the_chance(self):
         text = ("Item Class: Relics\nRarity: Magic\nUrn Relic of Test\n--------\n"
@@ -213,8 +213,9 @@ class QueryTests(unittest.TestCase):
         self.assertEqual(q["filters"]["equipment_filters"]["filters"]["es"], {"min": 323})
         f = stat_filters(q)
         self.assertNotIn("explicit.stat_4015621042", f)                     # % ES unticked
-        q = query_json("sacrosanctum")
-        eq = q["filters"]["equipment_filters"]["filters"]
+        eq = query_json("sacrosanctum", runes=False)["filters"]["equipment_filters"]["filters"]
+        self.assertEqual(eq, {"ar": {"min": 566}, "es": {"min": 157}})   # without its runes
+        eq = query_json("sacrosanctum")["filters"]["equipment_filters"]["filters"]
         self.assertEqual((eq["ar"], eq["ev"], eq["es"]), ({"min": 628}, {"min": 32}, {"min": 178}))
 
     def test_dps_rows_any_combination(self):
@@ -277,7 +278,7 @@ class QueryTests(unittest.TestCase):
         q = query_json("rare_t15_waystone")
         maps = q["filters"]["map_filters"]["filters"]
         self.assertEqual(maps["map_tier"], {"min": 15, "max": 15})
-        self.assertEqual(maps["map_iir"], {"min": 10})
+        self.assertEqual(maps["map_iir"], {"min": 12})
         self.assertEqual(stat_filters(q), {})   # map mods start unticked
 
     def test_flags(self):

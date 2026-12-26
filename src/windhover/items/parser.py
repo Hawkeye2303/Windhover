@@ -33,6 +33,11 @@ _KEY_VALUE = re.compile(r"^([^:]+): (.+)$")
 _FLAG_LIKE = re.compile(r"[A-Z][a-z]+(?: [A-Z][a-z]+){0,2}")
 """A line like 'Corrupted' or 'Fractured Item': up to three capitalised words, nothing else."""
 _DIGIT = re.compile(r"\d")
+_SAID_BY = re.compile(r"[-–—] [^\W\d].*")
+"""'- Icius Perandus, Antiquities Collection, Item 202': who said a unique's flavour text."""
+_QUOTE_END = re.compile(r'["”](?: [-–—] [^\W\d].*)?')
+"""The end of a quote, or of one with its speaker on the same line ('now." - Dimos')."""
+_SENTENCE_END = (".", "!", "?", "…", '"', "”", "'", "’")
 EQUIPMENT_RARITIES = frozenset({"Normal", "Magic", "Rare", "Unique"})
 """Items the price window searches by their lines: text they hold that the parser can't
 place is reported (Item.unrecognised). Currency and gem descriptions are free prose."""
@@ -178,6 +183,26 @@ def _looks_like_data(line: str, rules: ItemText) -> bool:
     return bool(_KEY_VALUE.match(line) or _DIGIT.search(line) or _FLAG_LIKE.fullmatch(line))
 
 
+def _is_flavour(section: list[str], rules: ItemText, after_mods: bool) -> bool:
+    """A unique's flavour text, judged as one section by its shape, never by a list of names or
+    texts (1.0.15.55): a quote from its first to its last line, or text that ends in "- who said
+    it"; either may hold numbers and colons. Without those, only after the mods, and only plain
+    sentences: no number, no word that could be a flag, and a colon only inside a sentence
+    that runs on from the line above ("one rule: never let them see you flinch."). False means
+    "not certain": its lines are then judged one by one, so new game text is still reported."""
+    text = section[:-1] if len(section) > 1 and _SAID_BY.fullmatch(section[-1]) else section
+    ends = text[-1].endswith(_SENTENCE_END)
+    if len(text) < len(section) and ends:
+        return True
+    if text[0].startswith(('"', "“")) and any(
+            m.end() == len(text[-1]) for m in _QUOTE_END.finditer(text[-1])):
+        return True
+    return (after_mods and ends and text[0].lstrip('"“')[:1].isupper()
+            and not any(_DIGIT.search(line) or _FLAG_LIKE.fullmatch(line)
+                        or (_KEY_VALUE.match(line) and not line[0].islower())
+                        for line in section))
+
+
 def _known_property(name: str, rules: ItemText) -> bool:
     return (name in rules.known_properties or name.startswith(rules.labels["quality"])
             or name in rules.waystone_properties)
@@ -250,11 +275,30 @@ def _parse_property(line: str, rules: ItemText) -> Property | None:
 
 # ---- sections ----
 
+_INVISIBLE = dict.fromkeys(map(ord, "\u00ad\u200b\u200c\u200d\u200e\u200f\u2060\ufeff"))
+"""Characters nobody sees (soft hyphen, zero-width spaces and joiners, direction marks)."""
+
+
+def drop_invisible(text: str) -> str:
+    """The text without characters nobody sees, everything else as it was (1.0.15.34). The
+    game copies a zero-width space (U+200B) where it draws an icon in a line: "Quantity of
+    \\u200bExpedition Logbooks", the ordinary space before it. For text passed on: Path of
+    Building, the loot log, a copied listing, a saved regex."""
+    return text.translate(_INVISIBLE)
+
+
+def plain_spaces(line: str) -> str:
+    """The line with every kind of space (non-breaking, thin, a tab, several in a row) as one
+    ordinary space and without invisible characters (1.0.15.31): such a line looks the same
+    in the price window, but would match no trade stat."""
+    return " ".join(drop_invisible(line).split())
+
+
 def _sections(text: str, rules: ItemText) -> list[list[str]]:
     lines = text.replace("\r\n", "\n").replace("\r", "\n").strip().split("\n")
     sections: list[list[str]] = [[]]
     for line in lines:
-        line = line.strip()
+        line = plain_spaces(line)
         if line == rules.separator:
             sections.append([])
         elif line:
@@ -408,6 +452,9 @@ def parse_item(text: str, base_types: Collection[str] | None = None,
         elif all(_annotation(line, rules.line_annotations)[1] for line in sec):
             item.mods.extend(_annotated_mod(line, _annotation(line, rules.line_annotations)[1],
                                             rules) for line in sec)
+        elif (rarity == "Unique" and not in_top and not item.flavour
+              and _is_flavour(sec, rules, bool(item.mods) and (advanced or explicit_taken))):
+            item.flavour = tuple(sec)   # one per unique; a later section is judged by itself
         elif in_top:
             for line in sec:
                 prop = _parse_property(line, rules)

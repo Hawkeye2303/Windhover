@@ -7,13 +7,17 @@ shows an item left that item there during the copy's wait: it now says "Reading 
 in place, and an answer still on its way for the previous item is dropped. The build
 comparison, exchange and loot windows show the same way through `show_fresh`. Position,
 size and the no-focus behaviour are unchanged. Nothing is sent (fake transport)."""
+import contextlib
+import io
 import time
+from unittest import mock
 
 from PySide6.QtCore import QEvent, QObject, QPoint, Qt
 from PySide6.QtWidgets import QWidget
 
 from tests import test_ui as ui   # the module, so its test classes don't run here again
 from tests.test_ui import RoutingTransport, UiTestCase, item_text
+from windhover.hotkeys.clipboard import CopyStarted
 from windhover.ui.fresh_show import FALLBACK_MS, revealing, show_fresh
 from windhover.ui.price_window import READING_TITLE
 
@@ -191,6 +195,44 @@ class PriceKeyTests(UiTestCase):
             self.now += 0.02
         self.assertEqual(w.title.text(), "No item")
         self.assertFalse(w.reading)
+
+    def test_another_hotkey_during_the_copy_ends_reading(self):
+        """Review finding J: the build comparison's press takes over the wait, and the price
+        window said "Reading the item…" until the next press."""
+        app = self.ready()
+        self.press_for(app, "rare_ring")
+        w = app.price_window
+        self.press_for(app, "rare_boots", read=False)
+        self.assertTrue(w.reading)
+        app._hotkey_action_done("build_compare", CopyStarted(self.backend.sequence))
+        self.assertFalse(w.reading)
+        self.assertEqual(w.title.text(), "No item")
+        self.assertIn("another hotkey", w.subtitle.text())
+        self.assertEqual(app.copy_waiter().target, "build_compare")
+        app.copy_waiter().stop()
+        w.close_window()                            # a closed window stays closed
+        app._hotkey_action_done("build_compare", CopyStarted(self.backend.sequence))
+        self.assertFalse(w.isVisible())
+        app.copy_waiter().stop()
+
+    def test_an_error_while_reading_the_item_is_said(self):
+        """Review finding J: e.g. an item list the app can't use. Shown window or hidden."""
+        app = self.ready()
+        self.press_for(app, "rare_ring")
+        w = app.price_window
+        for shown in (True, False):
+            with self.subTest(shown=shown):
+                if not shown:
+                    w.close_window()
+                with mock.patch.object(app, "exchange_ids", side_effect=TypeError("odd list")), \
+                        contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.press_for(app, "rare_boots")
+                self.assertTrue(w.isVisible())
+                self.assertFalse(w.reading)
+                self.assertEqual(w.title.text(), "No item")
+                self.assertIn("error.log", w.subtitle.text())
+                self.assertIn("odd list", err.getvalue())
+                self.assertIsNone(app.price_item)
 
     def test_a_late_search_answer_never_reaches_the_next_item(self):
         from tests.pricing_fakes import fixture, ok

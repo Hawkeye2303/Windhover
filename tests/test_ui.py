@@ -1282,6 +1282,89 @@ class PriceWindowTests(UiTestCase):
             self.assertLessEqual(sum(used), flow.width)
             self.assertGreater(sum(used) + nxt[0], flow.width)
 
+    def test_a_total_with_an_attribute_says_where_it_comes_from(self):   # 1.0.15.30
+        from tests.test_pseudo_totals import GLOVES
+        w = self.window(text=GLOVES, runes=True)
+        total = self.row(w, "+262 total maximum Life")
+        self.assertEqual(total.min.text(), "235")
+        self.assertIn("168 from life, 94 from 47 Strength", total.text.toolTip())
+        plain = self.row(self.window(), "+117 total maximum Life")
+        self.assertNotIn("from life", plain.text.toolTip())
+
+    def runes_switch(self, w):
+        """The Runes switch beside Collapse (since 1.0.15.35), None when it isn't shown."""
+        return w.runes_switch if w.runes_switch.isVisibleTo(w) else None
+
+    def test_the_runes_switch_updates_the_totals_in_place(self):   # 1.0.15.32, .51
+        from tests.test_pseudo_totals import GLOVES
+        w = self.window(text=GLOVES)
+        searched = []
+        w.search_clicked.connect(lambda *_: searched.append(True))
+        switch = self.runes_switch(w)
+        self.assertTrue(switch.isChecked())     # every new check counts runes
+        total = self.row(w, "+262 total maximum Life")
+        self.assertEqual((total.min.text(), total.box.isChecked()), ("235", True))
+        order = [r.text for r in w.view.rows if r.section != "Pseudo"]
+        counter = w.counter.text()
+        switch.click()
+        total = self.row(w, "+232 total maximum Life")
+        self.assertEqual((total.min.text(), total.box.isChecked()), ("208", True))
+        self.assertIn("168 from life, 64 from 32 Strength; runes left out: 30",
+                      total.text.toolTip())
+        self.assertEqual([r.text for r in w.view.rows if r.section != "Pseudo"], order)
+        layout = w.scroll.widget().layout()   # drawn in the view's order
+        drawn = [layout.itemAt(i).widget() for i in range(layout.count())]
+        self.assertEqual([x.row.text for x in drawn if hasattr(x, "row")],
+                         [r.text for r in w.view.rows])
+        self.assertEqual((w.counter.text(), searched), (counter, []))
+
+    def test_the_runes_switch_leaves_a_typed_number_alone(self):   # 1.0.15.32
+        from tests.test_pseudo_totals import GLOVES
+        w = self.window(text=GLOVES)
+        total = self.row(w, "+262 total maximum Life")
+        total.min.setText("220")
+        total.min.textEdited.emit("220")
+        total.box.click()                       # and unticked
+        self.runes_switch(w).click()
+        total = self.row(w, "+232 total maximum Life")
+        self.assertEqual((total.min.text(), total.row.min, total.box.isChecked()),
+                         ("220", 220, False))
+        self.assertEqual(self.row(w, "+32 total to Strength").min.text(), "28")
+
+    def test_the_runes_switch_shows_only_when_a_rune_changes_a_total(self):   # 1.0.15.32
+        from tests.test_pseudo_totals import rare, with_runes
+        self.assertIsNone(self.runes_switch(self.window(text=rare("+50 to maximum Life"))))
+        w = self.window(text=with_runes(rare("+30 to Dexterity"), "+40 to maximum Life"))
+        switch = self.runes_switch(w)
+        self.assertTrue(self.row(w, "+40 total maximum Life").box.isChecked())
+        w.set_collapsed(True)                   # collapsed too: it changes the search
+        self.assertTrue(switch.isVisibleTo(w))
+        w.set_collapsed(False)
+        switch.click()                          # no total without the rune, still a switch
+        self.assertNotIn("+40 total maximum Life", [r.row.text for r in w.row_widgets.values()])
+        self.assertTrue(switch.isVisibleTo(w))
+        switch.click()
+        self.assertTrue(self.row(w, "+40 total maximum Life").box.isChecked())
+        w.show_problem("Nothing copied")
+        self.assertIsNone(self.runes_switch(w))
+
+    def test_one_runes_switch_for_defences_damage_and_totals(self):   # 1.0.15.35
+        from tests.test_without_runes import GAUNTLETS, MACE
+        w = self.window(text=GAUNTLETS)
+        armour = self.row(w, "Armour: 285")
+        self.assertEqual((armour.min.text(), armour.box.isChecked()), ("256", True))
+        self.assertNotIn("without runes", armour.text.toolTip())
+        w.set_collapsed(True)
+        self.runes_switch(w).click()
+        self.assertTrue(w.collapsed)
+        armour = self.row(w, "Armour: 255")
+        self.assertEqual(armour.min.text(), "229")
+        self.assertIn("255 without runes, 285 with them", armour.text.toolTip())
+        w = self.window(text=MACE)
+        self.assertEqual(self.row(w, "Total DPS: 60.2").min.text(), "54.1")
+        self.runes_switch(w).click()
+        self.assertEqual(self.row(w, "Total DPS: 39.9").min.text(), "35.8")
+
     def test_unsearchable_rows_cant_be_ticked(self):
         w = self.window("rare_irradiated_tablet", replace=("Gold found in Map", "Gold found while flying"))
         fly = self.row(w, "25% increased Gold found while flying")
@@ -2891,6 +2974,21 @@ class MainWindowTests(UiTestCase):
         self.assertTrue(app.price_window.isVisible())
         self.assertEqual(app.price_window.view.counts()[0], 0)
 
+    def test_the_runes_switch_counts_only_for_the_item_shown(self):   # 1.0.15.51
+        from tests.test_pseudo_totals import GLOVES, STATS
+        app, w = self.open("Settings")
+        app.trade_stats = lambda: STATS
+        app.show_price_check(GLOVES)
+        window = app.price_window
+        window.runes_switch.click()
+        self.assertIn("+232 total maximum Life", [r.text for r in window.view.rows])
+        app._rematch_row(window.view.rows[-1], tick=True)   # "match…" on one of its lines
+        self.assertFalse(window.view.runes)
+        app.show_price_check(GLOVES)                        # the next price check
+        self.assertTrue(window.runes_switch.isChecked())
+        self.assertIn("+262 total maximum Life", [r.text for r in window.view.rows])
+        self.assertFalse(hasattr(self.saved(), "price_total_runes"))
+
     def test_required_level_option_applies_at_once(self):
         """1.0.2.15: Settings → League and price checks ticks the Required Level chip by
         default; off by default, saved at once, used by the next price check."""
@@ -3564,6 +3662,74 @@ class PriceResultsTests(UiTestCase):
         self.wait_jobs(app)
         self.assertEqual(transport.count("/fetch/"), 2)
 
+    def rune_search(self, entries, unticked=True):
+        """The app after a Search from a made-up pair of gloves (Armour 255 without its rune,
+        min 229) that brought `entries`."""
+        from tests.pricing_fakes import ok
+        from tests.test_without_runes import GAUNTLETS
+        ids = [e["id"] for e in entries]
+        transport = RoutingTransport(ok({"id": "Ab3dEf9Gh", "complete": True, "result": ids,
+                                         "total": len(ids)}),
+                                     ok({"result": entries[:10]}), ok(self.digest()))
+        app = self.app_with(transport)
+        app.show_price_check(GAUNTLETS)
+        if unticked:
+            app.price_window.runes_switch.click()
+        app.price_window.search_button.click()
+        self.wait_jobs(app)
+        self.qt.processEvents()
+        return app, app.price_window.results, transport
+
+    def rune_entries(self):
+        from tests.test_rune_listings import plain, strong, weak
+        return ([weak(f"w{i}", 1) for i in range(3)] + [strong(f"s{i}", 5) for i in range(3)]
+                + [plain(f"p{i}", 6 + i) for i in range(4)] + [weak("w9", 2), plain("p9", 9)])
+
+    @tests.needs_item_names
+    def test_listings_only_with_their_rune(self):   # 1.0.15.36
+        app, results, transport = self.rune_search(self.rune_entries())
+        self.assertIn("7 of 10 listings, 3 only with their rune", results.estimate.text())
+        self.assertEqual(results.panel.big.text(), "≈ 6 c")       # not 5, with them
+        self.assertEqual(results.panel.dots.values[0], 0.5)        # 5 c: nor on the strip
+        cheap = results.row_widgets()[0]
+        self.assertIn("with rune", cheap.labels[0].text())
+        colours = [row.labels[1].palette().color(row.labels[1].foregroundRole()).name()
+                   for row in (cheap, results.row_widgets()[3])]
+        self.assertEqual(colours[0], app.price_window.window_theme.help)   # dimmed
+        self.assertNotEqual(colours[0], colours[1])
+        self.assertTrue(cheap.isEnabled())                         # still opens and compares
+        self.assertIn("Armour: 224 without runes, 251 with them (min 229)",
+                      results.tooltip._footer(cheap))
+        normal = results.row_widgets()[3]
+        self.assertNotIn("with rune", normal.labels[0].text())
+        self.assertNotIn("rune", results.tooltip._footer(normal))
+        self.assertEqual(transport.count("/fetch/"), 1)            # nothing more by itself
+        transport.answers["/api/trade2/fetch/"] = self.fetch(self.rune_entries()[10:])
+        results.more_button.click()                                # "Load 2 more"
+        self.wait_jobs(app)
+        self.assertEqual(sum(bool(r.with_rune) for r in results.result_rows), 4)
+        self.assertIn("8 of 12 listings, 4 only with their rune", results.estimate.text())
+        self.assertEqual(transport.count("/fetch/"), 2)
+
+    def fetch(self, entries):
+        from tests.pricing_fakes import ok
+        return ok({"result": entries})
+
+    def test_all_listings_only_with_their_rune(self):   # 1.0.15.36
+        app, results, transport = self.rune_search(self.rune_entries()[:3])
+        self.assertEqual(results.estimate.text(), "No estimate: 0 of 3 listings, 3 only with "
+                                                  "their rune · few listings")
+        self.assertFalse(results.panel.big.isVisibleTo(results))
+        self.assertEqual(len(results.row_widgets()), 3)
+        self.assertEqual((transport.count("/search/"), transport.count("/fetch/")), (1, 1))
+
+    @tests.needs_item_names
+    def test_with_the_runes_switch_on_every_listing_counts(self):   # 1.0.15.36
+        _, results, _ = self.rune_search(self.rune_entries(), unticked=False)
+        self.assertFalse(any(r.with_rune for r in results.result_rows))
+        self.assertIn("10 listings", results.estimate.text())
+        self.assertNotIn("rune", results.estimate.text())
+
     def test_missing_listings_are_said_under_the_list(self):
         """1.0.4.2 (the maintainer's screenshot: "Showing 8 of 246" after a fetch of 10):
         the ids that brought no listing are said in one calm line, the count follows Load
@@ -3640,6 +3806,118 @@ class PriceResultsTests(UiTestCase):
         self.assertFalse(app.load_more_listings())
         self.wait_jobs(app)
         self.assertEqual(transport.count("/fetch/"), 2)    # refused here, nothing sent
+
+    def test_an_item_nobody_knows_is_never_searched_as_anything(self):
+        """Review finding H: a new item of a class and base in none of the lists, with
+        nothing ticked, was searched as "any item": the cheapest listings of anything looked
+        like its price."""
+        import json
+        from unittest import mock
+        from tests.pricing_fakes import fixture, ok
+        from windhover.items import parse_item
+        app = self.app_with(RoutingTransport(ok(fixture("trade_search.json")),
+                                             ok(fixture("trade_fetch.json")), ok(self.digest())))
+        (self.settings_path.parent / "trade_data" / "items.json").write_text(json.dumps(
+            {"result": [{"id": "accessory", "label": "Accessories",
+                         "entries": [{"type": "Topaz Ring"}]}]}), encoding="utf-8")
+        text = item_text("rare_ring")
+        base = parse_item(text).base_type
+        unknown = text.replace("Item Class: Rings", "Item Class: Harpoons").replace(
+            base, "Barbed Harpoon")
+        app.show_price_check(unknown)
+        w = app.price_window
+        self.assertTrue(w.view.base_unknown)
+        for widget in w.row_widgets.values():
+            if widget.box.isChecked():
+                widget.box.click()
+        self.assertFalse(any(r.enabled for r in w.view.rows))
+        sent = len(app._http.requests)
+        w.search_button.click()
+        self.assertIsNone(app._search_job)
+        self.assertEqual(len(app._http.requests), sent)
+        self.assertIn("doesn't know this item yet", w.results.notice.text())
+        self.assertIn("update-trade", w.results.notice.text())
+        with mock.patch("PySide6.QtGui.QDesktopServices.openUrl") as opened:
+            w.results.show_notice("")
+            app.open_trade()                       # Trade ↗: the same search in the browser
+        opened.assert_not_called()
+        self.assertIn("doesn't know this item yet", w.results.notice.text())
+        next(x for x in w.row_widgets.values() if x.row.searchable).box.click()
+        w.search_button.click()                    # a ticked mod: searched as before
+        self.assertIsNotNone(app._search_job)
+        self.assertEqual(w.results.notice.text(), "")
+        self.wait_jobs(app)
+
+    def _changed_meanwhile(self, more: bool):
+        """A search (or "Load 10 more" after one) during which the first row is unticked."""
+        from tests.pricing_fakes import fixture, ok
+        search = fixture("trade_search.json")
+        search["result"] = [f"{i:064x}" for i in range(1, 31)]   # more to load
+        transport = RoutingTransport(ok(search), ok(fixture("trade_fetch.json")),
+                                     ok(self.digest()))
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        if more:
+            self.wait_jobs(app)
+            self.assertTrue(app.load_more_listings())
+        next(iter(w.row_widgets.values())).box.click()
+        self.wait_jobs(app)
+        return app, w, transport
+
+    def test_a_filter_changed_while_searching_dims_the_results(self):
+        """Review finding PC-3: the old filters' listings and estimate looked current."""
+        self._check_dimmed(*self._changed_meanwhile(more=False))
+
+    def test_a_filter_changed_while_loading_more_dims_the_results(self):
+        self._check_dimmed(*self._changed_meanwhile(more=True))
+
+    def _check_dimmed(self, app, w, transport):
+        r = w.results
+        self.assertTrue(r.row_widgets())
+        self.assertFalse(any(x.isEnabled() for x in r.row_widgets()))
+        self.assertFalse(r.panel.isEnabled())
+        self.assertEqual(r.placeholder.text(), "Filters changed: press Search to update.")
+        self.assertFalse(r.more_available)      # the next ten would be the old search's
+        self.assertTrue(w.search_button.isEnabled())
+        sent = len(transport.requests)
+        w.search_button.click()                 # one more press: the new filters
+        self.wait_jobs(app)
+        self.assertGreater(len(transport.requests), sent)
+        self.assertTrue(all(x.isEnabled() for x in r.row_widgets()))
+
+    def test_a_filter_changed_and_put_back_while_searching_leaves_the_results(self):
+        from tests.pricing_fakes import fixture, ok
+        app = self.app_with(RoutingTransport(ok(fixture("trade_search.json")),
+                                             ok(fixture("trade_fetch.json")), ok(self.digest())))
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        box = next(iter(w.row_widgets.values())).box
+        box.click()
+        box.click()
+        self.wait_jobs(app)
+        self.assertTrue(all(x.isEnabled() for x in w.results.row_widgets()))
+        self.assertTrue(w.results.panel.isEnabled())
+
+    def test_the_reason_nothing_more_came_is_shown_as_it_is(self):
+        """Review finding L: the error's own words stood unescaped in a line read as HTML, so
+        "<x>" vanished, and could take the "Try again" link with it."""
+        from PySide6.QtGui import QTextDocumentFragment
+        from tests.pricing_fakes import fixture, ok
+        transport = RoutingTransport(ok(fixture("trade_search.json")),
+                                     ok(fixture("trade_fetch.json")), ok(self.digest()))
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        self.wait_jobs(app)
+        app._more_state("Couldn't load more: KeyError('<a href=x>') & <b>more")
+        line = w.results.more_line.text()
+        self.assertEqual(QTextDocumentFragment.fromHtml(line).toPlainText(),
+                         "Couldn't load more: KeyError('<a href=x>') & <b>more Try again")
+        self.assertIn(" <a href='more'>Try again</a>", line)
 
     def test_rows_are_shown_cheapest_first_by_our_rates(self):
         """v0.77.1: the fixture's site order is ~2 ex, 3 ex, 10 ex, 1 div, no price; with the
@@ -4065,7 +4343,7 @@ class PriceResultsTests(UiTestCase):
         from windhover.ui import app as app_module
         self.assertEqual(app_module.REFUSED_HOLD_SECONDS, REFUSED_HOLD_SECONDS)
         self.assertEqual(app_module.REPEAT_TEXT, REPEAT_TEXT)
-        transport = RoutingTransport(search=self._refusing("Invalid query"))
+        transport = RoutingTransport(search=self._refusing("Query is too complex."))
         app = self.app_with(transport)
         app.show_price_check(item_text("rare_ring"))
         w = app.price_window
@@ -4080,6 +4358,31 @@ class PriceResultsTests(UiTestCase):
         self.assertEqual(w.results.notice.property("level"), "amber")
         self.assertNotIn("Search failed", w.results.notice.text())
         self.assertEqual(w.results.placeholder.text(), "")
+
+    def test_a_refused_league_holds_the_next_items_search_too(self):
+        """Review finding F: with a league the site no longer has, every item checked was
+        one more refused request."""
+        transport = RoutingTransport(search=self._refusing("Resource not found", 404))
+        app = self.app_with(transport)
+        app.show_price_check(item_text("rare_ring"))
+        w = app.price_window
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertIn("HTTP 404: Resource not found", w.results.notice.text())
+        self.assertIn("update-trade", w.results.notice.text())      # one click away
+        self.assertEqual(w.results.notice.property("level"), "amber")
+        app.show_price_check(item_text("rare_gloves"))              # another item
+        self.assertFalse(w.search_button.isEnabled())
+        self.assertRegex(w.search_button.text(), r"^Wait (5\d s|1:00)$")
+        app.run_search()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 1)            # nothing more sent
+        self.assertIn("in this league", w.results.notice.text())
+        self._end_holds(app)
+        self.assertTrue(w.search_button.isEnabled())
+        w.search_button.click()
+        self.wait_jobs(app)
+        self.assertEqual(transport.count("/search/"), 2)
 
     def test_an_unknown_stat_is_named_highlighted_and_held_for_a_minute(self):
         """fix/unknown-stat (a friend's three "Unknown stat provided" in 6 s on 1.0.2, a
@@ -4155,11 +4458,14 @@ class PriceResultsTests(UiTestCase):
     def test_any_refusal_shows_the_sites_words_and_holds_that_search(self):
         """fix/unknown-stat: every 4xx counts toward GGG's invalid-request threshold. The
         site's words, calmly; no "Press Search to try again"; nothing unticked; the same
-        query held for a minute, a changed one goes. "Too complex" keeps its own words."""
+        query held for a minute. "Too complex" keeps its own words and a changed search
+        goes; any other refusal may be the league's (1.0.15.15) and holds a changed one too."""
         from windhover.pricing.http import HttpResponse
         from windhover.ui.app import REJECTED_TEXT, TOO_COMPLEX
         cases = ((self._refusing("Invalid query"),
                   REJECTED_TEXT.format(said="HTTP 400: Invalid query")),
+                 (self._refusing("No <b>such</b> league"),   # the site's words stay text
+                  REJECTED_TEXT.format(said="HTTP 400: No &lt;b&gt;such&lt;/b&gt; league")),
                  (HttpResponse(403, {}, b"<html>Just a moment...</html>"),
                   REJECTED_TEXT.format(said="HTTP 403")),
                  (self._refusing("Query is too complex."), TOO_COMPLEX))
@@ -4176,7 +4482,9 @@ class PriceResultsTests(UiTestCase):
                 w.search_button.click()
                 self.wait_jobs(app)
                 self.assertEqual(w.results.notice.text(), said)
-                self.assertEqual(w.results.notice.textFormat(), Qt.TextFormat.PlainText)
+                self.assertEqual(w.results.notice.textFormat(),
+                                 Qt.TextFormat.PlainText if said == TOO_COMPLEX
+                                 else Qt.TextFormat.RichText)
                 self.assertEqual(w.results.notice.property("level"), "amber")   # calm
                 self.assertNotIn("try again", w.results.placeholder.text().lower())
                 self.assertEqual([r.key for r in w.view.rows if r.enabled], ticked)
@@ -4184,7 +4492,10 @@ class PriceResultsTests(UiTestCase):
                 app.run_search()
                 self.wait_jobs(app)
                 self.assertEqual(transport.count("/search/"), 1)
-                w.row_widgets[ticked[0]].box.setChecked(False)   # a changed search goes
+                w.row_widgets[ticked[0]].box.setChecked(False)   # a changed search
+                if said != TOO_COMPLEX:
+                    self.assertFalse(w.search_button.isEnabled())
+                    self._end_holds(app)
                 self.assertTrue(w.search_button.isEnabled())
                 w.search_button.click()
                 self.wait_jobs(app)
@@ -4525,9 +4836,9 @@ class GameDataUpdateTests(UiTestCase):
     def test_update_trade_data_saves_five_lists_and_reloads_them(self):
         from windhover.pricing.ratelimit import RateLimiter
         from tests.pricing_fakes import FakeTransport, ok
-        from tests.test_trade_data_tool import FILTERS, ITEMS, LEAGUES, STATIC
+        from tests.test_trade_data_tool import FILTERS, ITEMS, LEAGUES, STATIC, STATS
         app = self.make_app()
-        transport = FakeTransport(ok(FILTERS), ok({"result": []}), ok(ITEMS), ok(STATIC),
+        transport = FakeTransport(ok(FILTERS), ok(STATS), ok(ITEMS), ok(STATIC),
                                   ok(LEAGUES))
         app._http = transport
         app.trade_client().limiter = RateLimiter({})       # no waits in the test

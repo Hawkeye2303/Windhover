@@ -23,7 +23,7 @@ reopening its comparison; gone when the app closes or on Clear. (Before, the tab
 listing of the user's own searches.)
 
 Listings are parsed like the app's own (pricing/trade.py parse_listing), marked "browser",
-and each listing id is taken once per search (the page may fetch it again). Nothing here is
+and each listing id is taken once per opened search (the page may fetch it again). Nothing here is
 written to disk; the seller's name stays with the listing in memory, as for the app's own
 searches.
 """
@@ -78,7 +78,7 @@ class BrowserSearch:
     opened: OpenedSearch | None = None
     at: float = 0.0
     seen: set = field(default_factory=set)
-    """Listing ids already taken."""
+    """Listing ids already taken since the search was last opened."""
 
 
 class Inbox:
@@ -167,6 +167,7 @@ class Inbox:
     def on_search(self, message: dict) -> BrowserSearch | None:
         """A marked page's search: noted for its opened search, or None (refused)."""
         self.touch()
+        unbound = {o.marker for o in self.opened if o.search_id is None}
         opened = self.asked(message.get("marker", ""), message["league"],
                             message["search_id"], bind=True)
         if opened is None:
@@ -176,6 +177,8 @@ class Inbox:
         if found is None:
             found = BrowserSearch(message["search_id"], message["league"])
             self.searches[found.search_id] = found
+        if opened.marker in unbound:   # opened again: its listings are wanted again (the
+            found.seen = set()         # first ones may be dropped by now, or never shown)
         found.total = int(message["total"])
         found.opened = opened
         found.at = self.clock()

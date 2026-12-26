@@ -10,6 +10,73 @@ LINE = re.compile(r"Main window: page (\w[\w ]*?)(?:, tab ([\w &()/,'’-]+?))?,
                   r"\d+x\d+ at \d+%, (hidden|minimised|(?:open|maximised), (?:not )?in front)")
 
 
+class LostWindowTests(UiTestCase):
+    """Review findings IA-3 and IA-1: the overlay or the price window saved on a monitor that
+    is gone opened where nobody sees it, and the main window stayed minimised."""
+
+    RING = ("Item Class: Rings\nRarity: Rare\nDoom Loop\nRuby Ring\n--------\n"
+            "Item Level: 80\n--------\n+30 to maximum Life\n")
+
+    def started(self, x, y):
+        from windhover.config.settings import Settings
+        s = Settings.load(self.settings_path)
+        s.overlay_x, s.overlay_y = s.price_window_x, s.price_window_y = x, y
+        s.save(self.settings_path)
+        app = self.make_app(overlay=False)
+        app.set_overlay_visible(True)
+        app.show_price_check(self.RING)
+        self.qt.processEvents()
+        return app
+
+    def test_saved_places_off_every_screen_open_on_the_nearest(self):
+        from PySide6.QtWidgets import QApplication
+        area = QApplication.primaryScreen().availableGeometry()
+        app = self.started(area.right() + 3000, area.top() + 40)
+        for window in (app.window, app.price_window):
+            rect = window.frameGeometry()
+            self.assertTrue(window.isVisible())
+            self.assertGreaterEqual(rect.left(), area.left(), type(window).__name__)
+            self.assertEqual(rect.right(), max(area.right(), rect.width() - 1))
+            self.assertGreaterEqual(rect.top(), area.top())
+        s = self.saved()                               # the monitor may come back
+        self.assertEqual((s.overlay_x, s.price_window_x), (area.right() + 3000,) * 2)
+        app.price_window.hide()                        # gone again while it was hidden
+        app.price_window.move(area.left() - 5000, area.top() - 900)
+        app.show_price_check(self.RING)
+        self.assertTrue(area.contains(app.price_window.pos()))
+
+    def test_a_window_a_little_over_the_edge_stays_where_it_was_put(self):
+        from PySide6.QtWidgets import QApplication
+        area = QApplication.primaryScreen().availableGeometry()
+        app = self.started(area.left() - 30, area.top() + 40)
+        for window in (app.window, app.price_window):
+            self.assertEqual(window.x(), area.left() - 30, type(window).__name__)
+
+    def test_opening_a_minimised_window_restores_it(self):
+        app = self.make_app()
+        app.open_main_window()
+        window = app.main_window
+        for maximised in (False, True):
+            with self.subTest(maximised=maximised):
+                window.showMaximized() if maximised else window.showNormal()
+                window.showMinimized()
+                self.qt.processEvents()
+                self.assertTrue(window.isMinimized())
+                app.open_main_window()
+                self.qt.processEvents()
+                self.assertFalse(window.isMinimized())
+                self.assertEqual(window.isMaximized(), maximised)
+
+    def test_the_setup_comes_back_too(self):
+        from windhover.ui.first_setup import bring_to_front, open_window
+        window = open_window(self.make_app())
+        window.showMinimized()
+        self.assertTrue(window.isMinimized())
+        bring_to_front(window)
+        self.assertFalse(window.isMinimized())
+        window.close()
+
+
 class WindowStateTests(UiTestCase):
     def line(self) -> str:
         self.app.refresh()   # the 1 s tick

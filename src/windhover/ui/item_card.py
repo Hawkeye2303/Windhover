@@ -33,6 +33,7 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QSizePolicy, QVBoxLay
 from . import ingame, themes
 from .item_view import ItemView, Section, TooltipLine
 from .picture_fit import draw_centred
+from .widgets import Label
 
 FRAME_MARGINS = (14, 10, 14, 12)
 """The tooltip window's margins around the card (both windows use them)."""
@@ -266,7 +267,7 @@ class ItemCard(QWidget):
             rule.setStyleSheet(f"background: {t.line};")
             self._col.addWidget(rule)
             self._col.addSpacing(4)
-            self._centred(escape(footer), "small", t.muted, "tipFooter")
+            self._centred(escape(footer).replace("\n", "<br>"), "small", t.muted, "tipFooter")
 
     # ---- fonts and width ----
     def font_for(self, role: str) -> QFont:
@@ -302,7 +303,7 @@ class ItemCard(QWidget):
             text = "".join(s.text for s in segments)
             widths.append(small.horizontalAdvance(text) + 2 * picture + 12)
         if footer:
-            widths.append(small.horizontalAdvance(footer) + 12)
+            widths += [small.horizontalAdvance(line) + 12 for line in footer.split("\n")]
         return max(CARD_MIN, min(CARD_MAX, max(widths)))
 
     def _mark_width(self) -> int:
@@ -323,7 +324,7 @@ class ItemCard(QWidget):
     # ---- pieces ----
     def _label(self, html: str, role: str, colour: str, name: str = "",
                italic: bool = False) -> QLabel:
-        label = QLabel(html, self)
+        label = Label(html, self)
         if name:
             label.setObjectName(name)
         label.setTextFormat(Qt.TextFormat.RichText)
@@ -467,7 +468,7 @@ class ItemCard(QWidget):
                 left.setSpacing(5)
                 left.addWidget(_Edge(word_colour if line.kind in BARRED else "", self))
                 if line.tier:
-                    tier = QLabel(escape(line.tier), self, objectName="tipTier")
+                    tier = Label(line.tier, self, objectName="tipTier")
                     tier.setProperty("fontRole", "body")
                     tier.setFont(self.font_for("body"))
                     tier.setStyleSheet(f"color: {t.muted};")
@@ -488,7 +489,7 @@ class ItemCard(QWidget):
                 gap.setFixedWidth(marks)
                 row.addWidget(gap)
             elif marks:
-                word = QLabel(escape(line.badge), self, objectName="tipKind")
+                word = Label(line.badge, self, objectName="tipKind")
                 word.setProperty("fontRole", "small")
                 word.setFont(self.font_for("small"))
                 word.setStyleSheet(f"color: {word_colour};")

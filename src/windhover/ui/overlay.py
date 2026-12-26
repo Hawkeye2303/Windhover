@@ -37,6 +37,7 @@ from .. import APP_NAME
 from . import app_icon, ingame, kit, theme, themes
 from .themes import Theme
 from .view_model import OverlayNote, OverlayView
+from .widgets import Label
 
 
 def panel_fill(t: Theme) -> str:
@@ -242,9 +243,9 @@ class StatsRow(QWidget):
 
     def show_stats(self, stats: tuple) -> None:
         while len(self.cells) < len(stats):
-            value = QLabel(self, objectName="statValue")
+            value = Label(self, objectName="statValue")
             kit.font_role(value, "figureLarge")
-            label = QLabel(self, objectName="statLabel")
+            label = Label(self, objectName="statLabel")
             kit.font_role(label, "small")
             value.hide()
             label.hide()
@@ -363,9 +364,9 @@ class NoteLine(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)   # the backing below 90 %
         self.notes: tuple = ()
         self.icon = NoteIcon(self)
-        self.text = QLabel(self, objectName="noteText")
+        self.text = Label(self, objectName="noteText")
         kit.font_role(self.text, "small")
-        self.more = QLabel(self, objectName="noteMore")
+        self.more = Label(self, objectName="noteMore")
         kit.font_role(self.more, "small")
         self.details = QPushButton("Details", self, objectName="noteLink")
         kit.font_role(self.details, "small")
@@ -519,11 +520,11 @@ class OverlayWindow(QWidget):
         self.costs_button.setToolTip("The loot map's costs: waystone, tablets and other")
         self.costs_button.hide()
         self.timer = Ring(RING, parent=panel)
-        self.run_title = QLabel(panel, objectName="runTitle", wordWrap=True)
+        self.run_title = Label(panel, objectName="runTitle", wordWrap=True)
         kit.font_role(self.run_title, "itemTitle")
-        self.run_detail = QLabel(panel, objectName="info", wordWrap=True)
-        self.sub_detail = QLabel(panel, objectName="info", wordWrap=True)
-        self.location = QLabel(panel, objectName="info", wordWrap=True)
+        self.run_detail = Label(panel, objectName="info", wordWrap=True)
+        self.sub_detail = Label(panel, objectName="info", wordWrap=True)
+        self.location = Label(panel, objectName="info", wordWrap=True)
         for label in (self.run_detail, self.sub_detail, self.location):
             kit.font_role(label, "body")
             label.hide()

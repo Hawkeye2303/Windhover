@@ -41,6 +41,7 @@ from ..pricing.exchange_rates import ExchangeBook, ExchangeItem, Rate, amount, d
 from . import ingame, kit, styles, theme, themes
 from .fresh_show import show_fresh
 from .outside_click import OutsideClicks
+from .widgets import Label, plain_tip
 
 WIDTH = 460
 MARGINS = (16, 6, 12, 12)
@@ -110,7 +111,7 @@ QPushButton#pin:hover, QPushButton#pinBig:hover {{ color: {t.accent_hi}; }}
 
 
 def _label(text: str, name: str, role: str, t: themes.Theme, wrap: bool = False) -> QLabel:
-    label = QLabel(text, objectName=name, wordWrap=wrap)
+    label = Label(text, objectName=name, wordWrap=wrap)
     label.setTextFormat(Qt.TextFormat.PlainText)
     ingame.role_font(label, role, t)
     return label
@@ -446,7 +447,7 @@ class ExchangeWindow(QWidget):
         layout.setSpacing(6)
 
         bar = QHBoxLayout()
-        self.window_title = QLabel(TITLE, objectName="windowTitle")
+        self.window_title = Label(TITLE, objectName="windowTitle")
         ingame.role_font(self.window_title, "heading", t)
         bar.addWidget(self.window_title, 1)
         close = QPushButton("✕", objectName="closeButton")
@@ -491,7 +492,7 @@ class ExchangeWindow(QWidget):
         self.field_labels = []
         for column, label, field in ((0, "I have", self.have_field),
                                      (2, "I want", self.want_field)):
-            head = QLabel(label, objectName="fieldLabel")
+            head = Label(label, objectName="fieldLabel")
             ingame.role_font(head, "label", t)
             self.field_labels.append(head)
             fields.addWidget(head, 0, column)
@@ -509,7 +510,7 @@ class ExchangeWindow(QWidget):
 
         self._build_rate_card(t)
         main.addWidget(self.rate_box)
-        self.message = QLabel(objectName="message", wordWrap=True)
+        self.message = Label(objectName="message", wordWrap=True)
         ingame.role_font(self.message, "small", t)
         main.addWidget(self.message)
 
@@ -524,7 +525,7 @@ class ExchangeWindow(QWidget):
         self.list_scroll.setWidget(self.list_body)
         self.list_scroll.setFixedHeight(LIST_HEIGHT)
         main.addWidget(self.list_scroll)
-        self.hint = QLabel(HINT, objectName="hint", wordWrap=True)
+        self.hint = Label(HINT, objectName="hint", wordWrap=True)
         ingame.role_font(self.hint, "small", t)
         main.addWidget(self.hint)
         for widget in (self.list_head, self.list_scroll, self.hint):
@@ -535,7 +536,7 @@ class ExchangeWindow(QWidget):
         fav = QVBoxLayout(self.fav_page)
         fav.setContentsMargins(0, 2, 0, 0)
         fav.setSpacing(8)
-        self.fav_note = QLabel(objectName="message", wordWrap=True)
+        self.fav_note = Label(objectName="message", wordWrap=True)
         ingame.role_font(self.fav_note, "small", t)
         fav.addWidget(self.fav_note)
         self.fav_scroll = QScrollArea(widgetResizable=True)
@@ -547,7 +548,7 @@ class ExchangeWindow(QWidget):
         fav.addWidget(self.fav_scroll)
         self.fav_page.hide()
         layout.addWidget(self.fav_page)
-        self.footer = QLabel(FOOTER, objectName="faint", wordWrap=True)
+        self.footer = Label(FOOTER, objectName="faint", wordWrap=True)
         ingame.role_font(self.footer, "small", t)
         layout.addWidget(self.footer)
         layout.addStretch(1)   # never used when the height fits; keeps rows from spreading
@@ -907,7 +908,7 @@ class ExchangeWindow(QWidget):
         self.lead.setText(lead)
         self.big.setText(figure)
         self.unit.setText(unit)
-        self.rate_box.setToolTip(text.headline)
+        self.rate_box.setToolTip(plain_tip(text.headline))
         self._align_unit()
         self.inverse.setText(text.inverse)
         self.range_title.setText("Completed trades that hour" if rate.kind == "direct"
@@ -923,7 +924,7 @@ class ExchangeWindow(QWidget):
             self.no_range.hide()
             self.ends.show()
             self.ends.setToolTip(tip)
-            self.range_bar.setToolTip(tip)
+            self.range_bar.setToolTip(plain_tip(tip))
             same = amount(low) == amount(high)
             self.range_bar.setVisible(not same)
             self.range_bar.set_range(low, typical, high)
@@ -1030,14 +1031,14 @@ class ExchangeWindow(QWidget):
                       self.pick_want, lambda it: self.toggle_favourite(self.have.id, it.id),
                       t=self.window_theme, widths=widths, thin=bool(item.price.low_volume))
         if row.pin is not None:
-            row.pin.setToolTip("Remove this pair from your favourites" if pinned else
-                               f"Save {self.have.name} → {item.name} as a favourite pair")
+            row.pin.setToolTip("Remove this pair from your favourites" if pinned else plain_tip(
+                f"Save {self.have.name} → {item.name} as a favourite pair"))
         from ..pricing.exchange_rates import pair_notes   # 1.0.0.42
         from ..pricing.prices import PricingConfig
         notes = pair_notes(item.price, self.book.names if self.book is not None else {},
                            dict(PricingConfig.display))
-        row.setToolTip(f"{item.name}: click to see its rate against “I have”"
-                       + "".join(f"\n{n[0].upper()}{n[1:]}" for n in notes))
+        row.setToolTip(plain_tip(f"{item.name}: click to see its rate against “I have”"
+                                 + "".join(f"\n{n[0].upper()}{n[1:]}" for n in notes)))
         self.list_layout.addWidget(row)
 
     def _clear_suggestions(self) -> None:

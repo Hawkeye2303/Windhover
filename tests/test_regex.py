@@ -785,6 +785,26 @@ class RegexAppTests(unittest.TestCase):
         self.assertEqual(len(asked), 3)
 
     @tests.needs_regex_data
+    def test_opening_the_identical_entry_keeps_the_one_being_edited(self):
+        """Review finding RX-3: "Open existing entry" saved the edited entry with the other's
+        regex first, so its own regex and picks were gone."""
+        page = self.page()
+        store = self.app.regex_store()
+        first = store.add("First", regex='"same"')
+        second = store.add("Second", regex='"other"', builder={"mods": [[1, 1, None]]})
+        page.refresh()
+        page.ask_duplicate = lambda entry: "open"
+        page.open_entry(second.id)
+        page.regex.setPlainText('"same"')
+        page.note.setPlainText("typed too")
+        self.assertFalse(page.save())
+        self.assertEqual(page.current_id, first.id)
+        self.assertEqual(page.regex.toPlainText(), '"same"')
+        kept = store.get(second.id)
+        self.assertEqual((kept.regex, kept.builder), ('"other"', {"mods": [[1, 1, None]]}))
+        self.assertEqual(kept.note, "typed too")       # only the refused regex is dropped
+
+    @tests.needs_regex_data
     def test_builder_save_warns_about_an_identical_entry_and_can_open_it(self):
         page, b = self.builder("tablet")
         store = self.app.regex_store()

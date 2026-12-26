@@ -51,6 +51,7 @@ from ..number_format import plain
 from .result_view import (BUILD_CELL_EMPTY, FEW_LISTINGS, FEW_LISTINGS_BELOW, SORT_LABELS,
                           PRICE_SORT_TIP, SORTS, BuildCell, ResultRow, sort_order,
                           tooltip_view)
+from .widgets import Label
 
 WIDTH = 470
 READING_TITLE = "Reading the item…"
@@ -225,7 +226,7 @@ class ChipWidget(QFrame):
             self.tick.setToolTip("On: this range is searched. Off: any.")
             self.tick.toggled.connect(self._ticked)
             layout.addWidget(self.tick)
-        self.label = QLabel()
+        self.label = Label()
         _font(self.label, "small", t)
         layout.addWidget(self.label)
         self.edit = None
@@ -324,7 +325,7 @@ class RowWidget(QWidget):
         self.box.setChecked(row.enabled)
         self.box.setEnabled(row.searchable)
         self.box.toggled.connect(self._toggled)
-        self.text = QLabel(objectName="rowText")
+        self.text = Label(objectName="rowText")
         _font(self.text, "body", self.t)
         self.text.setTextFormat(Qt.TextFormat.RichText)
         self.text.setWordWrap(True)
@@ -370,6 +371,8 @@ class RowWidget(QWidget):
         elif row.fixed_unique:
             tips.append("The trade site has no stat for this line, so it can't be searched. "
                         "It comes with this unique: the search by its name already covers it.")
+        if row.made_of:   # 1.0.15.30: a total that counts an attribute
+            tips.append(row.made_of)
         if row.fixed_value and row.searchable:   # fix/unknown-stat
             tips.append("Every copy of this unique has this line with this value: its name "
                         "already finds it, so it starts unticked. Tick it to search for it "
@@ -392,7 +395,7 @@ class RowWidget(QWidget):
             self.text.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse)
             self.text.linkActivated.connect(self._link)
             self.text.linkHovered.connect(lambda href: setattr(self, "_on_link", bool(href)))
-        self.badges = QLabel(objectName="rowBadges")   # tier and kind, right of the text
+        self.badges = Label(objectName="rowBadges")   # tier and kind, right of the text
         _font(self.badges, "body", self.t)
         self.badges.setTextFormat(Qt.TextFormat.RichText)
         self.badges.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
@@ -545,6 +548,7 @@ class RowWidget(QWidget):
 
     def _bound(self, attr: str, value) -> None:
         setattr(self.row, attr, value)
+        self.row.typed.add(attr)   # the Runes switch leaves it alone (1.0.15.32)
         if not self.row.enabled and self.row.searchable:
             self.box.setChecked(True)   # typing a bound means "search this" (emits changed)
         else:
@@ -561,6 +565,12 @@ class RowWidget(QWidget):
         self.text.setText(self._html())
         self.badges.setVisible(bool(self.badges.text()))
         self._align()
+
+
+RUNES_TIP = ("On: Defences, damage and pseudo totals count what this item's runes and other "
+             "augments give.\n"
+             "Off, for this item only: they are left out, so the search also finds items "
+             "without them: you can add your own.")
 
 
 PICKER_SUGGESTIONS = 8
@@ -596,7 +606,7 @@ class StatSearchField(QLineEdit):
             super().keyPressEvent(event)
 
 
-class SuggestionRow(QLabel):
+class SuggestionRow(Label):
     """One trade stat in the picker; a click picks it."""
 
     def __init__(self, suggestion, on_pick: Callable):
@@ -647,7 +657,7 @@ class StatPicker(QFrame):
                      f"choice wins over the automatic match). Now: {now}")
         else:
             title = "Match this line to a trade stat (saved for every roll of it)"
-        self.title = QLabel(title, objectName="faint", wordWrap=True)
+        self.title = Label(title, objectName="faint", wordWrap=True)
         head.addWidget(self.title, 1)
         close = QPushButton("✕")
         close.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -662,7 +672,7 @@ class StatPicker(QFrame):
         self.list_layout.setContentsMargins(0, 0, 0, 0)
         self.list_layout.setSpacing(0)
         col.addWidget(self.list_box)
-        self.message = QLabel(objectName="faint", wordWrap=True)
+        self.message = Label(objectName="faint", wordWrap=True)
         self.message.hide()
         col.addWidget(self.message)
         self.values_box = QWidget(objectName="body")
@@ -739,7 +749,7 @@ class StatPicker(QFrame):
             item = self.values_layout.takeAt(0)
             if item.widget():
                 item.widget().deleteLater()
-        self.values_layout.addWidget(QLabel("Value:", objectName="faint"))
+        self.values_layout.addWidget(Label("Value:", objectName="faint"))
         options: list[tuple[str, tuple[int, ...] | None]] = [
             (_fmt(v), (i,)) for i, v in enumerate(self.row.values)]
         if line_numbers >= 2 and suggestion.numbers == line_numbers:
@@ -874,6 +884,8 @@ class ItemTooltip(QWidget):
         text = f"Listed for {row.price}"
         if row.age:
             text += " · just now" if row.age == "now" else f" · {row.age} ago"
+        if row.with_rune:
+            text += f"\nOnly with its rune, so not in the estimate:\n{row.with_rune}"
         return text
 
     # ---- pictures ----
@@ -964,6 +976,7 @@ class ResultRowWidget(QFrame):
                  on_open: Callable | None = None):
         super().__init__(parent, objectName="resultRow")
         self.row, self.tooltip = row, tooltip
+        self.setProperty("withRune", bool(row.with_rune))   # dimmed (1.0.15.36, ingame.py)
         self._on_menu = on_menu
         """(this row, the global position) on a right-click; None = no menu."""
         self._on_open = on_open
@@ -976,7 +989,7 @@ class ResultRowWidget(QFrame):
         for width, align in ((None, Qt.AlignmentFlag.AlignLeft),
                              (RESULT_COLUMN_WIDTH, Qt.AlignmentFlag.AlignRight),
                              (RESULT_COLUMN_WIDTH, Qt.AlignmentFlag.AlignRight)):
-            label = QLabel(alignment=align | Qt.AlignmentFlag.AlignVCenter)
+            label = Label(alignment=align | Qt.AlignmentFlag.AlignVCenter)
             label.setTextFormat(Qt.TextFormat.RichText)
             _font(label, "figure", _t(self))
             if width is None:   # the price takes the rest; a very long one is clipped
@@ -1074,7 +1087,7 @@ class ResultRowWidget(QFrame):
     def retheme(self) -> None:
         """The texts in the window's theme (its quiet colour is part of them)."""
         row, t = self.row, _t(self)
-        faint = f'<span style="color:{t.muted}">'
+        faint = "<span>" if row.with_rune else f'<span style="color:{t.muted}">'
         main, asked = row.shown   # the asking price beside it only in another currency
         if asked:
             price = f"{escape(main)} {faint}({escape(asked)})</span>"
@@ -1086,6 +1099,8 @@ class ResultRowWidget(QFrame):
             price = escape(row.price)
         if row.in_person:   # no buyout fee: whisper the seller
             price += f" {faint}· in person</span>"
+        if row.with_rune:   # 1.0.15.36: passes only with its runes, not in the estimate
+            price += " · with rune"
         line = QFontMetrics(t.font("figure")).height()
         for label, text in zip(self.labels, (price, escape(row.ilvl), escape(row.age))):
             label.setText(text)
@@ -1117,7 +1132,7 @@ def centred(text: str) -> str:
             f'<td align="center">{text}</td></tr></table>')
 
 
-class BuildCellLabel(QLabel):
+class BuildCellLabel(Label):
     """The build column's value: a left click opens the full comparison of that listing."""
 
     def __init__(self, on_click: Callable):
@@ -1225,9 +1240,9 @@ class EstimatePanel(kit.Themed, QFrame):
 
         top = QHBoxLayout()   # the median large, the listings' strip beside it
         top.setSpacing(14)
-        self.big = QLabel(objectName="estimateBig")
+        self.big = Label(objectName="estimateBig")
         kit.font_role(self.big, "estimate")
-        self.few = QLabel(FEW_LISTINGS, objectName="info")   # beside the median (v0.38.1)
+        self.few = Label(FEW_LISTINGS, objectName="info")   # beside the median (v0.38.1)
         kit.font_role(self.few, "small")
         self.few.setToolTip(f"Fewer than {FEW_LISTINGS_BELOW} listings: the estimate is a "
                             "rough guide.")
@@ -1249,9 +1264,9 @@ class EstimatePanel(kit.Themed, QFrame):
         col.addLayout(top)
         line = QHBoxLayout()   # the range and count, the number matched
         line.setSpacing(10)
-        self.estimate = QLabel(objectName="info", wordWrap=True)
+        self.estimate = Label(objectName="info", wordWrap=True)
         kit.font_role(self.estimate, "small")
-        self.matched = QLabel("Matched: —", objectName="info")
+        self.matched = Label("Matched: —", objectName="info")
         kit.font_role(self.matched, "small")
         line.addWidget(self.estimate, 1)
         line.addWidget(self.matched, 0, Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight)
@@ -1270,7 +1285,8 @@ class EstimatePanel(kit.Themed, QFrame):
             text = text.replace(few, "")
         self.estimate.setText(text[len("Estimate "):] if match else text)
         self.estimate.setVisible(bool(text) and bool(rows))
-        priced = sorted((r.primary, r.value) for r in rows if r.primary and r.value)
+        priced = sorted((r.primary, r.value) for r in rows
+                        if r.primary and r.value and not r.with_rune)
         if match and len(priced) >= 2:
             values = [v for v, _ in priced]
             kept, lower, higher = money.split_far(values)   # far ones off the scale
@@ -1352,7 +1368,7 @@ class ResultsPanel(QFrame):
         self.mode.clicked.connect(self._cycle_status)
         self.notice_voice = voice.VoiceLine()   # Breach: "It That Was Lost", "It That Remembers"
         col.addWidget(self.notice_voice)
-        self.notice = QLabel(objectName="notice", wordWrap=True)
+        self.notice = Label(objectName="notice", wordWrap=True)
         self.notice.setTextFormat(Qt.TextFormat.PlainText)
         self.notice.linkActivated.connect(self._notice_link)
         self.notice.hide()
@@ -1391,11 +1407,11 @@ class ResultsPanel(QFrame):
         cols = QHBoxLayout(self.columns)
         cols.setContentsMargins(6, 2, 6, 0)
         cols.setSpacing(RESULT_SPACING)
-        price = self.price_head = QLabel("Price", objectName="columnHead")
+        price = self.price_head = Label("Price", objectName="columnHead")
         price.setToolTip(PRICE_SORT_TIP.format(app=APP_NAME))
         kit.font_role(price, "heading")
         cols.addWidget(price, 0, Qt.AlignmentFlag.AlignBottom)
-        self.hint = QLabel("hover a row for the item", objectName="faint")
+        self.hint = Label("hover a row for the item", objectName="faint")
         kit.font_role(self.hint, "small")
         self.hint.hide()
         cols.addWidget(self.hint, 1, Qt.AlignmentFlag.AlignBottom)
@@ -1403,7 +1419,7 @@ class ResultsPanel(QFrame):
         for text in ("Item level", "Listed", ""):
             # right-aligned over its column; a head wider than the column (capitals in a
             # wide font) reaches left into the price column's room, never past its right
-            head = QLabel(text, objectName="columnHead", alignment=Qt.AlignmentFlag.AlignRight)
+            head = Label(text, objectName="columnHead", alignment=Qt.AlignmentFlag.AlignRight)
             kit.font_role(head, "heading")
             head.setMinimumWidth(RESULT_COLUMN_WIDTH)
             cols.addWidget(head, 0, Qt.AlignmentFlag.AlignBottom)
@@ -1458,7 +1474,7 @@ class ResultsPanel(QFrame):
         col.addWidget(self.list)
         self.more_available = False
         """More listings of this search can be fetched (set by the app)."""
-        self.more_line = QLabel(objectName="faint", wordWrap=True)
+        self.more_line = Label(objectName="faint", wordWrap=True)
         self.more_line.setTextFormat(Qt.TextFormat.RichText)
         self.more_line.linkActivated.connect(lambda _href: self._want_more())
         kit.font_role(self.more_line, "small")
@@ -1466,7 +1482,7 @@ class ResultsPanel(QFrame):
         col.addWidget(self.more_line)
         self.voice = voice.VoiceLine()   # Breach: "It That Searches…", "It That Was Not Found"
         col.addWidget(self.voice)
-        self.placeholder = QLabel(objectName="faint", wordWrap=True)
+        self.placeholder = Label(objectName="faint", wordWrap=True)
         self.placeholder.hide()
         col.addWidget(self.placeholder)
         self.set_status(status)
@@ -1865,7 +1881,7 @@ class PriceWindow(QWidget):
         layout.setSpacing(4)
 
         bar = QHBoxLayout()
-        self.window_title = QLabel(voice.price_heading(self.window_theme), objectName="windowTitle")
+        self.window_title = Label(voice.price_heading(self.window_theme), objectName="windowTitle")
         kit.font_role(self.window_title, "heading")
         bar.addWidget(self.window_title, 1)
         close = self.close_button = QPushButton("✕", objectName="closeButton")
@@ -1882,8 +1898,8 @@ class PriceWindow(QWidget):
         header = QVBoxLayout()
         header.setContentsMargins(0, 2, 0, 0)
         header.setSpacing(1)
-        self.title = QLabel(objectName="title", wordWrap=True,
-                            alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.title = Label(objectName="title", wordWrap=True,
+                           alignment=Qt.AlignmentFlag.AlignHCenter)
         kit.font_role(self.title, "itemTitle")
         # 1.0.1.12: after a pick on an unidentified unique's picker, its picture beside the
         # name, so the user sees which tile they clicked (none: the name alone, centred)
@@ -1898,8 +1914,8 @@ class PriceWindow(QWidget):
         title_line.addWidget(self.title_picture, 0, Qt.AlignmentFlag.AlignVCenter)
         title_line.addWidget(self.title, 0)
         title_line.addStretch(1)
-        self.subtitle = QLabel(objectName="subtitle", wordWrap=True,
-                               alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.subtitle = Label(objectName="subtitle", wordWrap=True,
+                              alignment=Qt.AlignmentFlag.AlignHCenter)
         kit.font_role(self.subtitle, "body")
         self.chips_box = QWidget()
         self.chips_layout = _FlowRows(self.chips_box)
@@ -1909,7 +1925,7 @@ class PriceWindow(QWidget):
             header.addWidget(widget)
         layout.addLayout(header)
         layout.addWidget(ingame.Rule())
-        self.notes = QLabel(objectName="note", wordWrap=True)
+        self.notes = Label(objectName="note", wordWrap=True)
         kit.font_role(self.notes, "small")
         layout.addWidget(self.notes)
         # v0.25.4: item text that isn't recognised can be kept for a later fix, from the
@@ -1917,7 +1933,7 @@ class PriceWindow(QWidget):
         self.unrecognised_box = QWidget()
         save_row = QHBoxLayout(self.unrecognised_box)
         save_row.setContentsMargins(0, 0, 0, 0)
-        self.saved_label = QLabel(objectName="info", wordWrap=True)
+        self.saved_label = Label(objectName="info", wordWrap=True)
         self.save_text_button = QPushButton("Save item text")
         self.save_text_button.setProperty("role", "secondary")
         self.save_text_button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -1934,7 +1950,7 @@ class PriceWindow(QWidget):
         # "7 of 9 stats", Collapse, and the min / max columns' heads over the fields
         counter_row = QHBoxLayout()
         counter_row.setSpacing(6)
-        self.counter = QLabel(objectName="counter")
+        self.counter = Label(objectName="counter")
         kit.font_role(self.counter, "small")
         self.collapse_button = QPushButton()
         self.collapse_button.setProperty("role", "quiet")
@@ -1943,10 +1959,17 @@ class PriceWindow(QWidget):
         self.collapse_button.clicked.connect(lambda: self.set_collapsed(not self.collapsed))
         counter_row.addWidget(self.counter)
         counter_row.addWidget(self.collapse_button)
+        self.runes_switch = QCheckBox("Runes")   # 1.0.15.32; here since 1.0.15.35
+        self.runes_switch.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.runes_switch.setToolTip(RUNES_TIP)
+        self.runes_switch.toggled.connect(self.set_runes)
+        self.runes_switch.hide()
+        counter_row.addSpacing(6)
+        counter_row.addWidget(self.runes_switch)
         counter_row.addStretch()
         self.bound_heads = []
         for text in ("Min", "Max"):
-            head = QLabel(text, objectName="columnHead", alignment=Qt.AlignmentFlag.AlignCenter)
+            head = Label(text, objectName="columnHead", alignment=Qt.AlignmentFlag.AlignCenter)
             kit.font_role(head, "heading")
             head.setFixedWidth(FIELD_WIDTH)
             counter_row.addWidget(head, 0, Qt.AlignmentFlag.AlignBottom)
@@ -1987,7 +2010,7 @@ class PriceWindow(QWidget):
         layout.addLayout(buttons)
         self.wait_voice = voice.VoiceLine()   # Breach: "It That Waits" above the site's limit
         layout.addWidget(self.wait_voice)
-        self.budget = QLabel(objectName="budget", wordWrap=True)
+        self.budget = Label(objectName="budget", wordWrap=True)
         """The trade budget (shown from half of a limit) or a pause with its countdown."""
         kit.font_role(self.budget, "small")
         self.budget.hide()
@@ -2081,7 +2104,8 @@ class PriceWindow(QWidget):
             clip = QRectF(view.rect().translated(view.mapTo(self, QPoint(0, 0))))
             for i in range(results.rows.count()):
                 row = results.rows.itemAt(i).widget()
-                if isinstance(row, ResultRowWidget) and row.isVisible() and row.row.high_value:
+                if (isinstance(row, ResultRowWidget) and row.isVisible() and row.row.high_value
+                        and not row.row.with_rune):
                     box = QRectF(row.rect().translated(row.mapTo(self, QPoint(0, 0))))
                     if box.intersects(clip):
                         marks.append(box)
@@ -2115,6 +2139,7 @@ class PriceWindow(QWidget):
         self.save_text_button.setEnabled(True)
         self.unrecognised_box.setVisible(bool(view.unrecognised and view.exchange is None))
         self._fill_chips(view)
+        self._show_runes_switch()
         if view.picking:   # an unidentified unique: which one is it? (1.0.1.7)
             body = self._unique_picker_body(view)
         else:
@@ -2215,6 +2240,7 @@ class PriceWindow(QWidget):
         self._set_body(body)
         self.scroll.show()
         for widget in (self.search_button, self.trade_button, self.results.mode, self.budget,
+                       self.runes_switch,
                        self.wait_voice, self.other_unique_button, *self.bound_heads):
             widget.hide()
         self.results.allowed = False
@@ -2318,8 +2344,8 @@ class PriceWindow(QWidget):
         for row in view.rows:
             if row.section != section:
                 section = row.section
-                header = QLabel(voice.section_title(self.window_theme, section, NOT_RECOGNISED),
-                                objectName="section")   # capitals: the font role
+                header = Label(voice.section_title(self.window_theme, section, NOT_RECOGNISED),
+                               objectName="section")   # capitals: the font role
 
                 _font(header, "heading", self.window_theme)
                 col.addWidget(header)
@@ -2330,8 +2356,8 @@ class PriceWindow(QWidget):
         if not view.rows and view.picked is None:   # a picked unique: its note says it all
             numbers = any(c.value is not None and c.enabled   # 1.0.2.15: a ticked
                           for c in view.chips)            # Area Level, ...
-            col.addWidget(QLabel(NO_STATS_WITH_FILTERS if numbers else NOTHING_TO_FILTER,
-                                 objectName="note"))
+            col.addWidget(Label(NO_STATS_WITH_FILTERS if numbers else NOTHING_TO_FILTER,
+                                objectName="note"))
         col.addStretch()
 
     def _row_widget(self, row: StatRow) -> RowWidget:
@@ -2340,6 +2366,40 @@ class PriceWindow(QWidget):
         widget.match_requested.connect(self.open_picker)
         self.row_widgets[row.key] = widget
         return widget
+
+    def set_runes(self, on: bool) -> None:
+        """The Runes switch (1.0.15.32): the Defences, Damage and pseudo rows with or without
+        what runes and other augments give; ticks and typed numbers stay
+        (PriceView.set_runes). Nothing is searched; the results are marked stale like any
+        filter change. The rows are drawn anew (a section can come or go), at the same
+        scroll position."""
+        view = self.view
+        if view is None or on == view.runes:
+            return
+        self.close_picker()
+        if self.typing:   # the field typed in is replaced
+            self.release_keyboard()
+        view.set_runes(on)
+        place = self.scroll.verticalScrollBar().value()
+        body = QWidget(objectName="body")
+        self._rows_body(body, view)
+        self._set_body(body)
+        if self.collapsed:
+            self.set_collapsed(True)
+        self._changed()
+        self.scroll.verticalScrollBar().setValue(place)
+        QTimer.singleShot(0, self, self._refit)
+
+    def _show_runes_switch(self) -> None:
+        """The switch beside Collapse, above every row it changes: only while the shown item
+        has a rune that changes one."""
+        view = self.view
+        shown = (view is not None and view.exchange is None and not view.picking
+                 and view.runes_matter)
+        self.runes_switch.blockSignals(True)
+        self.runes_switch.setChecked(bool(shown and view.runes))
+        self.runes_switch.blockSignals(False)
+        self.runes_switch.setVisible(shown)
 
     # ---- manual matching (CLAUDE.md 4d step 3) ----
 
@@ -2505,16 +2565,16 @@ class PriceWindow(QWidget):
         if ex.stack:
             rows.append((f"Stack of {ex.stack[0]}", ex.stack_value))
         for line, (name, value) in enumerate(rows):
-            grid.addWidget(QLabel(name, objectName="info"), line, 0)
-            big = QLabel(value, objectName="big")
+            grid.addWidget(Label(name, objectName="info"), line, 0)
+            big = Label(value, objectName="big")
             _font(big, "figureLarge", self.window_theme)
             grid.addWidget(big, line, 1, Qt.AlignmentFlag.AlignRight)
         line = len(rows)
         if ex.detail:
-            grid.addWidget(QLabel(ex.detail, objectName="info", wordWrap=True), line, 0, 1, 2)
+            grid.addWidget(Label(ex.detail, objectName="info", wordWrap=True), line, 0, 1, 2)
             line += 1
-        message = QLabel(ex.message or "Priced on the Currency Exchange (no trade search).",
-                         objectName="faint", wordWrap=True)
+        message = Label(ex.message or "Priced on the Currency Exchange (no trade search).",
+                        objectName="faint", wordWrap=True)
         grid.addWidget(message, line, 0, 1, 2)
         if not ex.known:
             grid.addWidget(self._names_hint(), line + 1, 0, 1, 2)
@@ -2533,7 +2593,7 @@ class PriceWindow(QWidget):
             text = self.names_text
         else:
             text = "Item names may be outdated. Update now?"
-        hint = QLabel(text, objectName="info", wordWrap=True)
+        hint = Label(text, objectName="info", wordWrap=True)
         row.addWidget(hint, 1)
         if not self.names_running and not self.names_ok:
             button = QPushButton("Update now")

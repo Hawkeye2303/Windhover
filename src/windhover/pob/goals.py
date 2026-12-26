@@ -270,8 +270,11 @@ def broken_floors(goal: Goal, after: dict, numbers: Catalogue | None = None) -> 
         value = value_of(n, after)
         if value is None:
             continue
-        if (n.lower and value > floor.value + 1e-9) or (not n.lower
-                                                         and value < floor.value - 1e-9):
+        # as much as the rule's field rounds (6 decimals, whole from a million up): a rule
+        # at the build's own value isn't broken by an item that changes nothing
+        slack = 0.5 if abs(floor.value) >= 1e6 else 1e-6
+        if (n.lower and value > floor.value + slack) or (not n.lower
+                                                         and value < floor.value - slack):
             word = "above" if n.lower else "below"
             out.append(f"{n.label} {n.text(value)}, {word} {n.text(floor.value)}")
     return out

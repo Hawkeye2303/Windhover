@@ -63,6 +63,10 @@ class ResultRow:
     in_person: bool = False
     """No buyout fee: not an instant buyout, bought by whispering the seller. Marked in the
     row, so it shows whether 'Instant buyout + in person' brought any back."""
+    with_rune: str = ""
+    """Not '': it reaches the search's numbers only with its own runes (1.0.15.36,
+    ui/rune_listings.py); its numbers without them, said on hover. Dimmed and left out of the
+    estimate."""
 
     @property
     def shown(self) -> tuple[str, str]:
@@ -156,14 +160,18 @@ def missing_note(missing: int) -> str:
 
 
 def result_rows(listings: Iterable[Listing], now: datetime,
-                convert: Converter | None = None) -> list[ResultRow]:
+                convert: Converter | None = None,
+                with_rune: Callable[[Listing], str] | None = None) -> list[ResultRow]:
+    """`with_rune`: what a listing has without its runes, '' for a normal one
+    (ResultRow.with_rune)."""
     rows = []
     for l in listings:
         primary, value = convert(l) if convert else (None, "")
         rows.append(ResultRow(price_text(l), str(l.ilvl) if l.ilvl is not None else "",
                               age_text(l.indexed, now), l, value, primary,
                               no_rate=convert is not None and l.amount is not None
-                              and primary is None, in_person=not l.instant))
+                              and primary is None, in_person=not l.instant,
+                              with_rune=with_rune(l) if with_rune else ""))
     return rows
 
 
@@ -229,18 +237,26 @@ def sort_order(rows: list[ResultRow], cells: dict[str, BuildCell], by: str) -> l
 def estimate_text(rows: list[ResultRow], table: PriceTable | None,
                   config: PricingConfig) -> str:
     """'Estimate 12–15 ex · median 13 ex · 9 listings' from the converted prices (a range,
-    never one exact price); listings without an exchange rate are left out and counted."""
+    never one exact price); listings without an exchange rate are left out and counted, and so
+    are those that pass only with their rune: '7 of 10 listings, 3 only with their rune'."""
     if table is None:
         return "No exchange rates available: prices not converted, no estimate."
-    est = money.estimate([r.primary for r in rows if r.listing.amount is not None],
+    normal = [r for r in rows if not r.with_rune]
+    runes = len(rows) - len(normal)   # 1.0.15.36
+    only = f"{runes} only with {'its' if runes == 1 else 'their'} rune"
+    est = money.estimate([r.primary for r in normal if r.listing.amount is not None],
                          table, config)
+    if est is None and runes and not normal:
+        return f"No estimate: 0 of {runes} listing{'s' if runes != 1 else ''}, {only} · {FEW_LISTINGS}"
     if est is None:
-        return "No estimate: no listing has a price with a known exchange rate."
+        return ("No estimate: no listing has a price with a known exchange rate"
+                + (f", {only}." if runes else "."))
     low, high = est.low, est.high
     if low.rsplit(" ", 1)[-1] == high.rsplit(" ", 1)[-1]:
         low = low.rsplit(" ", 1)[0]   # '5–10 c', not '5 c–10 c'
     text = (f"Estimate {low}–{high} · median {est.median} · "
-            f"{est.count} listing{'s' if est.count != 1 else ''}")
+            + (f"{est.count} of {est.count + runes} listings, {only}" if runes
+               else f"{est.count} listing{'s' if est.count != 1 else ''}"))
     if est.left_out:
         text += f" ({est.left_out} without an exchange rate left out)"
     if est.far_lower:

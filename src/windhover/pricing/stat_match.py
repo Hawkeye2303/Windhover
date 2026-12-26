@@ -53,6 +53,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..config.paths import DATA_DIR
+from ..items.parser import plain_spaces
 
 MATCHING_FILE = DATA_DIR / "trade_matching.json"
 EVIDENCE_FILE = DATA_DIR / "stat_evidence.json"
@@ -120,7 +121,7 @@ class StatMatch:
 
 
 def _clean(text: str) -> str:
-    return text.split("\n", 1)[0].strip()
+    return plain_spaces(text.split("\n", 1)[0])   # as the item's lines (1.0.15.31)
 
 
 def singular_forms(word: str) -> list[str]:
@@ -578,6 +579,15 @@ class TradeStats:
             seen = self.rules.evidence.get((group, item_class or "", template.strip()))
             if seen:
                 return "" in seen and not any(self.has_id(i) for i in seen if i)
+        return False
+
+    def missing_from_list(self, template: str, kind: str, item_class: str | None = None) -> bool:
+        """Saved trade listings showed this line with a stat id, and the downloaded list has
+        none of them (1.0.15.31): the stat exists, but can't be searched with this list."""
+        for group in self.groups_for(kind, item_class):
+            seen = self.rules.evidence.get((group, item_class or "", template.strip()))
+            if seen:
+                return any(seen) and not any(self.has_id(i) for i in seen if i)
         return False
 
     def evidence_for(self, template: str, kind: str,

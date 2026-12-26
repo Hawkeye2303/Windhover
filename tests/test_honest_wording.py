@@ -92,12 +92,80 @@ class HonestWordingTests(unittest.TestCase):
         self.assertNotIn("network traffic or your screen", first_setup.RULES)
         self.assertIn("Runeshape option", first_setup.RULES)
 
+    def reads(self, title: str) -> str:
+        """An entry as a player reads it: its verdict, summary and full text."""
+        from windhover.ui.pages import reads
+        return flat(" ".join(f"{verdict} {reads.SUMMARIES.get(title, '')} {text}"
+                             for _part, rows in reads.READS
+                             for what, verdict, _a, text in rows if what == title))
+
+    def test_the_reads_page_names_what_happens_by_itself(self):
+        """Review finding IA-4: the page said nothing happens without a click, while the
+        update check is on by default."""
+        from windhover.config.settings import Settings
+        from windhover.ui import first_setup
+        from windhover.ui.pages import about, reads
+        self.assertTrue(Settings().update_check_periodic)     # the defaults the texts describe
+        self.assertTrue(Settings().update_check_daily)
+        network = self.reads("Network")
+        for wrong in ("Only on your press or click", "Only right after your press",
+                      "nothing else in the background", "if you tick it"):
+            self.assertNotIn(wrong, network)
+        self.assertIn("update check", dict((g[0], g[1]) for g in reads.GLANCE)["Network"])
+        self.assertIn("every 10 minutes", reads.SUMMARIES["Network"])
+        self.assertIn("looks for a new version", first_setup.RULES)
+        self.assertNotIn("nothing is checked but on the click", inspect.getsource(about))
+
+    def test_the_reads_page_names_the_trade_pacing_in_use(self):
+        from windhover.config.settings import Settings
+        self.assertEqual(Settings().trade_pacing, "standard")
+        network = self.reads("Network")
+        self.assertIn("Standard, the normal choice, keeps to the limits the trade site publishes",
+                      network)
+        self.assertRegex(network, "Careful .{0,60}at most 30 requests in any 10 minutes")
+
+    def test_the_reads_page_names_every_host_of_a_price_check(self):
+        """The list of an unidentified unique's pictures comes from RePoE-fork."""
+        network = self.reads("Network")
+        self.assertNotIn("Price checks contact only GGG's two hosts.", network)
+        self.assertNotIn("community data sites, contacted only by this button", network)
+        self.assertIn("pictures from repoe-fork.github.io", network)
+
+    def test_the_reads_page_names_the_level_up_names_it_keeps(self):
+        log = self.reads("Game log (Client.txt)")
+        self.assertNotRegex(log, "other players' names are (not|never) stored")
+        self.assertNotIn("is read only when you click", log)
+        self.assertIn("names in level-up lines", log)
+        self.assertIn("every minute", log)                    # no Client.txt: looked for again
+
+    def test_the_reads_page_names_every_watched_window_and_file(self):
+        from windhover.ui import runeshape
+        from windhover.ui.pages import reads
+        mouse = self.reads("Mouse")
+        for window in ("loot window", "costs window", "Runeshape prices"):
+            self.assertIn(window, mouse)
+        self.assertEqual(runeshape.TICK_MS, 250)
+        keyboard = self.reads("Keyboard")                     # 1.0.15.49: any press closes them
+        self.assertIn("a copy of every key press and release", keyboard)
+        self.assertIn("never shown, stored or logged", keyboard)
+        self.assertIn("movement in it is thrown away at once", mouse)
+        self.assertIn("sends the tool every key", reads.SUMMARIES["Keyboard"])
+        self.assertNotIn("Esc", keyboard)
+        self.assertNotIn("×", mouse)
+        written = self.reads("Clipboard (written)")
+        self.assertIn("Unknown areas", written)
+        files = self.reads("Files written")
+        for name in ("settings.full.json", "userdata/cache/regex_engine", ".prev.json",
+                     "userdata/pob", "ocr_debug"):
+            self.assertIn(name, files)
+
     def test_the_reads_page_says_which_part_of_the_screen(self):
         from windhover.ui.pages import reads
         screen = next(text for _part, rows in reads.READS for title, _v, _a, text in rows
                       if title == "Screen")
         self.assertIn("where the Runeshape panel is", screen)
         self.assertIn("<b>one</b> picture", screen)
+        self.assertIn("paper in that same picture is checked", screen)
 
 
 if __name__ == "__main__":

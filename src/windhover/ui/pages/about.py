@@ -111,7 +111,7 @@ class UpdatesPanel(QWidget):
         self.notes.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.daily = QCheckBox("Check for updates once a day at start")
         self.daily.setToolTip("On by default. One request to GitHub at start, at most once "
-                              "a day; untick it and nothing is checked but on the click.")
+                              "a day. Untick this and the box below, and only the button checks.")
         self.daily.toggled.connect(self._daily_toggled)
         self.periodic = QCheckBox("Check for updates every 10 minutes")
         self.periodic.setToolTip(

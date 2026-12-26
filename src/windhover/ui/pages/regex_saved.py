@@ -14,7 +14,7 @@ from typing import Callable
 from PySide6.QtCore import QByteArray, QMimeData, QPoint, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QDrag, QFontMetricsF, QPainter, QPixmap
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+    QApplication, QFrame, QGridLayout, QHBoxLayout, QPushButton, QScrollArea,
     QSizePolicy, QVBoxLayout, QWidget,
 )
 
@@ -22,6 +22,7 @@ from ...regex_store import RegexEntry, strip_kind
 from .. import kit, themes
 from ..regex_picker import PER_PAGE, RegexPicker, page_count
 from .regex_builder import wrap_regex
+from ..widgets import Label
 
 MIME = "application/x-regex-entry"
 """A dragged card carries its entry's id under this type (inside this window only)."""
@@ -37,7 +38,7 @@ def columns_for(width: int) -> int:
     return max(COLUMNS[0], min(COLUMNS[1], fit))
 
 
-class RegexLines(QLabel):
+class RegexLines(Label):
     """The regex in the code font, wrapped at spaces, at most 3 lines, then "…"; always
     3 lines high, so every card has the same height."""
 
@@ -399,7 +400,10 @@ class CardScroll(QScrollArea):
     def resizeEvent(self, event) -> None:   # noqa: N802
         super().resizeEvent(event)
         if event.oldSize().width() != event.size().width():
-            self.grid.set_width(self.viewport().width() - 4)
+            # always as if the scroll bar were there: with the viewport's width a column more
+            # took the bar away and one less brought it back, without end (1.0.15.17)
+            bar = self.verticalScrollBar().sizeHint().width()
+            self.grid.set_width(self.width() - bar - 4)
 
 
 PREVIEW_MIN, PREVIEW_MAX = 260, 620

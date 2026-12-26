@@ -47,6 +47,9 @@ LOOT_REFUSED = ("the trade site didn't accept this search ({said}); the same sea
 LOOT_HELD = ("the trade site didn't accept this search a moment ago, so it wasn't sent "
              "again; it can go in {seconds} s")
 """The same search within its minute (pricing.trade.RefusedRecently): nothing was sent."""
+LOOT_LEAGUE = ("the trade site didn't accept this search ({said}); nothing more is searched in "
+               "this league for a minute. If it happens again: Settings → Update trade data")
+"""A refusal that may be the league's (`TradeError.holds_league`): the whole league is held."""
 
 
 def refused_reason(exc) -> str | None:
@@ -58,7 +61,7 @@ def refused_reason(exc) -> str | None:
         said = f"HTTP {exc.status}"
         if (exc.site_message or "").strip():
             said += f": {exc.site_message.strip().rstrip('.')}"
-        return LOOT_REFUSED.format(said=said)
+        return (LOOT_LEAGUE if exc.holds_league else LOOT_REFUSED).format(said=said)
     return None
 
 
@@ -112,7 +115,9 @@ class LootFlow:
 
     def item_copied(self, text: str) -> None:
         from ..items import ItemParseError, parse_item
+        from ..items.parser import drop_invisible
         mode = self.app.loot
+        text = drop_invisible(text)   # stored as shown, no icon characters (1.0.15.34)
         if not mode.on or mode.run is None:
             return
         try:
@@ -151,6 +156,8 @@ class LootFlow:
         the clipboard): as a loot mode press would, but for that run, valued at the rates of
         now. on_added(item id, label) after it is stored (its Undo). '' or why not."""
         from ..items import ItemParseError, parse_item
+        from ..items.parser import drop_invisible
+        text = drop_invisible(text)
         try:
             item = parse_item(text)
         except ItemParseError:

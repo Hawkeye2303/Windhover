@@ -61,11 +61,11 @@ def property_rows(view):
 
 ALL_ROWS = [
     ("Revives Available", "0", 0, None, True, ("map_filters", "map_revives")),
-    ("Item Rarity", "24", 21, None, True, ("map_filters", "map_iir")),
+    ("Item Rarity", "24", 24, None, True, ("map_filters", "map_iir")),
     ("Pack Size", "7", 7, None, True, ("map_filters", "map_packsize")),
-    ("Monster Rarity", "18", 16, None, True, ("map_filters", "map_rare_monsters")),
-    ("Monster Effectiveness", "28", 25, None, True, ("map_filters", "map_magic_monsters")),
-    ("Waystone Drop Chance", "80", 72, None, True, ("map_filters", "map_bonus")),
+    ("Monster Rarity", "18", 18, None, True, ("map_filters", "map_rare_monsters")),
+    ("Monster Effectiveness", "28", 28, None, True, ("map_filters", "map_magic_monsters")),
+    ("Waystone Drop Chance", "80", 80, None, True, ("map_filters", "map_bonus")),
 ]
 
 
@@ -92,9 +92,9 @@ class WaystonePropertyTests(unittest.TestCase):
                                                  "corrupted": {"option": "false"}}},
                     "map_filters": {"filters": {
                         "map_tier": {"min": 15, "max": 15}, "map_revives": {"min": 0},
-                        "map_iir": {"min": 21}, "map_packsize": {"min": 7},
-                        "map_rare_monsters": {"min": 16}, "map_magic_monsters": {"min": 25},
-                        "map_bonus": {"min": 72}}}}},
+                        "map_iir": {"min": 24}, "map_packsize": {"min": 7},
+                        "map_rare_monsters": {"min": 18}, "map_magic_monsters": {"min": 28},
+                        "map_bonus": {"min": 80}}}}},
             "sort": {"price": "asc"}})
 
     def test_monster_level_is_known_and_never_searched(self):
@@ -107,6 +107,58 @@ class WaystonePropertyTests(unittest.TestCase):
 
     def test_every_label_has_a_filter_on_the_site(self):
         self.assertEqual(set(WAYSTONE_LABELS), set(RULES.waystone_filters))
+
+
+class ExactNumberTests(unittest.TestCase):
+    """1.0.15.2 (the maintainer's request of 2026-12-24): a waystone's rows start at the
+    item's own number; every other item keeps the usual 10 % below it."""
+
+    MODS = [("Monsters have 17% chance to inflict Bleeding on Hit", 17, None, False),
+            ("Monsters have 29% chance to Poison on Hit", 29, None, False),
+            ("21% more Monster Life", 21, None, False),
+            ("Players gain 30% reduced Flask Charges", None, 30, False),   # lower is better
+            ("Area has patches of Chilled Ground", None, None, False),
+            ("Players are periodically Cursed with Temporal Chains", None, None, False)]
+
+    def mods(self, view):
+        return [(r.text, r.min, r.max, r.enabled) for r in view.rows if r.section == "Map mods"]
+
+    def test_the_mods_start_at_the_exact_number_and_unticked(self):
+        self.assertEqual(self.mods(view_of(waystone())), self.MODS)
+
+    def test_ticked_mods_are_searched_at_the_exact_number(self):
+        item = waystone()
+        view = view_of(item)
+        for row in view.rows:
+            if row.section == "Map mods" and row.searchable:
+                row.enabled = True
+        q = build_query(item, view, RULES)
+        q.validate(TradeConfig.from_file())
+        sent = {f["id"]: f.get("value") for g in q.to_json()["query"]["stats"]
+                for f in g["filters"]}
+        self.assertEqual(sent, {"explicit.stat_2506820610": {"min": 17},
+                                "explicit.stat_95221307": {"min": 29},
+                                "explicit.stat_95249895": {"min": 21},
+                                "explicit.stat_2549889921": {"max": 30},
+                                "explicit.stat_349586058": None,
+                                "explicit.stat_1629357380": None})
+
+    def test_exact_whatever_the_usual_percentage_is(self):
+        with mock.patch("windhover.ui.price_view.BELOW", 0.5):
+            view = view_of(waystone())
+            self.assertEqual(property_rows(view), ALL_ROWS)
+            self.assertEqual(self.mods(view), self.MODS)
+
+    def test_other_items_keep_ten_percent(self):
+        def first(name, text):
+            item = parse_item((tests.FIXTURES / "items" / "advanced" / f"{name}.txt")
+                              .read_text(encoding="utf-8"))
+            return next(r for r in view_of(item).rows if r.text == text)
+        ring = first("rare_ring", "+117 to maximum Life")
+        self.assertEqual((ring.min, ring.max), (105, None))
+        tablet = first("rare_expedition_tablet_vaal_relic",
+                       "Monsters have 14% increased Effectiveness")
+        self.assertEqual((tablet.min, tablet.max), (12, None))
 
 
 @unittest.skipIf(QApplication is None, "needs PySide6")

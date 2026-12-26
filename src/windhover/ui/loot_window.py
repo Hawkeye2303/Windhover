@@ -19,7 +19,7 @@ ui/outside_click.py), and closing adds nothing. No timer; nothing sent to the ga
 """
 from PySide6.QtCore import QEvent, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetricsF, QGuiApplication, QKeyEvent, QMouseEvent, QPainter
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLineEdit,
                                QPushButton, QVBoxLayout, QWidget)
 
 from . import ingame, theme, themes
@@ -27,6 +27,7 @@ from .fresh_show import show_fresh
 from .loot_picture import LootPicture, picture_side
 from .number_field import NumberField
 from .outside_click import OutsideClicks
+from .widgets import Label
 
 WIDTH = 340
 MARGINS = (14, 6, 12, 12)
@@ -114,7 +115,7 @@ class SmallWindow(QWidget):
         layout.setSpacing(6)
 
         bar = QHBoxLayout()
-        self.window_title = QLabel(title, objectName="windowTitle")
+        self.window_title = Label(title, objectName="windowTitle")
         ingame.role_font(self.window_title, "heading", t)
         bar.addWidget(self.window_title, 1)
         close = QPushButton("✕", objectName="closeButton")
@@ -290,9 +291,9 @@ class LootWindow(SmallWindow):
         head.addWidget(self.picture, 0, Qt.AlignmentFlag.AlignVCenter)
         names = QVBoxLayout()
         names.setSpacing(0)
-        self.item_name = QLabel(objectName="itemName", wordWrap=True)
+        self.item_name = Label(objectName="itemName", wordWrap=True)
         ingame.role_font(self.item_name, "itemTitle", t)
-        self.item_base = QLabel(objectName="itemBase", wordWrap=True)
+        self.item_base = Label(objectName="itemBase", wordWrap=True)
         ingame.role_font(self.item_base, "small", t)
         names.addWidget(self.item_name)
         names.addWidget(self.item_base)
@@ -304,20 +305,20 @@ class LootWindow(SmallWindow):
         row = QHBoxLayout(self.amount_row)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
-        label = QLabel("Amount", objectName="fieldLabel")
+        label = Label("Amount", objectName="fieldLabel")
         ingame.role_font(label, "label", t)
         self.amount_field = LootField(self)
         self.amount_field.setFixedWidth(90)
         ingame.role_font(self.amount_field, "figure", t)
         self.amount_field.textEdited.connect(
             lambda _t: self.amount_changed.emit(self.amount_field.number()))
-        self.amount_value = QLabel(objectName="value")
+        self.amount_value = Label(objectName="value")
         ingame.role_font(self.amount_value, "figure", t)
         row.addWidget(label)
         row.addWidget(self.amount_field)
         row.addWidget(self.amount_value, 1)
         layout.addWidget(self.amount_row)
-        self.so_far = QLabel(objectName="soFar", wordWrap=True)
+        self.so_far = Label(objectName="soFar", wordWrap=True)
         ingame.role_font(self.so_far, "small", t)
         layout.addWidget(self.so_far)
 
@@ -326,7 +327,7 @@ class LootWindow(SmallWindow):
         row = QHBoxLayout(self.price_row)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(4)
-        label = QLabel("Price", objectName="fieldLabel")
+        label = Label("Price", objectName="fieldLabel")
         ingame.role_font(label, "label", t)
         self.price_field = LootField(self)
         self.price_field.setFixedWidth(76)
@@ -354,16 +355,16 @@ class LootWindow(SmallWindow):
         self.price_it.clicked.connect(self.price_it_clicked)
         row.addWidget(self.price_it)
         layout.addWidget(self.price_row)
-        self.status = QLabel(objectName="lootStatus", wordWrap=True)
+        self.status = Label(objectName="lootStatus", wordWrap=True)
         ingame.role_font(self.status, "small", t)
         layout.addWidget(self.status)
-        self.value = QLabel(objectName="value")
+        self.value = Label(objectName="value")
         ingame.role_font(self.value, "body", t)
         layout.addWidget(self.value)
 
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.hint = QLabel(objectName="hint", wordWrap=True)
+        self.hint = Label(objectName="hint", wordWrap=True)
         ingame.role_font(self.hint, "small", t)
         buttons.addWidget(self.hint, 1)
         self.cancel_button = QPushButton("Cancel")

@@ -73,6 +73,7 @@ The pictures use made-up runs, builds and prices.
 
 **Price checks**
 - Ctrl+D on any item: its stats as filters, one trade search, the 10 cheapest listings and an estimate; "Load 10 more" at the end of the list for the next 10. Gem, item, skill, area and an optional required level as filters too, each with a min and a max set in a small panel under its chip.
+- A "Runes" switch on items whose runes change a number: search with the runes in it, or without them. The total Life and Mana rows count Strength and Intelligence, as the trade site does.
 - Currency, runes, omens and other stackables priced from GGG's own Currency Exchange data, across all of an item's markets.
 - A currency exchange window (Ctrl+Alt+E) with the last hour's rates.
 
@@ -177,7 +178,7 @@ it. The details: [docs/rules.md](docs/rules.md).
 - **One action per key press.** A hotkey sends at most one thing to the game (one item copy, or the `/hideout` command), and only when you press it. Never from a timer, never from the log.
 - **One clipboard read per key press**, right after the copy. The clipboard is never watched.
 - **It never reads the game's memory or the game's files**, and injects nothing into the game. From the game it reads its log file.
-- **The screen only with the Runeshape option on** (Settings → Hotkeys, under the price key; off by default): once per press of the price key, one picture of the game window's left part, where the Runeshape panel is. The picture stays in memory and is dropped after the read.
+- **The screen only with the Runeshape option on** (Settings → Hotkeys, under the price key; off by default): once per press of the price key, one picture of the game window's left part, where the Runeshape panel is. The picture stays in memory and is dropped after the read. While the prices show, Windows also sends the app a copy of your key and mouse presses, only so a new press can close them; which key it was is never shown, stored or logged.
 - **Price checks use the trade site's own search**, the way your browser does. It isn't an official, documented API. Windhover searches only when you press the price key or click, follows the limits the site sends in its answers and sends no login cookie.
 - **Discord only with its option on** (Settings → Discord; off by default): your character's level and class, the area's name and level, your play time and, if you choose, your maps this session, all from the game's log, sent only to the Discord app on your PC through its local connection, never over the internet. Cleared when the game or Windhover closes.
 - **Everything stays on your PC.** No account, no login, no telemetry.

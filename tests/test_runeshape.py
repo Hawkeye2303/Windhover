@@ -12,11 +12,11 @@ from pathlib import Path
 import tests  # noqa: F401  (adds src/ to sys.path)
 from windhover.pricing.exchange_ids import ExchangeIds
 from windhover.pricing.prices import ItemPrice, PriceResult, PriceTable, PricingConfig
-from windhover.runeshape.panel import OcrLine, Row, find_panel
+from windhover.runeshape.panel import OcrLine, Row, find_panel, merged
 from windhover.runeshape.rewards import (CLOSE, EXACT, EXCHANGE, NOT_ON_EXCHANGE, WEAK,
                                          Catalogue, Settings)
-from windhover.runeshape.value import (BAD, GOOD, NONE, WARN, Quote, Rules, amount, finish,
-                                       mark_best, panel_units, priced, unpriced)
+from windhover.runeshape.value import (BAD, GOOD, NONE, WARN, Quote, Rules, mark_best, priced,
+                                       unpriced)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "runeshape"
 
@@ -146,7 +146,7 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(values[0].colour, GOOD)
         self.assertTrue(all((v.text, v.colour) == ("not on exchange", NONE)
                             for v in values[1:]))
-        self.assertIs(mark_best(values), values[0])
+        self.assertEqual(mark_best(values), [])   # the only price: nothing to choose from
 
     def test_the_screenshot_rows_read_as_their_rewards(self):
         expected = [("Thaumaturgic Flux", 1, 20), ("Uncut Skill Gem", 1, 20),
@@ -342,7 +342,7 @@ class PanelTests(unittest.TestCase):
 
     def test_every_row_below_or_above_the_matches_gets_a_label(self):
         """The maintainer's panel of 2026-12-16 lost its rows under the last match (1.0.1.50):
-        lines in the column past the first or last match are rows too, "?" when they match
+        lines in the column past the first or last match are rows too, "not read" when they match
         nothing, while they keep the rows' spacing; a line far below isn't."""
         rows = [("Unreadable Reward Text", 150, 100, 257, 15),
                 ("1x Greater Orb of Transmutation", 200, 147, 207, 15),
@@ -357,7 +357,7 @@ class PanelTests(unittest.TestCase):
         self.assertEqual([r.reading is None for r in panel.rows],
                          [True, False, False, True, True])
         value = unpriced(panel.rows[4])
-        self.assertEqual((value.text, value.colour), ("?", NONE))
+        self.assertEqual((value.text, value.colour), ("not read", NONE))
         self.assertEqual(value.reasons, ["Not read: 'Another Unknown Reward' matched no reward."])
 
     def test_an_unreadable_row_in_the_column_is_kept_as_unread(self):
@@ -366,10 +366,56 @@ class PanelTests(unittest.TestCase):
         panel = find_panel(lines(rows), CATALOGUE)
         self.assertEqual(len(panel.rows), 7)
         self.assertIsNone(panel.rows[3].reading)
-        self.assertEqual(unpriced(panel.rows[3]).text, "?")
+        self.assertEqual(unpriced(panel.rows[3]).text, "not read")
 
     def test_one_row_is_not_a_panel(self):
         self.assertIsNone(find_panel(lines(SCREENSHOT[:1]), CATALOGUE))
+
+    def test_one_row_on_the_panels_paper_is_a_panel(self):
+        """1.0.15.42: a remnant with one reward showed no price. One line counts only on the
+        panel's paper (tests/test_screen_capture.py looks at real paper)."""
+        for text, row in (("1x Orb of Alchemy", ("Orb of Alchemy", 1)),
+                          ("Unique Helmet", ("Unique Helmet", 1))):
+            one = lines([(text, 290, 196, 116, 15)])
+            self.assertIsNone(find_panel(one, CATALOGUE))
+            self.assertIsNone(find_panel(one, CATALOGUE, lambda *a: False))
+            panel = find_panel(one, CATALOGUE, lambda *a: True)
+            self.assertEqual([(r.reading.name, r.reading.quantity) for r in panel.rows], [row])
+
+    def test_two_rows_with_one_misread_keep_the_other(self):
+        """1.0.15.42: one misread took both prices away. The unread row says so."""
+        for bad in (0, 1):
+            texts = ["2x Runic Alloy", "1x Orb of Alchemy"]
+            texts[bad] = "7x 0rhnf Alcbqmy"
+            rows = lines([(texts[0], 290, 160, 116, 15), (texts[1], 290, 196, 116, 15)])
+            self.assertIsNone(find_panel(rows, CATALOGUE))
+            panel = find_panel(rows, CATALOGUE, lambda *a: True)
+            self.assertEqual([r.reading is None for r in panel.rows], [bad == 0, bad == 1])
+
+    def test_text_off_the_paper_never_joins_a_short_panel(self):
+        rows = lines([("2x Runic Alloy", 290, 160, 116, 15), ("1x Orb of Alchemy", 290, 196, 116, 15)])
+        panel = find_panel(rows, CATALOGUE, lambda right, middle, h: middle < 180)
+        self.assertEqual(len(panel.rows), 2)               # two that line up: as before
+        rows = lines([("2x Runic Alloy", 290, 160, 116, 15), ("Some other words", 290, 196, 116, 15)])
+        panel = find_panel(rows, CATALOGUE, lambda right, middle, h: middle < 180)
+        self.assertEqual(len(panel.rows), 1)
+        self.assertIsNone(find_panel(lines([("Some other words", 290, 196, 116, 15)]), CATALOGUE,
+                                     lambda *a: True))    # no known reward: no panel
+
+    def test_two_readings_keep_each_rows_better_one(self):
+        first = find_panel(lines([("Greater Orb of Transmutation", 222, 124, 184, 12),
+                                  ("1x Mind Rune", 321, 232, 85, 12)]), CATALOGUE)
+        second = find_panel(lines([("3x Greater Orb of Transmutation", 204, 124, 202, 12),
+                                   ("lx Ward Rune", 320, 196, 86, 12),
+                                   ("Mind Rnne", 335, 232, 71, 12)]), CATALOGUE)
+        for a, b in ((first, second), (second, first)):
+            both = merged(a, b)
+            self.assertEqual([(r.reading.name, r.reading.quantity) for r in both.rows],
+                             [("Greater Orb of Transmutation", 3), ("Ward Rune", 1),
+                              ("Mind Rune", 1)])
+        self.assertIs(merged(None, second), second)
+        self.assertIs(merged(first, None), first)
+        self.assertIsNone(merged(None, None))
 
     def test_rewards_not_lined_up_are_not_a_panel(self):
         scattered = [("Divine Orb", 900, 300, 80, 15), ("Exalted Orb", 1200, 520, 85, 15),
@@ -420,8 +466,8 @@ class ValueTests(unittest.TestCase):
     def test_a_sure_read_and_a_good_market_are_green(self):
         v = self.value(self.rows[1], [quote(0.5)])   # Uncut Skill Gem (Level 20)
         self.assertEqual(v.colour, GOOD)
-        self.assertEqual(v.text, "200 ex")             # under 1 div: exalted
-        self.assertEqual(v.money, ["= 0.5 div"])      # the other unit in the hover text
+        self.assertEqual(v.text, "20 c")               # under 1 div: chaos
+        self.assertEqual(v.money, ["= 200 ex"])
 
     def test_a_missing_level_is_level_unknown_in_red(self):
         """The maintainer's decision (2026-12-15, second round): no source says how such a
@@ -436,7 +482,7 @@ class ValueTests(unittest.TestCase):
                 self.assertFalse(any("level isn't shown" in r for r in v.reasons))   # once
         v = self.value(row, [quote(0.002), quote(0.05), quote(0.5)])
         self.assertEqual(v.unknown, (0.002, 0.5))
-        self.assertEqual(v.money, ["Levels that traded (3): 0.8–200 ex (0.002–0.5 div)."])
+        self.assertEqual(v.money, ["Levels that traded (3): 0.8 ex – 20 c."])
         support = self.value(self.rows[5], [quote(0.0019), quote(0.0525)])
         self.assertEqual(support.text, "level ?")
         self.assertIn("1–5", " ".join(support.reasons))
@@ -488,13 +534,29 @@ class ValueTests(unittest.TestCase):
                          CATALOGUE).rows[0]
         self.assertEqual(self.value(row, [quote(0.001)]).colour, WARN)
 
+    def test_a_quantity_not_read_surely_is_at_most_yellow_and_says_so(self):
+        """1.0.15.42: "3x" was lost beside a rune icon, or read as "sx" and taken for 5x, and
+        the total looked sure. "lx" for 1x is this font's ordinary misread."""
+        cases = [("Greater Orb of Transmutation", 1, "wasn't read: priced as 1"),
+                 ("sx Greater Orb of Transmutation", 5, "read poorly: taken as 5"),
+                 ("3x Greater Orb of Transmutation", 3, ""), ("lx Ward Rune", 1, "")]
+        for text, quantity, words in cases:
+            with self.subTest(text):
+                row = Row(OcrLine(text, 0, 0, 200, 14), CATALOGUE.read(text))
+                self.assertEqual(row.reading.quantity, quantity)
+                self.assertEqual(row.reading.sure, not words)
+                v = self.value(row, [quote(0.01)])
+                self.assertEqual(v.colour, WARN if words else GOOD)
+                self.assertIn(words, " ".join(v.reasons))
+        self.assertFalse(CATALOGUE.read("Uncut Skill Gem").quantity_missing)   # never "1x"
+
     def test_a_quantity_multiplies(self):
         row = find_panel(lines([("3x Exalted Orb", 199, 308, 100, 14),
                                 ("2x Divine Orb", 199, 344, 100, 14)]), CATALOGUE).rows
         three = self.value(row[0], [quote(1 / 400)])
         self.assertAlmostEqual(three.low, 3 / 400)
-        self.assertEqual(three.text, "3.0 ex")
-        self.assertEqual(three.money[0], "1.0 ex each × 3 = 3.0 ex")
+        self.assertEqual(three.text, "3 ex")
+        self.assertEqual(three.money[0], "1 ex each × 3 = 3 ex")
 
     def test_not_on_exchange_is_grey_and_never_best(self):
         row = find_panel(lines([("Unique Body Armour", 199, 308, 130, 14),
@@ -510,56 +572,97 @@ class ValueTests(unittest.TestCase):
     def test_the_best_row_has_the_highest_total(self):
         values = [self.value(self.rows[0], [quote(0.2)]), self.value(self.rows[1], [quote(0.5)]),
                   self.value(self.rows[3], [quote(0.001)])]
-        best = mark_best(values)
-        self.assertIs(best, values[1])
+        self.assertEqual(mark_best(values), [values[1]])
         self.assertEqual([v.best for v in values], [False, True, False])
 
     def test_a_row_without_its_level_is_never_best(self):
         unknown = self.value(self.rows[6], [quote(3.0), quote(5.0)])   # dearer than any
         single = self.value(self.rows[1], [quote(0.5)])
-        self.assertIs(mark_best([unknown, single]), single)
-        self.assertIsNone(mark_best([unknown]))
+        cheap = self.value(self.rows[3], [quote(0.001)])
+        self.assertEqual(mark_best([unknown, single, cheap]), [single])
+        self.assertEqual(mark_best([unknown]), [])
 
-    def test_one_unit_for_the_panel(self):
-        """Divine when the most valuable row is worth at least 1 div, else exalted; the
-        other unit in every hover text (the maintainer's decision, 2026-12-15)."""
-        t = table()
-        cheap = [self.value(self.rows[3], [quote(0.0055)]), self.value(self.rows[4], [quote(0.00225)])]
-        finish(cheap, t, CONFIG)
-        self.assertEqual([v.text for v in cheap], ["2.2 ex", "0.9 ex"])
-        self.assertEqual(cheap[0].money, ["= 0.0055 div"])
-        dear = [self.value(self.rows[0], [quote(1.0)]), self.value(self.rows[1], [quote(2.0)]),
-                self.value(self.rows[3], [quote(0.0055)]),
-                self.value(self.rows[6], [quote(0.0005), quote(0.8)])]
-        finish(dear, t, CONFIG)
-        self.assertEqual([v.text for v in dear], ["1.0 div", "2.0 div", "0.0055 div", "level ?"])
-        self.assertEqual(dear[1].money, ["= 800 ex"])
-        self.assertEqual(dear[3].money, ["Levels that traded (2): 0.0005–0.8 div (0.2–320 ex)."])
-        unit, other = panel_units(dear, t, CONFIG)
-        self.assertEqual((unit.label, other.label), ("div", "ex"))
+    def test_every_price_is_shown_as_the_price_window_shows_it(self):
+        """1.0.15.44 (the maintainer's request): each price in the currency the price window
+        picks for it (under 1 chaos in exalted, from 1 divine in divine, else chaos), with
+        its numbers; before, one unit for the whole panel, exalted or divine only."""
+        from windhover.pricing import money
+        from windhover.ui.price_view import ExchangeView, fill_exchange
+        for t in (table(), table({"Exalted Orb": 400.0, "Chaos Orb": 40.0}, ["Exalted Orb"])):
+            for div in (0.0001, 0.00114, 0.0055, 0.0251, 0.35, 0.99, 1.0, 2.04, 31.0, 150.0):
+                with self.subTest(div=div, reliable=sorted(t.reliable)):
+                    ex = ExchangeView("x", None)
+                    fill_exchange(ex, PriceResult(ItemPrice("x", div, 100.0, False), t, 1800.0,
+                                                  False), t, CONFIG, 0.0)
+                    v = self.value(self.rows[1], [quote(div)], t)
+                    self.assertEqual(v.text, ex.unit_price)
+                    self.assertEqual(v.text, money.show(div, t, CONFIG))
 
-    def test_the_unit_without_a_reliable_divine_rate_is_exalted(self):
+    def test_a_masterwork_rune_is_in_chaos_beside_exalted_and_divine_rows(self):
+        """The maintainer's example: 140 ex is 14 c here (10 ex per chaos)."""
+        values = [self.value(self.rows[0], [quote(140 / 400)]),
+                  self.value(self.rows[1], [quote(2.0)]),
+                  self.value(self.rows[3], [quote(2.2 / 400)])]
+        self.assertEqual([v.text for v in values], ["14 c", "2.0 div", "2.2 ex"])
+        # the hover text has it in exalted too, so rows in two currencies can be compared
+        self.assertEqual([v.money for v in values], [["= 140 ex"], ["= 800 ex"], []])
+
+    def test_without_a_reliable_divine_rate_it_is_chaos_and_exalted(self):
         exalted = PriceTable("currency-exchange", "League", "cx", "Exalted Orb",
                              {"Chaos Orb": 0.1, "Divine Orb": 1 / 400}, {}, 0.0, etag="0",
                              reliable=frozenset({"Chaos Orb"}))
-        v = self.value(self.rows[1], [quote(800)], exalted)
-        unit, other = panel_units([v], exalted, CONFIG)
-        self.assertEqual((unit.label, other), ("ex", None))
-        self.assertEqual(v.text, "800 ex")
+        self.assertEqual(self.value(self.rows[1], [quote(800)], exalted).text, "80 c")
+        self.assertEqual(self.value(self.rows[1], [quote(4)], exalted).text, "4 ex")
 
-    def test_rounding(self):
-        t = table()
-        unit = panel_units([], t, CONFIG)[0]          # exalted
-        cases = {12345 / 400: "12,345 ex", 15.4 / 400: "15 ex", 2.25 / 400: "2.2 ex",
-                 0.456 / 400: "0.46 ex", 0.0123 / 400: "0.012 ex"}
-        for value, text in cases.items():
-            self.assertEqual(amount(value, t, unit), text)
+    def test_best_goes_by_the_total_not_the_price_of_one(self):
+        """The maintainer's words: 3 × 2 beats 1 × 5."""
+        rows = find_panel(lines([("3x Ward Rune", 199, 308, 150, 14),
+                                 ("1x Greater Orb of Transmutation", 109, 344, 240, 14)]),
+                          CATALOGUE).rows
+        three, one = (self.value(rows[0], [quote(2 / 400)]),
+                      self.value(rows[1], [quote(5 / 400)]))
+        self.assertEqual(mark_best([three, one]), [three])
+        self.assertEqual((three.text, three.each_text), ("6 ex", "2 each"))
+        self.assertEqual((one.text, one.each_text), ("5 ex", ""))
 
-    def test_a_tie_marks_no_row(self):
-        values = [self.value(self.rows[1], [quote(0.5)]), self.value(self.rows[2], [quote(0.5)]),
-                  self.value(self.rows[3], [quote(0.001)])]
-        self.assertIsNone(mark_best(values))
-        self.assertFalse(any(v.best for v in values))
+    def test_rewards_worth_the_same_are_both_best(self):
+        """1.0.15.48 (the maintainer's request: both or neither): the same total, or one that
+        reads the same ("20 c" and 20.1)."""
+        for other in (0.5, 0.5025):
+            with self.subTest(other):
+                values = [self.value(self.rows[1], [quote(0.5)]),
+                          self.value(self.rows[2], [quote(other)]),
+                          self.value(self.rows[3], [quote(0.001)])]
+                self.assertEqual(values[0].text, values[1].text)
+                mark_best(values)
+                self.assertEqual([v.best for v in values], [True, True, False])
+
+    def test_no_best_without_a_choice(self):
+        """One reward, or all worth the same."""
+        one, same = (self.value(self.rows[k], [quote(0.5)]) for k in (1, 2))
+        self.assertEqual(mark_best([one]), [])
+        self.assertEqual(mark_best([one, same]), [])
+        self.assertFalse(one.best or same.best)
+
+    def test_why_it_is_yellow_or_red_is_said_first(self):
+        """The hover text's first line (1.0.15.48); a green price has none."""
+        sure = self.value(self.rows[1], [quote(0.5)])
+        self.assertEqual((sure.why, sure.hover_lines()[0]), ([], "= 200 ex"))
+        for kw, first in ((dict(volume=18), "Yellow: Thin market: under 50 traded in that hour."),
+                          (dict(hours=5), "Yellow: The price is from 5 h ago."),
+                          (dict(volume=1), "Red: Very thin market: under 10 traded in that "
+                                           "hour, the price may be far off. Never marked best."),
+                          (dict(hours=20), "Red: The price is old: from 20 h ago. "
+                                           "Never marked best.")):
+            with self.subTest(kw):
+                lines_ = self.value(self.rows[1], [quote(0.5, **kw)]).hover_lines()
+                self.assertEqual(lines_[0], first)
+                self.assertEqual(sum("market" in s or "The price is" in s for s in lines_), 1)
+        misread = find_panel(lines([("3x Greater Orb of Transrnutation", 199, 308, 207, 12),
+                                    ("lx Greater Orb Of Augmentation", 203, 344, 203, 15)]),
+                             CATALOGUE).rows[0]
+        self.assertIn("read with small differences", self.value(misread, [quote(0.5)])
+                      .hover_lines()[0])
 
     def test_traded_in_the_hour(self):
         """The labels' own rule (the maintainer's decision of 2026-12-15; the price window keeps
@@ -581,16 +684,16 @@ class ValueTests(unittest.TestCase):
     def test_a_red_row_is_never_best(self):
         values = [self.value(self.rows[1], [quote(0.5, volume=1)]),
                   self.value(self.rows[3], [quote(0.001)])]
-        self.assertIs(mark_best(values), values[1])
+        self.assertEqual(mark_best(values), [values[1]])
         self.assertEqual(values[0].colour, BAD)
-        self.assertIsNone(mark_best([values[0]]))
+        self.assertEqual(mark_best([values[0]]), [])
 
     def test_a_yellow_row_is_best_only_when_no_green_row_is_worth_more(self):
         yellow = self.value(self.rows[1], [quote(0.5, volume=18)])
         green_less = self.value(self.rows[2], [quote(0.3)])
-        self.assertIs(mark_best([yellow, green_less]), yellow)
+        self.assertEqual(mark_best([yellow, green_less]), [yellow])
         green_more = self.value(self.rows[2], [quote(0.8)])
-        self.assertIs(mark_best([yellow, green_more]), green_more)
+        self.assertEqual(mark_best([yellow, green_more]), [green_more])
 
     def test_quote_from_a_price_result(self):
         latest = table()

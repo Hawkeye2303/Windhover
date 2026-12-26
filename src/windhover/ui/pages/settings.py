@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 
 from ... import APP_NAME
 from ...config.settings import (
+    RUNESHAPE_CLOSE_RANGE,
     COPY_RELEASE_CHOICES, POB_KEEP_CHOICES, Settings, pob_keep_minutes, price_key_alt_warning,
 )
 from .. import kit, theme, themes
@@ -25,7 +26,7 @@ from ..number_field import Spin
 from ..themes import THEMES
 from ..voice import VoiceLine
 from ..hotkey_lines import BUILD_COMPARE_LINE
-from ..widgets import DropDown
+from ..widgets import DropDown, Label
 from .common import page_column
 
 APPEARANCE, OVERLAY, HOTKEYS, LEAGUE, POB, TRACKING, GAME_DATA, BROWSER, DISCORD, DIAGNOSTICS = (
@@ -109,13 +110,16 @@ NO_CHARACTERS = ("My characters is empty (Settings → Tracking), so no level or
 """Settings → Discord (feature/discord-presence, docs/discord-presence.md)."""
 
 
-def _hint(value: str = "") -> QLabel:
+def _hint(value: str = "", rich: bool = False) -> QLabel:
+    """`rich`: this page's own fixed text with <b> in it, never anything from outside."""
     label = kit.text(value, "help", "small", wrap=True)
+    if rich:
+        label.setTextFormat(Qt.TextFormat.RichText)
     label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     return label
 
 
-class _Line(QLabel):
+class _Line(Label):
     """A message line that takes no room while it is empty (it shows with its text)."""
 
     def __init__(self, role: str):
@@ -610,11 +614,18 @@ class SettingsPage(QWidget):
             "Expedition's Runeshape Combinations panel can't be copied. With this on, a press "
             "of the price key that copies nothing takes one picture of the game window's left "
             "part, reads its text on this PC with Windows' own text recognition, and shows an "
-            "exchange price beside each reward, the best one outlined. Only on that press, "
-            "only while the game is in front; the picture is dropped after the read. Esc, "
-            "moving the mouse away or 60 s close the labels. English game text only; not in "
-            "exclusive fullscreen. Applies at once.")
+            "exchange price beside each reward, the best one marked. Only on that press, "
+            "only while the game is in front; the picture is dropped after the read. The "
+            "prices close with any key or click (the game still gets it), another area, another "
+            "window in front, or by themselves after the time below. English game text only; not in exclusive "
+            "fullscreen. Applies at once.")
         self.runeshape_read.toggled.connect(self._runeshape_toggled)
+        low, high = RUNESHAPE_CLOSE_RANGE
+        self.runeshape_close = Spin(low, high, self.app.settings.runeshape_close_seconds, " s",
+                                    width=80)
+        self.runeshape_close.setToolTip(f"{low} to {high} seconds, counted from the moment the "
+                                        "prices are in. Applies at once.")
+        self.runeshape_close.valueChanged.connect(self._runeshape_close_changed)
         self.runeshape_crops = QCheckBox("Save panel pictures")
         kit.font_role(self.runeshape_crops, "body")
         self.runeshape_crops.toggled.connect(self.app.set_runeshape_save_crops)
@@ -631,7 +642,10 @@ class SettingsPage(QWidget):
                   _hint("When the price key copies nothing, read the Expedition Runeshape "
                         "panel instead (reads the game window once per press). Off by "
                         "default."),
-                  self.runeshape_problem, self.runeshape_crops,
+                  self.runeshape_problem,
+                  kit.wrap(kit.hbox(kit.text("Close the prices after", "text", "body"),
+                                    self.runeshape_close, None, spacing=8)),
+                  self.runeshape_crops,
                   _hint("For troubleshooting: each press that finds the panel saves only the "
                         "panel's part of the "
                         "picture to userdata\\ocr_debug (the last 20), so a misread row can "
@@ -711,6 +725,11 @@ class SettingsPage(QWidget):
             self.runeshape_read.blockSignals(True)
             self.runeshape_read.setChecked(self.app.settings.runeshape_read)
             self.runeshape_read.blockSignals(False)
+
+    def _runeshape_close_changed(self, seconds: int) -> None:
+        low, high = RUNESHAPE_CLOSE_RANGE
+        if low <= seconds <= high:   # not the "3" of a "30" being typed
+            self.app.set_runeshape_close_seconds(seconds)
 
     def _build_pob(self) -> None:
         """Path of Building (v0.61.0, moved here from the Build page's "Comparison
@@ -922,7 +941,7 @@ class SettingsPage(QWidget):
                     "into userdata/browser_host and one registry entry per browser for your "
                     f"Windows user: {keys}. Brave reads Chrome's entry. No administrator "
                     "rights. <b>Remove</b> takes all of it away again. If you move this "
-                    "tool's folder, click Install again."))
+                    "tool's folder, click Install again.", rich=True))
         # 1.0.1.14: the steps in Chrome, Edge or Brave, and the folder they end with
         # (1.0.1.16: Install as step 1, Brave named)
         s.part("Load it in Chrome, Edge or Brave")
@@ -935,19 +954,19 @@ class SettingsPage(QWidget):
                 "copy its path)")
         self.browser_open_folder.clicked.connect(lambda: self._show_folder(folder))
         self.browser_steps = [
-            _hint("1. Click <b>Install</b> above (once)."),
+            _hint("1. Click <b>Install</b> above (once).", rich=True),
             _hint("2. Open <b>chrome://extensions</b> in Chrome, <b>edge://extensions</b> in "
-                  "Edge or <b>brave://extensions</b> in Brave (type it into the address bar)."),
+                  "Edge or <b>brave://extensions</b> in Brave (type it into the address bar).", rich=True),
             _hint("3. Turn on <b>Developer mode</b> (Chrome and Brave: the switch at the top "
-                  "right; Edge: in the left column)."),
-            _hint("4. Click <b>Load unpacked</b>."),
+                  "right; Edge: in the left column).", rich=True),
+            _hint("4. Click <b>Load unpacked</b>.", rich=True),
             _hint("5. Pick this folder (it comes with this tool; every update of the tool "
                   "updates it in place):")]
         s.add(*self.browser_steps, self.browser_folder,
               kit.BaselineRow(self.browser_open_folder, spacing=12, stretch_at=1),
               _hint("After an update of this tool, press <b>Reload</b> on the extension in "
                     "chrome://extensions (edge://, brave://): the browser keeps the old one "
-                    "until then. This page says so when it sees an older one."))
+                    "until then. This page says so when it sees an older one.", rich=True))
         s.part("Using it")
         s.add(_hint("Pin the extension (the puzzle piece in the toolbar). Its badge: "
                     "green with the number of listings passed on, amber when this tool isn't "
@@ -957,7 +976,7 @@ class SettingsPage(QWidget):
                     "The listings the page loads come back to the panel, marked “from "
                     "browser”, compared with your build and sorted like the others; "
                     "<b>Load more</b> on the site adds the next ones. Other trade searches "
-                    "go to the Build page's <b>Browser</b> tab."),
+                    "go to the Build page's <b>Browser</b> tab.", rich=True),
               _hint(f"The extension's id is {messages.EXTENSION_ID}; the helper accepts no "
                     "other caller and drops any message that isn't listing data in the "
                     "expected form. What it reads and passes on: What this tool reads → "
@@ -1307,6 +1326,7 @@ class SettingsPage(QWidget):
             box.blockSignals(True)
             box.setChecked(value)
             box.blockSignals(False)
+        self.runeshape_close.set_value(self.app.settings.runeshape_close_seconds)
         self.startup_note.setText(self._startup_text())
         self._sync_discord()
         if self.app.settings.runeshape_read:   # on, but English removed from Windows since

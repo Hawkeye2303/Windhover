@@ -71,16 +71,15 @@
     "step_max": 9.0,
     "min_rows": 2,
     "row_width": 26.0,
-    "label_gap": 2.4
+    "label_gap": 0.55
   },
-  "_layout": "In text heights (the median height of the rows' text), so any resolution, UI scale or DPI works alike. The rows share their right edge (within edge_tolerance); neighbours are step_min to step_max apart (a two-line row is about 4 text heights, so 9 lets one unread row sit between two); at least min_rows match a reward. A row is row_width wide left of the edge (measured on the first screenshot: the parchment starts about 368 px left of the edge for 14 px text); the labels start label_gap right of the edge, past the book's frame.",
+  "_layout": "In text heights (the median height of the rows' text), so any resolution, UI scale or DPI works alike. The rows share their right edge (within edge_tolerance); neighbours are step_min to step_max apart (a two-line row is about 4 text heights, so 9 lets one unread row sit between two); at least min_rows match a reward. A row is row_width wide left of the edge (measured on the first screenshot: the parchment starts about 368 px left of the edge for 14 px text); the labels start label_gap right of the edge, just past the row's paper (it ends 0.3 to 0.5 right of the text on the maintainer's panels).",
   "capture": {
     "width": 0.45,
     "height": 0.8,
-    "small_text_px": 14,
     "upscale": 1.5
   },
-  "_capture": "The part of the game window that is captured and read: the left 45 % and the top 80 % (the chat box at the bottom left mostly stays out). Text under small_text_px is read again enlarged by 'upscale' (the same picture, not a second capture).",
+  "_capture": "The part of the game window that is captured and read: the left 45 % and the top 80 % (the chat box at the bottom left mostly stays out). A picture with nothing found or a row not read surely is read once more enlarged by 'upscale' (the same picture, not a second capture).",
   "confidence": {
     "fresh_hours": 3,
     "old_hours": 12,

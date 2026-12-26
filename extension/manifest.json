@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Windhover trade bridge",
-  "version": "1.0.15",
+  "version": "1.0.16",
   "description": "Compare and Copy for PoB buttons on PoE2 trade listings, for the Windhover app on this PC. Sends no requests of its own.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAytApLSq6Is7xzIfNmIqIl1UxwsrdyvUM5uqEXi3UUcAWOrjttIkSdI0V5s9cO6sMz89ksf60f/lJTaeTuCBmTo8k7kauZp6EvG8r1zcPyfuKj0TInZ2bfXUyaY9wgbrQ36GrrcVe/9cNz5Uo/cnIUSqN1MLrs8LnSS1Un4qjL8Hoi27Cxkf6auYJ+3eBG2bW1mW/BjhilKXWYmHN1/BNW9uKAH1uNZYXtmIYH9e/cMrkatOhmY1FetPGD2mFY7POyCe3zDGhbePuB2dq+dNKIWbregTH8tXyc2RBJY3lAQDDTUqEgvZdIxaQgEXu39FjH5mGeqhkfNjd8GJFx+uNgwIDAQAB",
   "minimum_chrome_version": "111",

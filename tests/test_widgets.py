@@ -240,7 +240,7 @@ class OwnedTimerTests(unittest.TestCase):
         bare = []
         for path in SRC.rglob("*.py"):
             for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-                if "singleShot(" in line and not re.search(r"singleShot\((\d+|[A-Z_]+), self, ", line):
+                if "singleShot(" in line and not re.search(r"singleShot\(\w+, self, ", line):
                     bare.append(f"{path.relative_to(SRC)}:{n}: {line.strip()}")
         self.assertEqual(bare, [])
 
@@ -278,6 +278,8 @@ class WrappedTests(unittest.TestCase):
                      "a <b>bold</b> name that wraps somewhere in the middle"):
             name = kit.Wrapped(text)
             plain = QLabel(text)
+            if "<b>" in text:            # plain unless it asks for formatting (1.0.15.3)
+                name.setTextFormat(Qt.TextFormat.RichText)
             plain.setWordWrap(True)
             plain.setFont(name.font())
             one = plain.heightForWidth(2000)

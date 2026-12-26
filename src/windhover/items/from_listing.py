@@ -42,6 +42,7 @@ from collections.abc import Mapping
 from functools import lru_cache
 
 from ..config.paths import DATA_DIR
+from .parser import drop_invisible
 
 SEPARATOR = "--------"
 _TAG = re.compile(r"\[([^\]|]*)\|([^\]]*)\]")
@@ -62,8 +63,9 @@ class ListingTextError(ValueError):
 
 
 def clean(text) -> str:
-    """'[EnergyShield|Energy Shield]' -> 'Energy Shield', '[Quiver]' -> 'Quiver'."""
-    return _BARE_TAG.sub(r"\1", _TAG.sub(r"\2", str(text)))
+    """'[EnergyShield|Energy Shield]' -> 'Energy Shield', '[Quiver]' -> 'Quiver'; no
+    invisible characters."""
+    return _BARE_TAG.sub(r"\1", _TAG.sub(r"\2", drop_invisible(str(text))))
 
 
 @lru_cache(maxsize=1)

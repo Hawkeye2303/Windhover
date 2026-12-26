@@ -17,6 +17,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QWi
 from .. import loot
 from . import ingame, themes
 from .loot_window import LootField, SmallWindow, style
+from .widgets import Label, plain_tip
 
 TITLE = "Costs"
 HINT = "Enter or Save stores all three"
@@ -41,7 +42,7 @@ class CostsWindow(SmallWindow):
         t = self.window_theme
         layout = self.body
         self.labels = dict(labels or ())
-        self.note = QLabel(objectName="costNote", wordWrap=True)
+        self.note = Label(objectName="costNote", wordWrap=True)
         ingame.role_font(self.note, "small", t)
         layout.addWidget(self.note)
         grid = QGridLayout()
@@ -53,7 +54,7 @@ class CostsWindow(SmallWindow):
         self.currency: dict[str, str] = {}
         self.titles: list[QLabel] = []
         for r, kind in enumerate(loot.COST_KINDS):
-            title = QLabel(loot.COST_TITLES[kind], objectName="fieldLabel")
+            title = Label(loot.COST_TITLES[kind], objectName="fieldLabel")
             title.setToolTip(loot.COST_TIPS[kind])
             ingame.role_font(title, "label", t)
             self.titles.append(title)
@@ -77,7 +78,7 @@ class CostsWindow(SmallWindow):
                 self.chips[kind][name] = button
                 row.addWidget(button)
             row.addStretch(1)   # the chips keep their own width in every row
-            value = self.values[kind] = QLabel(objectName="value")
+            value = self.values[kind] = Label(objectName="value")
             ingame.role_font(value, "small", t)
             grid.addWidget(title, r, 0)
             grid.addWidget(field, r, 1)
@@ -87,7 +88,7 @@ class CostsWindow(SmallWindow):
         layout.addLayout(grid)
         buttons = QHBoxLayout()
         buttons.setSpacing(8)
-        self.hint = QLabel(HINT, objectName="hint", wordWrap=True)
+        self.hint = Label(HINT, objectName="hint", wordWrap=True)
         ingame.role_font(self.hint, "small", t)
         buttons.addWidget(self.hint, 1)
         self.cancel_button = QPushButton("Cancel")
@@ -131,7 +132,7 @@ class CostsWindow(SmallWindow):
         if own:
             extra.setProperty("currency", currency)
             extra.setText(self._label(currency))
-            extra.setToolTip(currency)
+            extra.setToolTip(plain_tip(currency))
         self.currency[kind] = currency
         for name in loot.COST_CURRENCIES:
             chips[name].setChecked(name == currency)

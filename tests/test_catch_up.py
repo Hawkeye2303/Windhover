@@ -5,6 +5,7 @@ written by the tests (fake names, no real chat), in the past of the real clock."
 import shutil
 import time
 import unittest
+from unittest import mock
 from datetime import datetime, timedelta
 
 from tests.test_ui import UiTestCase
@@ -122,6 +123,56 @@ class CatchUpBase(UiTestCase):
 
 
 class CatchUpTests(CatchUpBase):
+    def test_a_log_that_turns_up_after_the_start_is_tracked_and_caught_up(self):
+        """Review finding TA-1: with no Client.txt at the start (the game not installed yet,
+        its drive not ready) tracking never began until the app was started again."""
+        self.first_session()
+        self.log_data.append(self.log, since=12)       # played while the app was closed
+        hidden = self.log.with_name("not yet.txt")
+        self.log.rename(hidden)
+        app = self.start()
+        self.assertIsNone(app.live)
+        clock = [1000.0]
+        app._note_clock, app._log_looked_at = (lambda: clock[0]), None
+        app.refresh()
+        self.assertIsNone(app.live)
+        hidden.rename(self.log)
+        with mock.patch.object(app, "start_tracking", wraps=app.start_tracking) as looked:
+            for _ in range(9):                         # looked for every 10 s, not every tick
+                clock[0] += 1
+                app.refresh()
+            self.assertEqual(looked.call_count, 0)
+            clock[0] += 1
+            app.refresh()
+            self.assertEqual(looked.call_count, 1)
+        self.wait(app)
+        self.assertIsNotNone(app.live)
+        self.assertNotIn("not found", app.status)
+        self.assertGreater(len(self.runs(app)), 1)     # and what was missed is added
+
+    def test_the_games_folder_is_searched_once_a_minute_at_most(self):
+        """No path chosen: the search reads the registry and Steam's files."""
+        from windhover import client_txt_finder
+        from windhover.config.settings import Settings
+        s = Settings.load(self.settings_path)
+        s.client_txt = ""
+        s.save(self.settings_path)
+        with mock.patch.object(client_txt_finder, "find", return_value=None) as find:
+            app = self.start()
+            clock = [1000.0]
+            app._note_clock, app._log_looked_at = (lambda: clock[0]), None
+            app.refresh()
+            find.reset_mock()
+            for _ in range(120):
+                clock[0] += 1
+                app.refresh()
+            self.assertEqual(find.call_count, 2)
+            find.return_value = self.log
+            clock[0] += 60
+            app.refresh()
+        self.wait(app)
+        self.assertIsNotNone(app.live)
+
     def test_quit_play_maps_start_catches_up(self):
         self.first_session()                       # the Crypt is tracked live
         point = self.saved().log_point

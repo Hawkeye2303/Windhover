@@ -4,6 +4,7 @@ extension's id, nothing kept but fixed log lines), Install / Remove with a fake 
 matching the browser's searches to the one opened from Find upgrades, and where the
 listings end up (the Find upgrades panel with the "from browser" tag, else the Build page's
 Browser tab). Nothing here reaches the network or the real registry."""
+import contextlib
 import io
 import json
 import re
@@ -12,6 +13,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import tests  # noqa: F401
 from tests.test_browser_extension import EXT, extension_id, fetch_entry, format_spec, manifest
@@ -495,6 +497,30 @@ class InstallTests(unittest.TestCase):
                                   frozen=True)
         self.assertIn("%", odd.problem())
 
+    def test_the_start_file_runs_from_a_folder_with_any_letters(self):
+        """Review findings XB-1 and T: cmd.exe read the file's UTF-8 path in the console's
+        code page, so in such a Windows user's folder the host never started."""
+        import os
+        import shutil
+        import subprocess
+        harmless = Path(os.environ["SystemRoot"]) / "System32" / "hostname.exe"
+        for user in ("Player", "Müller", "José", "Иван", "张伟"):
+            with self.subTest(user=ascii(user)):
+                exe = self.root / user / "Windhover.exe"
+                exe.parent.mkdir()
+                shutil.copyfile(harmless, exe)
+                host_install = install.HostInstall(FakeRegistry(), exe.parent / "browser_host",
+                                                   exe=exe, frozen=True)
+                self.assertTrue(host_install.install().installed)
+
+                ran = subprocess.run(
+                    f'cmd.exe /d /s /c ""{host_install.bat_path}""', input=b"",
+                    capture_output=True, timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+                # the copied hostname.exe says nothing; cmd.exe says when it can't find it
+                self.assertEqual((ran.stdout, ran.stderr), (b"", b""))
+                # plain folders keep the file they have: no "Partly installed" for them
+                self.assertEqual("chcp" in host_install.bat_text(), not str(exe).isascii())
+
     def test_the_extension_folder_is_the_bundles(self):
         from windhover.config.paths import BUNDLE_ROOT
         self.assertEqual(install.extension_folder(), BUNDLE_ROOT / "extension")
@@ -912,6 +938,43 @@ class AppRoutingTests(PanelBase):
         self.assertEqual((panel.shown_mix.browser, panel.shown_mix.runs), ("", 3))
         self.assertFalse(panel.shown_mix.name.startswith("Browser · "))
 
+    def test_the_same_search_opened_again_brings_its_listings_again(self):
+        """Review finding S: a listing was taken once for the app's whole life, so a search
+        opened a second time showed nothing after its results were dropped (or had come
+        while the panel was closed)."""
+        app, panel, marker = self.opened_panel()
+        league = app.pricing_league()
+
+        def arrives(marker, start=1, count=10):
+            app.receive_browser(messages.clean(search_message(
+                league=league, total=25, marker=marker)))
+            app.receive_browser(messages.clean(self.page(app, start, count, marker=marker)))
+            if panel.isVisible():
+                self.compared(app, panel)
+
+        def open_again():
+            urls = self.open_urls()
+            panel.open_button.click()
+            return marker_of(urls[0])
+
+        panel.hide()
+        arrives(marker)                                 # nobody saw these
+        self.assertEqual(app.browser_inbox().unshown, 10)
+        panel.open_for("Ring 2")
+        panel.show()
+        arrives(open_again())
+        self.assertEqual(len(panel.listings), 10)
+        arrives(open_again())                           # still shown: none twice
+        self.assertEqual(len(panel.listings), 10)
+        app.receive_browser(messages.clean(self.page(   # and Load more goes on as before
+            app, 9, 6, marker=app.browser_inbox().opened[-1].marker)))
+        self.compared(app, panel)
+        self.assertEqual(len(panel.listings), 14)
+        app.upgrade_service()._mixes.clear()            # dropped with the build's change
+        panel._clear_results()
+        arrives(open_again())
+        self.assertEqual(len(panel.listings), 10)
+
     def open_urls(self):
         from unittest import mock
         urls = []
@@ -1122,6 +1185,36 @@ class AppRoutingTests(PanelBase):
         self.click(app, "copy", unidentified)
         self.assertEqual(len(written), 1)                   # nothing written for it
         self.assertEqual(self.transport.requests, sent)
+
+    def test_a_click_that_did_nothing_says_so(self):
+        """Review findings XB-7 and W: the button says "Copied" or "Sent" as soon as the app
+        has the message; when it then couldn't copy or compare, nothing said so."""
+        app, _panel = self.open()
+        notes = app.tray.sent
+        app.clipboard_write = lambda hwnd, text: True
+        self.click(app, "copy")
+        self.assertEqual(notes, [])                          # copied: nothing to say
+        app.clipboard_write = lambda hwnd, text: False       # another program holds it
+        self.click(app, "copy")
+        self.assertEqual([n[1] for n in notes], ["Not copied for Path of Building"])
+        self.assertIn("clipboard", notes[-1][2])
+        app.clipboard_write = lambda hwnd, text: self.fail("written")
+        odd = listing_entry(1)
+        odd["item"]["ilvl"] = "80"                           # a field of another type
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.click(app, "copy", odd)
+            self.click(app, "compare", odd)
+            with mock.patch("windhover.items.from_listing.listing_text",
+                            side_effect=TypeError("odd")), \
+                    mock.patch("windhover.ui.listing_compare.listing_text",
+                               side_effect=TypeError("odd")):
+                self.click(app, "copy")
+                app.browser_rect_source = self.browser_rect
+                self.click(app, "compare")
+        self.assertEqual([n[1] for n in notes[1:]],
+                         ["Not copied for Path of Building", "Not compared"] * 2)
+        self.assertIn("can't read", notes[-1][2])
+        self.assertIsNone(app._compare_near)                 # the next opens at its own place
 
     def test_granted_skills_reach_copy_compare_and_the_tooltip(self):
         """1.0.12.4: Copy for PoB and Compare hold every granted skill's line, the Browser

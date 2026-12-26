@@ -21,8 +21,11 @@ every one of them (the target tells the others), so neither window ever closes t
 Shared (v0.45.0): the build comparison's windows (the current one and up to five pinned
 cards) share one watcher, registered to one of them; `extra` gives the others' rectangles,
 so a press on any of them is inside, never one watcher per window.
-The stdlib ctypes calls here are the only raw input ones in the project: RegisterRawInputDevices,
-GetRawInputData, GetCursorPos, GetWindowRect.
+Runeshape (1.0.15.49): while the Runeshape prices show, a press of any button closes them
+(press_watch.py, `listen`). It shares the one target too: its hidden window is the target
+while none of these windows is open; else the window that is tells it.
+The stdlib ctypes calls here: RegisterRawInputDevices, GetRawInputData, GetCursorPos,
+GetWindowRect. The only other raw input in the project is press_watch.py's.
 """
 import ctypes
 import sys
@@ -38,6 +41,8 @@ USAGE_MOUSE = 0x02
 LEFT_BUTTON_DOWN = 0x0001
 """RI_MOUSE_LEFT_BUTTON_DOWN: the only press that closes the window (right 0x0004, middle
 0x0010, side buttons 0x0040/0x0100 are left to the game)."""
+ANY_BUTTON_DOWN = 0x0001 | 0x0004 | 0x0010 | 0x0040 | 0x0100
+"""For `listen` only."""
 
 
 class RAWINPUTDEVICE(ctypes.Structure):
@@ -80,6 +85,25 @@ else:   # pragma: no cover
 _open: list["OutsideClicks"] = []
 """The windows watching for outside presses, in the order they opened; the last one is
 the process's raw mouse target."""
+_listener = None
+"""(hidden window, callback) while the Runeshape prices show, else None."""
+
+
+def listen(hwnd: int, pressed) -> bool:
+    """`pressed()` on a press of any mouse button, until `unlisten`. False if Windows refused."""
+    global _listener
+    if not _open and not OutsideClicks._register(RIDEV_INPUTSINK, hwnd):
+        return False
+    _listener = (hwnd, pressed)
+    return True
+
+
+def unlisten() -> None:
+    global _listener
+    if _listener is not None:
+        _listener = None
+        if not _open:
+            OutsideClicks._register(RIDEV_REMOVE, None)
 
 
 class OutsideClicks:
@@ -132,6 +156,8 @@ class OutsideClicks:
         if _open:
             top = _open[-1]
             top._register(RIDEV_INPUTSINK, top.hwnd)
+        elif _listener is not None:
+            self._register(RIDEV_INPUTSINK, _listener[0])
         else:
             self._register(RIDEV_REMOVE, None)
 
@@ -178,7 +204,10 @@ class OutsideClicks:
                                       ctypes.byref(size), ctypes.sizeof(RAWINPUTHEADER))
         if got in (0, 0xFFFFFFFF) or self._buffer.header.dwType != RIM_TYPEMOUSE:
             return False
-        return bool(self._buffer.mouse.usButtonFlags & LEFT_BUTTON_DOWN)
+        flags = self._buffer.mouse.usButtonFlags
+        if flags & ANY_BUTTON_DOWN and _listener is not None:
+            _listener[1]()
+        return bool(flags & LEFT_BUTTON_DOWN)
 
     @staticmethod
     def _cursor() -> tuple[int, int]:

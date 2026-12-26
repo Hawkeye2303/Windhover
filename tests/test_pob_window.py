@@ -18,6 +18,7 @@ try:
     from PySide6.QtCore import QTimer
 except ImportError:   # pragma: no cover
     QTimer = None
+from tests.real_screen import on_a_normal_screen
 from tests.test_ui import QApplication, UiTestCase, _wait_for, item_text, overlapping_widgets
 
 FAKE = Path(__file__).with_name("fake_pob_worker.py")
@@ -111,6 +112,14 @@ class PobWindowTests(PobWindowBase):
         self.assertEqual(self.workers, [])
         self.assertIsNone(app._pob_job)
 
+    def test_the_games_icon_character_is_never_compared(self):   # 1.0.15.34
+        app = self.make(build=False)
+        text = item_text("rare_ring")
+        with_icon = text.replace(" to ", " to \u200b")
+        self.assertNotEqual(with_icon, text)
+        self.assertTrue(app.show_build_compare(with_icon))
+        self.assertEqual(app.compare_window.item_text, text)
+
     def test_things_nobody_wears_say_so_and_start_nothing(self):
         app = self.make()
         seen = 0
@@ -188,6 +197,7 @@ class PobWindowTests(PobWindowBase):
         selected = next(b for b in panel.body.findChildren(SlotButton) if b.property("selected"))
         self.assertTrue(selected.text().startswith("Ring 1"))
 
+    @on_a_normal_screen   # the tall slot doesn't fit below its place on an 800 px one
     def test_the_height_follows_the_slot_shown_without_unused_space(self):
         """v0.38.1, the maintainer's report: the best ring (shown first) had a large empty area
         because another ring slot had many more changes; the window took the tallest slot."""
@@ -1112,6 +1122,31 @@ class CompareWindowPinTests(PobWindowBase):
         self.assertEqual(price_of_listing(listing), "~price 1.5 divine")
         self.assertEqual(price_of_text("Rarity: Rare\nNote: ~price 2 chaos\n"), "~price 2 chaos")
         self.assertEqual(price_of_text("Rarity: Rare\nRing\n"), "")
+        self.assertEqual(price_of_text("Note: ~b/o 1.5 Divine Orb  \r\nx"), "~b/o 1.5 Divine Orb")
+
+    def test_a_note_of_many_spaces_is_read_at_once(self):
+        """Review finding AH: every further space made it slower by the square, so 30,000 of
+        them (invisible in a copied text) froze the app for many seconds."""
+        import time
+        from windhover.ui.compare_window import price_of_text
+        gap = " " * 30_000
+        start = time.process_time()
+        for text in (f"Note: ~b/o 1 x{gap}y", f"Note: ~b/o 1{gap}", f"Note:{gap}~b/o",
+                     f"Note: ~b/o{gap}", "Note: ~b/o " + "1" * 30_000):
+            price_of_text(text)
+        self.assertLess(time.process_time() - start, 0.5)   # several seconds before
+        self.assertEqual(price_of_text(f"Note: ~b/o 1 divine{gap}"), "~b/o 1 divine")
+
+    def test_a_paste_is_cut_to_the_length_of_a_copied_item(self):
+        from PySide6.QtCore import QMimeData
+        from windhover.hotkeys.clipboard import MAX_TEXT_CHARS
+        from windhover.ui.pages.build import PasteField
+        field, got = PasteField(), []
+        field.pasted.connect(got.append)
+        data = QMimeData()
+        data.setText("x" * (MAX_TEXT_CHARS + 5))
+        field.insertFromMimeData(data)
+        self.assertEqual([len(t) for t in got], [MAX_TEXT_CHARS])
 
     def test_close_esc_and_close_all(self):
         from PySide6.QtCore import QEvent, Qt
@@ -2137,6 +2172,27 @@ class BuildPageTests(UiTestCase):
         self.assertNotIn(str(path), self.saved().pob_build_sets)
         self.assertEqual(path.read_bytes(), before)                     # never written
 
+    def test_choosing_one_set_leaves_the_others_to_the_file(self):
+        """Review finding BA-3: one choice saved all three sets, so another tree or skill set
+        made active in Path of Building later wasn't used."""
+        path = self.put("Infernalist.xml", tests.FIXTURES / "pob" / "page_build.xml")
+        self.make_app()
+        self.app.set_pob(pob_build=str(path))
+        page = self.page()
+        page.item_set.setCurrentIndex(1)
+        page.item_set.activated.emit(1)
+        self.assertEqual(self.saved().pob_build_sets[str(path)], {"item_set": "2"})
+        text = path.read_text(encoding="utf-8")
+        path.write_text(text.replace('activeSpec="1"', 'activeSpec="2"').replace(
+            'activeSkillSet="1"', 'activeSkillSet="2"'), encoding="utf-8")   # saved in PoB
+        page.refresh_pob()
+        self.assertEqual(self.app.pob_details()[0].sets,
+                         {"item_set": "2", "skill_set": "2", "spec": "2"})
+        self.assertEqual((page.tree.currentData(), page.skill_set.currentData()), ("2", "2"))
+        page.tree.setCurrentIndex(0)                                      # a second choice
+        page.tree.activated.emit(0)
+        self.assertEqual(self.saved().pob_build_sets[str(path)], {"item_set": "2", "spec": "1"})
+
     def test_the_page_never_resizes_the_window_and_fits(self):
         from tests.layout_check import squeezed
         path = self.put("A build with a rather long name that has to be cut somewhere.xml",
@@ -2334,6 +2390,37 @@ class ListingCompareTests(PobWindowBase):
         self.assertFalse(window.build.equip_allowed)
         buttons = [b.text() for b in window.build.body.findChildren(type(window.build.button))]
         self.assertNotIn("Equip", buttons)        # not the user's item
+
+    def test_kept_values_are_only_for_the_build_they_were_worked_out_with(self):
+        """Review findings XC-2 and U: another DPS skill, item set or a build saved again in
+        PoB kept Compare all's old numbers for the next Compare."""
+        app = self.make()
+        results, listings = self.results(app)
+
+        def calculated() -> bool:
+            """Whether a Compare of the first listing works it out again."""
+            app.compare_listing(listings[0])
+            again = app._pob_job is not None or bool(app._pob_tasks)
+            _wait_for(lambda: app._pob_job is None and not app._pob_tasks, 15)
+            self.assertEqual(app.compare_window.build.state, "result")
+            return again
+
+        def compare_all():
+            results.compare_all.click()
+            _wait_for(lambda: app._compare_all is None and app._pob_job is None, 15)
+            self.assertFalse(calculated())            # nothing changed: the kept result
+
+        compare_all()
+        comparer, _ = app.pob_comparer()
+        comparer.set_sets({"item_set": 2})
+        self.assertTrue(calculated())
+        compare_all()
+        comparer.set_dps_choice({"index": 2, "group": 2, "skill": "Twister"})
+        self.assertTrue(calculated())
+        compare_all()
+        path = comparer.build_path                    # saved again in Path of Building
+        path.write_bytes(path.read_bytes() + b"\n")
+        self.assertTrue(calculated())
 
     def test_a_new_item_or_a_new_search_stops_it(self):
         app = self.make(mode="slowbuild")

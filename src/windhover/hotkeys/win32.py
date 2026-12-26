@@ -13,9 +13,8 @@ Exactly these, nothing else:
   only from a hotkey press (see hotkeys/chat.py, hotkeys/copy.py, hotkeys/manager.py).
 - GetAsyncKeyState, for Ctrl and Alt only (v0.76.12): whether the user still holds them at
   the moment the item copy is sent, so a quick tap gets the Ctrl and Alt it needs. Our own
-  keyboard's state; nothing is read from the game. And for Esc only (1.0.1.22), only while
-  the Runeshape labels are shown (ui/runeshape.py, every 250 ms): Esc closes them. No other
-  key is ever looked at.
+  keyboard's state; nothing is read from the game. (1.0.15.47 also asked it for every key
+  while the Runeshape prices show; since 1.0.15.49 that is raw input, ui/press_watch.py.)
 - In hotkeys/clipboard.py: GetClipboardSequenceNumber, and OpenClipboard /
   GetClipboardData / CloseClipboard to read the copied item once after a price-check press.
 """
@@ -75,7 +74,7 @@ _user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
 _user32.FindWindowW.restype = wintypes.HWND
 _user32.GetAsyncKeyState.argtypes = (ctypes.c_int,)
 _user32.GetAsyncKeyState.restype = ctypes.c_short
-_VK_CONTROL, _VK_MENU, _VK_ESCAPE = 0x11, 0x12, 0x1B
+_VK_CONTROL, _VK_MENU = 0x11, 0x12
 
 
 def to_inputs(events: list[KeyEvent]) -> ctypes.Array:
@@ -140,10 +139,10 @@ class Win32Backend:
         return (bool(_user32.GetAsyncKeyState(_VK_CONTROL) & 0x8000),
                 bool(_user32.GetAsyncKeyState(_VK_MENU) & 0x8000))
 
-    def escape_pressed(self) -> bool:
-        """Esc held now or pressed since the last look (1.0.1.22: closes the Runeshape
-        labels; asked only while they are shown)."""
-        return bool(_user32.GetAsyncKeyState(_VK_ESCAPE) & 0x8001)
+    def press_watch(self):
+        """Raw input while the Runeshape prices show (ui/press_watch.py)."""
+        from ..ui.press_watch import PressWatch
+        return PressWatch()
 
     def clipboard_sequence(self) -> int:
         return clipboard.sequence_number()

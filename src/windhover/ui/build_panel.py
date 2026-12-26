@@ -47,6 +47,7 @@ from ..pob.view import (
     replaces_radius_jewel, rows_for, short_name, slot_heading, slot_tone, slot_warnings,
     tiles, verdict,
 )
+from .widgets import Label
 
 NOT_COUNTED_SHOWN = 6
 """Lines PoB doesn't count, listed by name; more are counted ("and 3 more")."""
@@ -156,7 +157,7 @@ def _advance(t: Theme, role: str, text: str) -> int:
 
 def _label(text: str, name: str, t: Theme, role: str = "body", wrap: bool = True,
            centre: bool = False) -> QLabel:
-    label = QLabel(text, objectName=name)
+    label = Label(text, objectName=name)
     label.setWordWrap(wrap)
     label.setTextFormat(Qt.TextFormat.PlainText)
     label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
@@ -170,7 +171,7 @@ def _figure(text: str, colour: str, t: Theme, role: str = "figureSmall",
             align=Qt.AlignmentFlag.AlignRight) -> QLabel:
     """A number: tabular digits (a figure role), right-aligned; its colour in its own style
     sheet (never a font size there: it would override the role's font)."""
-    label = QLabel(text, objectName="figure")
+    label = Label(text, objectName="figure")
     label.setTextFormat(Qt.TextFormat.PlainText)
     ingame.role_font(label, role, t)
     label.setStyleSheet(f"color: {colour};")
@@ -197,7 +198,7 @@ def _restyle(widget: QWidget) -> None:
     widget.style().polish(widget)
 
 
-class ElidedLabel(QLabel):
+class ElidedLabel(Label):
     """A stat name on one line: cut with "…" when the column is too narrow (the full name
     in its tooltip), never wrapped."""
 
@@ -222,7 +223,7 @@ class ElidedLabel(QLabel):
         p.end()
 
 
-class NameBaseLabel(QLabel):
+class NameBaseLabel(Label):
     """'replaces Rapture Shine · Time-Lost Emerald' on one line: the base type smaller and
     dimmer. When the line is too narrow the base gives way first ("Rapture Shine · Time-L…",
     then no base), and only then the jewel's own name (v0.43.0, the maintainer's wish: "Rapt…" was
@@ -279,7 +280,7 @@ RADIUS_MARK = "◎"
 what it means is its tooltip."""
 
 
-class RadiusMark(QLabel):
+class RadiusMark(Label):
     """The radius tag drawn by us: a ring around a dot in the accent, 14 px (a glyph was too
     small in some fonts). Its text stays RADIUS_MARK for screen readers and tests."""
 
@@ -827,7 +828,7 @@ class BuildPanel(QFrame):
         if not word:
             return []
         t = self.t
-        head = QLabel(word, objectName="verdict")
+        head = Label(word, objectName="verdict")
         head.setProperty("tone", "good" if word == MIRRORWORTHY else "bad")
         ingame.role_font(head, "strong", t)
         _restyle(head)
@@ -839,7 +840,7 @@ class BuildPanel(QFrame):
             line.setContentsMargins(0, 0, 0, 2)
             line.setSpacing(8)
             line.addStretch()
-            small = QLabel(note, objectName="verdictNote")
+            small = Label(note, objectName="verdictNote")
             small.setTextFormat(Qt.TextFormat.PlainText)
             ingame.role_font(small, "small", t)
             line.addWidget(head, 0, Qt.AlignmentFlag.AlignBaseline)
@@ -904,7 +905,7 @@ class BuildPanel(QFrame):
         line = QHBoxLayout(head)
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(8)
-        label = QLabel(slot_words(slot), objectName="slotChip")   # which slot, in words
+        label = Label(slot_words(slot), objectName="slotChip")   # which slot, in words
         ingame.role_font(label, "small", t)
         line.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
         if slot.socket and slot.replaces:
@@ -983,7 +984,7 @@ class BuildPanel(QFrame):
             col = QVBoxLayout(frame)
             col.setContentsMargins(0, 0, 0, 0)
             col.setSpacing(0)
-            caption = QLabel(tile.caption.upper(), objectName="tileCaption")
+            caption = Label(tile.caption.upper(), objectName="tileCaption")
             ingame.role_font(caption, "heading", t)
             col.addWidget(caption)
             if tile.hint:   # a word, not a number: smaller, so it fits the tile
@@ -1045,7 +1046,7 @@ class BuildPanel(QFrame):
         for row in rows:
             if groups and row.group != current:
                 current = row.group
-                head = QLabel(GROUP_TITLES.get(current, current), objectName="group")
+                head = Label(GROUP_TITLES.get(current, current), objectName="group")
                 ingame.role_font(head, "heading", t)
                 head.setContentsMargins(0, 4, 0, 0)   # (a style-sheet padding shifted it right)
                 grid.addWidget(head, r, 0, 1, 4)
@@ -1151,11 +1152,11 @@ class BuildPanel(QFrame):
         layout = QHBoxLayout(row)
         layout.setContentsMargins(4, 0, 4, 0)
         layout.setSpacing(6)
-        first = QLabel(cells[0], objectName="tableHead")
+        first = Label(cells[0], objectName="tableHead")
         ingame.role_font(first, "label", t)
         layout.addWidget(first, 1)
         for cell, width in zip(cells[1:], self._cell_widths):
-            label = QLabel(cell, objectName="tableHead")
+            label = Label(cell, objectName="tableHead")
             ingame.role_font(label, "label", t)
             label.setAlignment(Qt.AlignmentFlag.AlignRight)
             label.setFixedWidth(width)

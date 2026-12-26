@@ -48,7 +48,7 @@ from PySide6.QtGui import (
     QColor, QGuiApplication, QKeyEvent, QMouseEvent, QPainter, QPen,
 )
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy,
+    QApplication, QFrame, QHBoxLayout, QPushButton, QScrollArea, QSizePolicy,
     QVBoxLayout, QWidget,
 )
 
@@ -58,6 +58,7 @@ from .build_panel import BuildPanel, slot_words, tone_colour
 from .fresh_show import show_fresh
 from .outside_click import OutsideClicks
 from .price_window import OPEN_LISTING_TIP, PANEL_MARGINS, WIDTH
+from .widgets import Label
 
 TITLE = "Build comparison"
 """Capitals come from the heading font (Gold, Violet)."""
@@ -88,7 +89,9 @@ STALE_TIP = ("The build changed after this item was calculated (another build, i
 RECALC_TIP = "Calculate this item again with the build as it is now (on this computer)"
 NOT_CALCULATED = "Not calculated"
 
-_PRICE = re.compile(r"^Note:\s*(~(?:b/o|price))\s+(\S+)\s+(.+?)\s*$", re.MULTILINE)
+_PRICE = re.compile(r"^Note:[ \t]*(~(?:b/o|price))[ \t]+(\S+)[ \t]+(\S.*)$", re.MULTILINE)
+"""Each part starts where the one before ends, so a line of 30,000 spaces is read once
+(1.0.15.4): with a lazy end every space was tried again, and the app froze."""
 
 
 def price_of_text(text: str) -> str:
@@ -100,7 +103,7 @@ def price_of_text(text: str) -> str:
     if match is None:
         return ""
     kind, amount, currency = match.groups()
-    return f"{kind} {amount} {currency}"
+    return f"{kind} {amount} {currency.rstrip()}"
 
 
 def price_of_listing(listing) -> str:
@@ -204,7 +207,7 @@ class ArrowButton(QPushButton):
         p.end()
 
 
-class CardName(QLabel):
+class CardName(Label):
     """The item's name in its rarity colour; a long one wraps onto a second line (v0.56.1:
     it was cut with "…", the maintainer's wish: nothing cut)."""
 
@@ -314,7 +317,7 @@ class CompareWindow(QWidget):
         self.arrow.clicked.connect(self.toggle_card)
         self.arrow.hide()
         bar.addWidget(self.arrow, 0, Qt.AlignmentFlag.AlignVCenter)
-        self.window_title = QLabel(TITLE, objectName="windowTitle")
+        self.window_title = Label(TITLE, objectName="windowTitle")
         kit.font_role(self.window_title, "heading")
         bar.addWidget(self.window_title, 1)
         self.card_name = CardName()
@@ -354,19 +357,19 @@ class CompareWindow(QWidget):
         bar.addWidget(close)
         layout.addLayout(bar)
         # C5: the item's name centred in its rarity colour, the base under it, the rule
-        self.title = QLabel(objectName="title", wordWrap=True,
-                            alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.title = Label(objectName="title", wordWrap=True,
+                           alignment=Qt.AlignmentFlag.AlignHCenter)
         kit.font_role(self.title, "itemTitle")
-        self.subtitle = QLabel(objectName="subtitle", wordWrap=True,
-                               alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.subtitle = Label(objectName="subtitle", wordWrap=True,
+                              alignment=Qt.AlignmentFlag.AlignHCenter)
         kit.font_role(self.subtitle, "body")
-        self.price_label = QLabel(objectName="cardPrice", wordWrap=True,
-                                  alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.price_label = Label(objectName="cardPrice", wordWrap=True,
+                                 alignment=Qt.AlignmentFlag.AlignHCenter)
         ingame.role_font(self.price_label, "small", t)
         self.price_label.setToolTip("The asking price in the item's text (not looked up)")
         # v0.79.17: Ctrl+Alt+B's copy brought nothing, so the item already on the clipboard
-        self.source_label = QLabel(FROM_CLIPBOARD, objectName="sourceNote", wordWrap=True,
-                                   alignment=Qt.AlignmentFlag.AlignHCenter)
+        self.source_label = Label(FROM_CLIPBOARD, objectName="sourceNote", wordWrap=True,
+                                  alignment=Qt.AlignmentFlag.AlignHCenter)
         ingame.role_font(self.source_label, "small", t)
         self.source_label.setToolTip(FROM_CLIPBOARD_TIP)
         for label in (self.title, self.subtitle, self.price_label, self.source_label):
@@ -380,9 +383,9 @@ class CompareWindow(QWidget):
         meta = QHBoxLayout(self.card_meta)
         meta.setContentsMargins(0, 0, 0, 0)
         meta.setSpacing(8)
-        self.card_slot = QLabel(objectName="cardSlot", wordWrap=True)   # wraps (v0.56.1)
+        self.card_slot = Label(objectName="cardSlot", wordWrap=True)   # wraps (v0.56.1)
         self.card_slot.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Minimum)
-        self.card_price = QLabel(objectName="cardPrice")
+        self.card_price = Label(objectName="cardPrice")
         for label, stretch in ((self.card_slot, 1), (self.card_price, 0)):
             label.setTextFormat(Qt.TextFormat.PlainText)
             ingame.role_font(label, "small", t)
@@ -396,7 +399,7 @@ class CompareWindow(QWidget):
         line.setContentsMargins(0, 0, 0, 0)
         line.setSpacing(8)
         line.addStretch()
-        self.stale_label = QLabel(STALE_TEXT, objectName="staleText")
+        self.stale_label = Label(STALE_TEXT, objectName="staleText")
         ingame.role_font(self.stale_label, "small", t)
         self.stale_label.setToolTip(STALE_TIP)
         self.recalc_button = QPushButton("Recalculate", objectName="recalc")
@@ -627,8 +630,8 @@ class CompareWindow(QWidget):
                                 "view"}.get(build.state, "")
             if build.state == "message":
                 text = self._message_text()
-            label = QLabel(text, objectName="cardState", wordWrap=True,
-                           alignment=Qt.AlignmentFlag.AlignHCenter)
+            label = Label(text, objectName="cardState", wordWrap=True,
+                          alignment=Qt.AlignmentFlag.AlignHCenter)
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             ingame.role_font(label, "small", t)
@@ -640,9 +643,9 @@ class CompareWindow(QWidget):
             col = QVBoxLayout(box)
             col.setContentsMargins(0, 0, 0, 0)
             col.setSpacing(0)
-            caption = QLabel(tile.caption.upper(), objectName="cardCaption")
+            caption = Label(tile.caption.upper(), objectName="cardCaption")
             ingame.role_font(caption, "heading", t)
-            value = QLabel(tile.value, objectName="cardFigure")
+            value = Label(tile.value, objectName="cardFigure")
             value.setTextFormat(Qt.TextFormat.PlainText)
             ingame.role_font(value, "figure", t)
             value.setStyleSheet(f"color: {t.accent_hi if tile.hint else tone_colour(tile.tone, t)};")

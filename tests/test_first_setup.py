@@ -284,9 +284,9 @@ class SetupWindowTests(UiTestCase):
         from windhover.pricing.ratelimit import RateLimiter
         from windhover.ui import first_setup
         from tests.pricing_fakes import FakeTransport, ok
-        from tests.test_trade_data_tool import FILTERS, ITEMS, LEAGUES, STATIC
+        from tests.test_trade_data_tool import FILTERS, ITEMS, LEAGUES, STATIC, STATS
         app, window = self.open()
-        inner = FakeTransport(ok(FILTERS), ok({"result": []}), ok(ITEMS), ok(STATIC),
+        inner = FakeTransport(ok(FILTERS), ok(STATS), ok(ITEMS), ok(STATIC),
                               ok(LEAGUES))
         gate = threading.Event()
 

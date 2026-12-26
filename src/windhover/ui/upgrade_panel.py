@@ -31,7 +31,7 @@ import math
 from dataclasses import replace
 from datetime import datetime, timezone
 
-from PySide6.QtCore import QEvent, QMargins, QPoint, QRect, Qt, Signal
+from PySide6.QtCore import QEvent, QMargins, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
@@ -47,7 +47,7 @@ from . import kit
 from .themes import theme_of
 from .number_field import NumberField as SharedNumberField, parse_number
 from ..number_format import grouped
-from .widgets import DropDown, FlowLayout, SearchDropDown
+from .widgets import DropDown, FlowLayout, Label, SearchDropDown
 
 LEFT_MIN = 300
 """Part 1's least width at text scale 1 (it is sized to its names, v0.53.0)."""
@@ -129,6 +129,9 @@ FLOOR_WORDS = {"Armour": "armour", "Evasion": "evasion", "EnergyShield": "energy
 REFUSED_TEXT = ("The trade site refused the Best mix search. {why} Nothing was retried. The "
                 "normal search works as before.")
 EMPTY_TEXT = "None of these is an upgrade for your goal."
+REFILL_MS = 250
+"""While listings are compared the list is built again at most this often (1.0.15.18): one
+rebuild per listing took longer than Path of Building's own work."""
 ESTIMATE_TIP = ("≈ An estimate: compared as it would be after you change it ({what}). "
                 "Right-click → Compare with build shows the full comparison.")
 
@@ -277,7 +280,7 @@ def part_title(number: str, words: str) -> QLabel:
     return kit.text(f"{number}  {words}", "muted", "label")
 
 
-class Note(QLabel):
+class Note(Label):
     """A small wrapped line that takes no room while it has no text."""
 
     def __init__(self, role: str = "help"):
@@ -682,7 +685,7 @@ def tick_cell(box: QCheckBox, label: QLabel) -> QWidget:
     return cell
 
 
-class Chip(QLabel):
+class Chip(Label):
     """A line's state as a small quiet tag (the theme's badge), its reason in the tooltip
     (v1.0.0.20): "weighted", "in DPS floor", "rune", "can't search". Replaces the grey line
     that took a row of its own under each stat."""
@@ -1009,7 +1012,7 @@ class ListingRow(QFrame):
         grid.addWidget(self.open, 0, 5, base)
         grid.setColumnStretch(0, 1)
         if row.listing.source == "browser":   # v0.74.0: passed on by the browser extension
-            tag = QLabel(FROM_BROWSER)
+            tag = Label(FROM_BROWSER)
             tag.setProperty("role", "badge")
             tag.setToolTip(FROM_BROWSER_TIP)
             outer.addWidget(tag, 0, Qt.AlignmentFlag.AlignLeft)
@@ -1390,7 +1393,9 @@ class UpgradePanel(kit.Sheet):
         self.min_total: float | None = None    # the user's least sum (None: the default)
         self.searched_mode = "normal"
         self.shown_mix: upgrade.Mix | None = None   # the kept search shown (v0.52.0)
-        self._pending: tuple | None = None           # (name, tip, settings) of a search
+        self._pending: tuple | None = None           # (name, tip, settings, mode, target)
+        self.refill_timer = QTimer(self, singleShot=True, interval=REFILL_MS)
+        self.refill_timer.timeout.connect(lambda: self._refill())
         self.scale = 1.0                       # the text's growth with the window (v0.53.0)
         self.show_all = False                  # "Show N more stats" open (v0.53.0)
         self.show_worse = False                # worse listings shown (v0.64.0)
@@ -2616,6 +2621,7 @@ class UpgradePanel(kit.Sheet):
         target = self.target
         if target is None:
             return
+        service.cancel_rank()         # another slot's measurement must not land here
         self.keep_results = []        # another slot or a new measurement: its own lines
         self.floors_row.hide()        # filled from the measurement (the item worn now)
         if target.problem:
@@ -3602,7 +3608,8 @@ class UpgradePanel(kit.Sheet):
             f"From your browser: {count} listing{'s' if count != 1 else ''} of the search "
             "opened on the trade site (this tool sent no request; “Load more” on the site "
             "adds the next ones here).")
-        self._add_listings(listings)
+        held = {r.listing.id for r in self.listings}   # the search opened again
+        self._add_listings([listing for listing in listings if listing.id not in held])
 
     def clear_notes(self) -> None:
         """A new search starts from a clean slate (v0.62.5): the last search's note and its
@@ -3636,7 +3643,8 @@ class UpgradePanel(kit.Sheet):
         self.searched_mode = search.mode
         self.searched_ticked = tuple(w.id for w in search.always + search.ticked
                                      + search.weighted)
-        self._pending = self._mix_words(search) + (self.snapshot(search),)
+        self._pending = self._mix_words(search) + (self.snapshot(search), search.mode,
+                                                   self.target)
         self.search_note.setText("Searching the trade site…")
         self.search_button.setEnabled(False)
         started = service.search(search, lambda text: self.search_note.setText(text),
@@ -3648,6 +3656,10 @@ class UpgradePanel(kit.Sheet):
         from .result_view import result_rows
         check, convert = payload
         self.search_button.setEnabled(True)
+        asked = self._pending[-1] if self._pending is not None else None
+        if asked is not None and (self.target is None or self.target.key != asked.key):
+            self._keep_unshown(check, convert, asked)   # another slot was picked meanwhile
+            return
         self.check, self.convert = check, convert
         notes = [getattr(self.app.upgrade_service(), "price_note", ""),   # v0.48.5
                  "From the cache (the same search a moment ago)." if check.from_cache else ""]
@@ -3659,13 +3671,7 @@ class UpgradePanel(kit.Sheet):
         service = self.app.upgrade_service()
         if self._pending is not None and service.last_sent is not None \
                 and self.target is not None:
-            name, tip, settings = self._pending
-            # keyed by what was asked, not by what was sent (v1.0.0.15): the same search
-            # again, also at another hour's rates, refreshes its row
-            key = settings.get("intent") or service.last_sent.key()
-            mix = upgrade.Mix(name, tip, self.searched_mode, key,
-                              service.last_sent, settings, check, convert,
-                              self.listings, self.rows, at=time_of_day())
+            mix = self._new_mix(check, convert, self.listings, self.rows)
             service.remember(self.target, mix)
             self.shown_mix = mix
         self._pending = None
@@ -3673,6 +3679,35 @@ class UpgradePanel(kit.Sheet):
         self._add_listings(check.listings)
         if self.pinned:                 # stacked: the results are below the stats
             self.show_results()
+
+    def _new_mix(self, check, convert, listings: list, rows: list) -> upgrade.Mix:
+        """The finished search (`_pending`) as a Mixes row."""
+        service = self.app.upgrade_service()
+        name, tip, settings, mode, _target = self._pending
+        # keyed by what was asked, not by what was sent (v1.0.0.15): the same search
+        # again, also at another hour's rates, refreshes its row
+        key = settings.get("intent") or service.last_sent.key()
+        return upgrade.Mix(name, tip, mode, key, service.last_sent, settings, check, convert,
+                           listings, rows, at=time_of_day())
+
+    def _keep_unshown(self, check, convert, asked) -> None:
+        """A search whose slot isn't shown any more (review finding BB-4): kept among its own
+        slot's Mixes, never shown or compared in the slot shown now. Its listings are
+        compared when its row is clicked (`show_mix`)."""
+        service = self.app.upgrade_service()
+        if service.last_sent is not None:
+            service.remember(asked, self._new_mix(check, convert,
+                                                  *self._results_of(check.listings, convert)))
+        self._pending = None
+        self.search_note.setText(f"The search for {asked.label or asked.slot} is kept in that "
+                                 "slot's Mixes.")
+
+    @staticmethod
+    def _results_of(listings, convert) -> tuple[list, list]:
+        """(the results, their rows) of newly fetched listings."""
+        from .result_view import result_rows
+        rows = result_rows(listings, datetime.now(timezone.utc), convert)
+        return [upgrade.ListingResult(r.listing, price=r.primary) for r in rows], rows
 
     def _search_failed(self, text: str) -> None:
         self.search_button.setEnabled(True)
@@ -3695,13 +3730,23 @@ class UpgradePanel(kit.Sheet):
             return
         self.more_results.setEnabled(False)
         self.search_note.setText("Loading 10 more…")
-        if not self.app.upgrade_service().more(self.check, len(self.listings),
-                                               self._more_done, self._more_failed):
+        check, mix = self.check, self.shown_mix
+        if not self.app.upgrade_service().more(
+                check, len(self.listings),
+                lambda listings: self._more_done(listings, check, mix), self._more_failed):
             self.more_results.setEnabled(True)
 
-    def _more_done(self, listings) -> None:
+    def _more_done(self, listings, check, mix) -> None:
         self.more_results.setEnabled(True)
         self.search_note.setText("")
+        if self.check is not check:      # another search or slot is shown by now: they
+            if mix is not None:          # belong to the one they were asked for (BB-4)
+                results, rows = self._results_of(listings, mix.convert)
+                mix.listings += results
+                mix.rows += rows
+                mix.more_fetches += 1
+                self._fill_mixes()
+            return
         self.more_fetches += 1
         if self.shown_mix is not None:
             self.shown_mix.more_fetches = self.more_fetches
@@ -3712,18 +3757,15 @@ class UpgradePanel(kit.Sheet):
         self.search_note.setText(text)
 
     def _add_listings(self, listings) -> None:
-        from .result_view import result_rows
-        rows = result_rows(listings, datetime.now(timezone.utc), self.convert)
-        new = []
-        for row in rows:
-            result = upgrade.ListingResult(row.listing, price=row.primary)
-            self.listings.append(result)
-            self.rows.append(row)
-            new.append(row.listing)
+        results, rows = self._results_of(listings, self.convert)
+        self.listings += results
+        self.rows += rows
         self._refill()
-        if new and self.target is not None:
-            self.app.upgrade_service().compare(self.target, new, self.fill(), self._compared,
-                                               self._compared_all)
+        # the ones still waiting too: a new compare() drops the rest of the one before
+        waiting = [r.listing for r in self.listings if r.measure is None and not r.problem]
+        if rows and waiting and self.target is not None:
+            self.app.upgrade_service().compare(self.target, waiting, self.fill(),
+                                               self._compared, self._compared_all)
 
     def _compared(self, listing, measure, assumed, notes, problem) -> None:
         for result in self.listings:
@@ -3733,7 +3775,8 @@ class UpgradePanel(kit.Sheet):
                 result.problem = problem
                 upgrade.judge(result, self.goal)
                 break
-        self._refill()
+        if not self.refill_timer.isActive():   # the next few come within milliseconds
+            self.refill_timer.start()
 
     def _compared_all(self) -> None:
         self._refill()
@@ -3778,6 +3821,7 @@ class UpgradePanel(kit.Sheet):
 
     def _refill(self) -> None:
         """The listings in the chosen order (no request: sorting and judging are local)."""
+        self.refill_timer.stop()
         upgrade.value_rank(self.listings, floor=self.slot_floor())
         tip = self.value_tip()
         self.sort_box.button("value").setToolTip(tip)

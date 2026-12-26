@@ -6,7 +6,8 @@
   no account, character or player names, no chat. This is the parser's reference format.
   `rare_expedition_tablet_gold.txt`, `_vaal_relic.txt`, `_sentries.txt`: the maintainer's three
   tablets with lines the price window couldn't search (2026-12-06, from
-  `samples/items/NotFoundLines/`).
+  `samples/items/NotFoundLines/`). `seven_league_step.txt`: the maintainer's copy of
+  2026-12-26, a unique whose flavour text ends in "- Name, …, Item 202".
 - `from_tooltip/`: **not a game copy** (1.0.2.15). Rebuilt line by line from what the game
   shows, for the price window's Area Level and Skill Level filters, until real copies
   replace them (`docs/pending-tests.md` 1.0.2.15). `djinn_barya.txt`: the Djinn Barya's

@@ -1,6 +1,7 @@
 """No page keeps laying itself out while nothing happens (fix/regex-cpu, 2026-12-23): every
-page and tab of the main window in every theme, shown and minimised, with Windows' fonts
-(tests/idle_scan.py, one subprocess per theme, all at once: about 10 s)."""
+page and tab of the main window in every theme, shown and minimised, and at a sweep of window
+sizes (1.0.15.17), with Windows' fonts (tests/idle_scan.py, one subprocess per theme, all at
+once)."""
 import json
 import os
 import subprocess
@@ -37,7 +38,7 @@ class IdlePagesTests(unittest.TestCase):
                                                    stderr=subprocess.PIPE, env=env, cwd=d)
                 for theme, run in runs.items():
                     with self.subTest(theme=theme):
-                        out, err = run.communicate(timeout=180)
+                        out, err = run.communicate(timeout=300)
                         self.assertEqual(run.returncode, 0, err[-2000:])
                         result = json.loads(out.strip().splitlines()[-1])
                         self.assertEqual(result["busy"], {})
@@ -48,6 +49,7 @@ class IdlePagesTests(unittest.TestCase):
                                       "Regex / waystone, other layout", "Regex / item"):
                             self.assertIn(label, opened)
                             self.assertIn(f"{label}, minimised", opened)
+                        self.assertGreater(sum(" at " in label for label in opened), 80)
             finally:
                 for run in runs.values():
                     if run.poll() is None:

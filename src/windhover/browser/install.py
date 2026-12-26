@@ -183,6 +183,13 @@ class HostInstall:
         return ""
 
     def bat_text(self) -> str:
+        """The start file. With other than ASCII letters in a path (a Windows user's folder)
+        cmd.exe must first be told that the file is UTF-8, or it looks for another folder."""
+        text = self._bat_lines()
+        return text if text.isascii() else text.replace(
+            "@echo off\r\n", "@echo off\r\nchcp 65001 >nul <nul\r\n", 1)
+
+    def _bat_lines(self) -> str:
         if self.frozen:
             from ..launcher import BROWSER_HOST
             return ("@echo off\r\n"

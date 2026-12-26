@@ -8,8 +8,12 @@ page's tabs with a build), lets it settle and counts the layout requests that
 still arrive; then the same with the window minimised, where a page goes on working like a
 shown one (Qt calls a minimised window visible). The window's and the app's own refresh timers
 are stopped first: what is left asks for the next pass by itself (fix/regex-cpu, 2026-12-23:
-three builder tabs did, a full processor core as long as they were open). Prints one JSON line:
-what was opened, and what never got quiet."""
+three builder tabs did, a full processor core as long as they were open). Then the sizes: the
+Saved tab with enough entries to scroll, where it once never settled (1.0.15.17, review finding
+RX-5: it had three entries here, too few to see it), and a sweep of others, every page and tab
+at a few window sizes and the Saved tab at many widths, each reached from a narrower window (a
+page can settle on the way down and not on the way up). Every theme sweeps its own sizes.
+Prints one JSON line: what was opened, and what never got quiet."""
 import json
 import sys
 import tempfile
@@ -28,6 +32,18 @@ SIZES = {
     "yule": [(1208, 656), (1216, 656)],
 }
 """Where the Waystones tab's options went tight and open without end (1.0.14.3)."""
+SAVED_ENTRIES = 11
+SAVED = {
+    "gold": [(1130, 800, False), (1136, 800, False), (1440, 860, True)],
+    "blue": [(1366, 728, False), (1280, 800, True), (1287, 762, True)],
+}
+"""Where the Saved tab went from one column more to one less without end (1.0.15.17): the
+window, grown from 1024 wide, and whether the editor is open."""
+THEME_STEP = {"gold": 0, "blue": 5, "violet": 10, "yule": 15, "breach": 20}
+"""Each theme's sweep starts this much wider, so together they try more widths."""
+SWEEP = [(1040, 700), (1220, 800), (1370, 728), (1600, 860), (1840, 1000)]
+"""The Saved tab apart, each theme takes every other one of these."""
+SAVED_WIDTHS = range(1024, 1900, 24)
 
 
 class Requests(QObject):
@@ -134,6 +150,33 @@ def main(theme: str) -> None:
         for size in SIZES.get(theme, []):
             window.resize(*size)
             check(f"Regex / waystone at {size[0]}x{size[1]}")
+        regex.show_view("saved")
+        for i in range(3, SAVED_ENTRIES):
+            app.regex_store().add(f"Entry {i}", "", f'"pack siz{i}"')
+        regex.refresh()
+        for width, height, editor in SAVED.get(theme, []):
+            window.resize(1024, height)
+            still_working(qt, requests)
+            if editor:
+                regex.open_entry(regex.store.entries[0].id)
+                still_working(qt, requests)
+            window.resize(width, height)
+            check(f"Regex / saved at {width}x{height}{', editor open' if editor else ''}")
+            if editor:
+                regex.close_editor()
+                check(f"Regex / saved at {width}x{height}, editor closed")
+        step = THEME_STEP.get(theme, 0)
+        for width in SAVED_WIDTHS:
+            window.resize(width + step, 800)
+            check(f"Regex / saved at {width + step}x800")
+        for name, _, page in window.pages:
+            window.show_page(name)
+            for tab, open_tab in tabs_of(name, page):
+                window.resize(1024, SWEEP[0][1])
+                open_tab()
+                for width, height in SWEEP[step // 5 % 2::2]:
+                    window.resize(width + step, height)
+                    check(f"{name} / {tab} at {width + step}x{height}")
         app.quit()
     print(json.dumps({"theme": theme, "opened": opened, "busy": busy}))
 

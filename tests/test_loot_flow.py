@@ -5,6 +5,7 @@ with an optional price and "Price it" only on its click; values frozen at the ra
 moment; nothing downloaded for loot but the searches."""
 import tests
 import unittest
+from unittest import mock
 
 from tests import test_ui
 from tests.test_loot_mode import CTRL_ALT_C
@@ -280,6 +281,25 @@ class LootFlowTests(UiTestCase):
         self.assertEqual((r["price"], r["value_div"], r["rates"]), (None, None, None))
 
     REFUSED = {"error": {"code": 2, "message": "Unknown stat provided: explicit.stat_1"}}
+
+    def test_the_games_icon_character_is_never_stored(self):   # 1.0.15.34
+        from tests.test_icon_character import COPY, ICON
+        app = self.ready()
+        flow = app.loot_flow_widget()
+        kept = []
+        with mock.patch.object(flow, "_take", lambda item, text, *a: kept.append(text)):
+            flow.item_copied(COPY)
+            flow.add_later(COPY, object(), None)
+        self.assertEqual(kept, [COPY.replace(ICON, "")] * 2)
+
+    def test_a_search_counts_runes(self):   # 1.0.15.51 (left out from 1.0.15.32)
+        from tests.test_pseudo_totals import GLOVES, LIFE, STATS
+        from windhover.items import parse_item
+        app = self.ready()
+        with mock.patch.object(app, "trade_stats", lambda: STATS):
+            query = app.loot_flow_widget()._query(parse_item(GLOVES)).to_json()
+        self.assertIn({"id": LIFE, "disabled": False, "value": {"min": 235}},
+                      query["query"]["stats"][0]["filters"])
 
     def test_a_refused_unique_search_is_said_calmly_and_held_for_a_minute(self):
         """1.0.6.2: the site's own refusal (a 400) leaves the unique unpriced with a calm

@@ -33,6 +33,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
 from ..items.from_listing import granted_skills
+from ..items.parser import drop_invisible
 
 LINE_KINDS = ("enchant", "corruption", "rune", "implicit", "granted", "fractured", "explicit",
               "desecrated", "crafted")
@@ -57,7 +58,7 @@ _RANGE = re.compile(r"(?<=\d)\((-?\d+(?:\.\d+)?-\d+(?:\.\d+)?)\)")
 
 def clean_markup(text: str) -> str:
     """'[LegacyOfBasalt|Basalt]' -> 'Basalt', '[Charm]' -> 'Charm'."""
-    return _BARE_TAG.sub(r"\1", _TAG.sub(r"\2", str(text)))
+    return _BARE_TAG.sub(r"\1", _TAG.sub(r"\2", drop_invisible(str(text))))
 
 
 @dataclass(frozen=True)

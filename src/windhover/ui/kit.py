@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 
 from . import themes
 from .themes import Theme, theme_of
+from .widgets import Label
 
 QPixmapCache.setCacheLimit(16 * 1024)   # KB: plates and backdrops; least recently used go first
 
@@ -126,7 +127,7 @@ def text(value: str = "", role: str = "", font: str = "", wrap: bool = False,
          align: Qt.AlignmentFlag | None = None, tip: str = "") -> QLabel:
     """A label: colour by style-sheet `role` (muted, help, accent, good, bad, ...), font by
     font role."""
-    label = QLabel(value)
+    label = Label(value)
     if role:
         label.setProperty("role", role)
     if font:
@@ -923,7 +924,7 @@ def paint_candy(p: QPainter, rect: QRectF, t: Theme) -> None:
     p.restore()
 
 
-class Heading(Themed, QLabel):
+class Heading(Themed, Label):
     """A panel's heading: small spaced capitals (Gold), a short semibold line (Blue) or
     engraved capitals with a diamond and a fading line (Violet)."""
     DIAMOND = 14
@@ -1086,7 +1087,7 @@ class PageHeader(Themed, QWidget):
         self.holly.setVisible(bool(t.festive and t.pines))
 
 
-class Link(Themed, QLabel):
+class Link(Themed, Label):
     """A text link in the theme's link colour (a rich-text anchor ignores the style sheet,
     so its colour is written into the text, again after a theme switch). Clicking emits
     `linkActivated(href)`."""
@@ -1147,7 +1148,7 @@ class LineField(QLineEdit):
         self.setToolTip("\n\n".join(t for t in (full, self._tip) if t))
 
 
-class LinkText(Themed, QLabel):
+class LinkText(Themed, Label):
     """Rich text whose links take the theme's link colour, again after a switch (a
     style sheet doesn't reach an anchor's colour). Links open in your browser only on
     your click."""
@@ -1785,7 +1786,7 @@ def paint_pine(widget: QWidget, p: QPainter, t: Theme, rect: QRectF) -> None:
 
 # ---- a name that wraps, never cut (v0.48.2) -----------------------------------------------------
 
-class Wrapped(QLabel):
+class Wrapped(Label):
     """A label that takes the width its column gives it and wraps to as many lines as its text
     needs: never cut, never widening the column. Its least height follows its width, so a
     layout that sizes rows from size hints (a grid in a two-column panel) still gives it
@@ -1853,7 +1854,7 @@ class Wrapped(QLabel):
 
 # ---- one line cut with "…" (v0.34.0) ------------------------------------------------------------
 
-class Elided(QLabel):
+class Elided(Label):
     """A label on one line that is cut with "…" when it has less room than its text (the
     full text stays its text() and goes into its tooltip); never wraps, never widens its
     row."""

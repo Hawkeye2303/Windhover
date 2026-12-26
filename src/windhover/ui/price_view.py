@@ -16,7 +16,8 @@ Defaults (CLAUDE.md 4d, updated by the user 2026-12-05):
   cover unticked; weapons: total DPS ticked, physical / elemental DPS unticked, the local
   damage mods (adds, % physical, local attack speed) unticked; total maximum Life ticked, its '+# to maximum Life' lines unticked;
 - min slightly below the value; 'lower is better' rolls (a waystone's range written
-  high-to-low, and negative values) get a max slightly above instead;
+  high-to-low, and negative values) get a max slightly above instead; a waystone's rows
+  (properties and mods) start at the exact value instead (1.0.15.2);
 - item level: a chip for equipment, on for normal and unidentified items; none for an
   unidentified unique (1.0.1.2: item level doesn't change a unique's rolls);
 - sockets off; quality on for gems only; waystones: tier + summary properties on;
@@ -26,10 +27,11 @@ Nothing here searches: pricing/query_builder.py turns the state into a trade que
 """
 import math
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..items import Item, StatLine
 from ..items.parser import default_rules
+from ..items.without_runes import without_runes
 from ..number_format import plain
 from ..pricing.exchange_ids import ExchangeMatch
 from ..pricing.manual_matches import any_fit
@@ -73,6 +75,10 @@ NOT_EQUIPMENT_CLASSES = {"Waystones", "Tablet"}
 USES_STAT = "pseudo.pseudo_number_of_uses_remaining"
 SECTION_ORDER = ("Defences", "Damage", "Pseudo", "Waystone", "Tablet", "Enchants", "Implicit", "Augments", "Mods",
                  "Map mods", "Not recognised")
+TOTAL_SECTIONS = ("Defences", "Damage", "Pseudo")
+"""The rows worked out from the whole item: the Runes switch changes them (1.0.15.35)."""
+RUNES_UNKNOWN = ("With its runes: how much they add here can't be worked out for certain, so "
+                 "this is the number shown on the item.")
 IDENTIFY_NOTE = "Unidentified: identify it (Scroll of Wisdom) for an exact price."
 """On an unidentified magic or rare item (1.0.1.4): its price is that of unidentified
 copies of the base, a guess at what its hidden mods are worth."""
@@ -213,6 +219,18 @@ class StatRow:
     """A unique's line no trade stat fits (1.0.1.19): the site doesn't index it, and the
     search by the unique's name covers it. Grey, unticked, no 'match…' and no right-click
     choice (a wrong pick would be saved for every roll of the line)."""
+    made_of: str = ""
+    """1.0.15.30: where a pseudo total that counts an attribute comes from ("168 from life,
+    94 from 47 Strength"), for the row's tooltip; '' for every other row. 1.0.15.32: also what
+    the Runes switch leaves out ("…; runes left out: 30")."""
+    default_on: bool = False
+    """1.0.15.32: the tick the row opens with in the Runes switch's present state."""
+    by_hand: bool = False
+    """The user changed the tick (noticed at a switch): the Runes switch never moves it."""
+    uncovered_on: bool = False
+    """The same tick if no total summed this line (a lead total unticks its lines)."""
+    typed: set[str] = field(default_factory=set)
+    """'min' / 'max': set by the user (typed or scrolled), so the Runes switch keeps it."""
 
     @property
     def manual(self) -> bool:
@@ -245,6 +263,40 @@ class StatRow:
         if (self.fractured_only or self.fractured_always) and self.fractured_id:
             return self.fractured_id
         return self.stat_id
+
+    def start(self, on: bool) -> None:
+        """The tick the row opens with now (1.0.15.32); one the user changed stays."""
+        self.by_hand = self.by_hand or self.enabled != self.default_on
+        if not self.by_hand:
+            self.enabled = on
+        self.default_on = on
+
+    def follow(self, other: "StatRow") -> None:
+        """This total takes over from the same total with the Runes switch the other way:
+        its tick if the user changed it, and the bounds the user set."""
+        self.by_hand = other.by_hand or other.enabled != other.default_on
+        self.enabled = other.enabled if self.by_hand else self.default_on
+        for bound in other.typed:
+            setattr(self, bound, getattr(other, bound))
+        self.typed = set(other.typed)
+        self.refused = other.refused
+
+
+@dataclass
+class Totals:
+    """An item's Defences, Damage and pseudo rows, and the trade texts of the lines they
+    sum."""
+    rows: list[StatRow]
+    covered: set[str]
+    covered_local: set[str] = field(default_factory=set)
+    """The local mods the Defences and Damage rows cover (texts without ' (Local)')."""
+
+    def cover(self, rows: list[StatRow]) -> None:
+        """The item's lines a lead total sums start unticked, the others as they would."""
+        for r in rows:
+            if r.stat_text and r.section not in TOTAL_SECTIONS:
+                r.start(r.uncovered_on and r.stat_text not in self.covered
+                        and r.stat_text.removesuffix(" (Local)") not in self.covered_local)
 
 
 @dataclass
@@ -289,6 +341,39 @@ class PriceView:
     the only unique on its base."""
     base: str = ""
     """The item's base type (the title of an unidentified unique until one is picked)."""
+    totals: dict[bool, Totals] = field(default_factory=dict)
+    """1.0.15.32: the pseudo totals without (False) and with (True) what runes and other
+    augments give; `rows` holds those of `runes`. 1.0.15.35: the Defences and Damage rows
+    too."""
+    runes: bool = True
+    """The Runes switch: on, these rows count runes and other augments. On for every new
+    price check (1.0.15.51); switched off, for this item only."""
+
+    @property
+    def runes_matter(self) -> bool:
+        """A rune or augment changes one of this item's Defences, Damage or pseudo rows: only
+        then the window shows the Runes switch."""
+        without, with_runes = (
+            {r.key: r.text for r in self.totals[on].rows} if on in self.totals else {}
+            for on in (False, True))
+        return without != with_runes
+
+    def set_runes(self, on: bool) -> None:
+        """The Runes switch (1.0.15.32): the Defences, Damage and pseudo rows with or without
+        runes, nothing searched. A total keeps its tick and the numbers the user set; the rest follows. When a total
+        comes or goes (total Resistance with a rune's chaos resistance), the lines it sums
+        take the tick they open with in that state, unless the user changed it."""
+        if on == self.runes or on not in self.totals:
+            return
+        before = {r.key: r for r in self.totals[self.runes].rows}
+        self.runes = on
+        totals = self.totals[on]
+        for row in totals.rows:
+            if row.key in before:
+                row.follow(before[row.key])
+        self.rows = totals.rows + [r for r in self.rows if r.section not in TOTAL_SECTIONS]
+        self.rows.sort(key=lambda r: SECTION_ORDER.index(r.section))
+        totals.cover(self.rows)
 
     @property
     def picking(self) -> bool:
@@ -358,9 +443,18 @@ def _line_value(stat: StatLine, slots: tuple[int, ...] | None = None) -> float |
     return _num(sum(stat.values) / len(stat.values))
 
 
-def _bounds(value: float | None, lower_is_better: bool) -> tuple[float | None, float | None]:
+def _is_waystone(item: Item) -> bool:
+    return item.waystone_tier is not None or item.item_class == "Waystones"
+
+
+def _bounds(value: float | None, lower_is_better: bool,
+            exact: bool = False) -> tuple[float | None, float | None]:
+    """The row's default min and max. `exact` (a waystone, the maintainer's request of
+    2026-12-24): the item's own number, not slightly below or above it."""
     if value is None:
         return None, None
+    if exact:
+        return (None, value) if lower_is_better else (value, None)
     if lower_is_better:
         return None, slightly_above(value)
     return slightly_below(value), None
@@ -408,8 +502,9 @@ def at_max_quality(value: float, item: Item, max_quality: int = 20) -> float:
     """The value at max quality, as the trade site compares physical damage and defences
     (both verified by the user with real listings, 2026-12-05, incl. local and hybrid
     '% increased' mods): shown value x (1 + max) / (1 + quality). Items at or above max
-    quality, and catalyst quality kinds, keep their value."""
-    if item.quality_kind is not None:
+    quality, and catalyst quality kinds, keep their value; so do corrupted items, which
+    can't get more quality (1.0.15.52, PA-8; the site gives a corrupted bow as shown)."""
+    if item.quality_kind is not None or "corrupted" in item.flags:
         return value
     quality = item.quality or 0
     if quality >= max_quality:
@@ -452,16 +547,20 @@ def _total_row(key: str, section: str, label: str, current: float, at_max: float
 def _defence_rows(item: Item, rules, ticked: bool) -> list[StatRow]:
     """Armour / Evasion / Energy Shield as shown on the item (quality and local mods
     included), searched as equipment_filters ar / ev / es at max quality (verified)."""
-    rows = []
+    numbers = defence_numbers(item, rules)
+    return [_total_row(key, "Defences", name, *numbers[key], rules.max_quality, ticked, 0)
+            for name, key in rules.defence_filters.items() if key in numbers]
+
+
+def defence_numbers(item: Item, rules) -> dict[str, tuple[float, float]]:
+    """{'ar' | 'ev' | 'es': (shown value, value at max quality)}, only those the item has."""
+    numbers = {}
     for name, key in rules.defence_filters.items():
         prop = item.property(name)
-        if prop is None or not prop.values or prop.values[0] <= 0:
-            continue
-        current = prop.values[0]
-        rows.append(_total_row(key, "Defences", name, current,
-                               at_max_quality(current, item, rules.max_quality),
-                               rules.max_quality, ticked, 0))
-    return rows
+        if prop is not None and prop.values and prop.values[0] > 0:
+            current = prop.values[0]
+            numbers[key] = (current, at_max_quality(current, item, rules.max_quality))
+    return numbers
 
 
 DPS_ROWS = (("dps", "Total DPS"), ("pdps", "Physical DPS"), ("edps", "Elemental DPS"))
@@ -500,6 +599,62 @@ def _weapon_rows(item: Item, rules, ticked: bool) -> list[StatRow]:
     return [_total_row(key, "Damage", label, *dps[key], rules.max_quality,
                        ticked and key == "dps", 2)
             for key, label in DPS_ROWS if round_half_up(dps[key][0], 2) > 0]
+
+
+DPS_PROPERTIES = {"pdps": ("physical",), "edps": ("elemental",),
+                  "dps": ("physical", "elemental", "chaos")}
+
+
+def _number_totals(item: Item, rules, ticked: bool) -> dict[bool, Totals]:
+    """The Defences and Damage rows as the item shows them (True) and without its runes
+    (False, 1.0.15.35: items/without_runes.py). A row a rune's effect can't be worked out
+    for keeps the item's number and says so; one only runes gave is left out."""
+    def rows_of(it):
+        return _defence_rows(it, rules, ticked), _weapon_rows(it, rules, ticked)
+
+    defences, damage = rows_of(item)
+    covered = (set(rules.local_defence_mods) if defences else set()) | (
+        set(rules.local_weapon_mods) if damage else set())   # start unticked
+    shown = {r.key: r for r in defences + damage}
+    result = without_runes(item, rules.weapon_damage)
+    free = {r.key: r for part in rows_of(result.item) for r in part}
+    unknown = rune_unknown_keys(result, rules)
+    rows = []
+    for key, own in shown.items():
+        row = replace(own) if key in unknown else free.get(key)
+        if row is None:
+            continue
+        if key in unknown:
+            row.made_of = RUNES_UNKNOWN
+        elif row.text != own.text:
+            row.made_of = _left_out(row, own)
+        row.typed = set()
+        rows.append(row)
+    for row in defences + damage + rows:
+        row.default_on = row.enabled
+    return {True: Totals(defences + damage, set(), covered), False: Totals(rows, set(), covered)}
+
+
+def rune_unknown_keys(result, rules) -> set[str]:
+    """The Defences and Damage rows (keys) whose number without runes isn't certain
+    (`result`: without_runes)."""
+    return ({f"def:{key}" for name, key in rules.defence_filters.items()
+             if name in result.uncertain}
+            | {f"dps:{key}" for key, kinds in DPS_PROPERTIES.items()
+               if rules.weapon_aps in result.uncertain
+               or any(rules.weapon_damage.get(name) in kinds for name in result.uncertain)})
+
+
+def _left_out(row: StatRow, own: StatRow) -> str:
+    """'255 without runes, 285 with them', and at max quality where that is another number."""
+    (now, best), (own_now, own_best) = (
+        (r.text.partition(": ")[2].partition(" → ")[::2]) for r in (row, own))
+    text = f"{now} without runes, {own_now} with them"
+    if best or own_best:
+        quality = (best or own_best).rpartition(" at ")[2]
+        now, own_now = (b.partition(" at ")[0] or n for b, n in ((best, now), (own_best, own_now)))
+        text += f" ({now} and {own_now} at {quality})"
+    return text
 
 
 def item_category(item: Item, rules, site=None) -> str | None:
@@ -817,7 +972,7 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         # is the bonus and a higher value is better.
         lower_is_better = negative or (item.waystone_tier is not None and any(
             r is not None and r[0] > r[1] for l in lines for r in l.stat.ranges))
-        low, high = _bounds(value, lower_is_better)
+        low, high = _bounds(value, lower_is_better, _is_waystone(item))
         value_text = ""
         if first.match is not None and first.match.value_slots is not None:
             value_text = _fmt(value) if value is not None else ""
@@ -861,6 +1016,11 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         # trade_matching.json "not_listed_now"): never guessed, as a rolled choice
         not_listed = not_listed or bool(single and stats and first.mod.name
                                     and first.mod.name in stats.rules.not_listed_names)
+        # 1.0.15.31: a stat saved listings showed for this line, but not in this list
+        not_listed = not_listed or bool(single and stats and not off_site
+                                        and stats.missing_from_list(
+                                            first.stat.template, first.mod.kind,
+                                            item.item_class))
         fixed_unique = bool(not searchable and not off_site and stats and single
                             and not not_listed and item.rarity == "Unique" and item.name
                             and not any_fit(stats, first.stat.template, first.mod.kind,
@@ -922,22 +1082,71 @@ def fill_template(template: str, values: list[float]) -> str:
     return _SIGNED_SLOT.sub(slot, template)
 
 
-def _pseudo_rows(rows: list[StatRow], stats: TradeStats, ticked: bool) -> list[StatRow]:
+def _pseudo_totals(rows: list[StatRow], stats: TradeStats, ticked: bool,
+                   exact: bool = False) -> dict[bool, Totals]:
+    """The totals without and with what runes and other augments give (the window's Runes
+    switch, 1.0.15.32: PriceView.totals). A total that something else gives too is in both,
+    so the rows don't jump when switched; what the runes add is said in its tooltip."""
+    with_runes = _pseudo_rows(rows, stats, ticked, exact)
+    own = [r for r in rows if r.section != "Augments"]
+    if len(own) == len(rows):
+        without = _pseudo_rows(rows, stats, ticked, exact)
+    else:
+        without = _pseudo_rows(own, stats, ticked, exact,
+                               keep={r.stat_id for r in with_runes.rows})
+        full = {r.key: r.value for r in with_runes.rows}
+        for r in without.rows:
+            left_out = _num(full[r.key] - r.value)
+            if left_out:
+                r.made_of = (f"{r.made_of}; runes left out: {_fmt(left_out)}" if r.made_of
+                             else f"Runes left out: {_fmt(left_out)}")
+    return {False: without, True: with_runes}
+
+
+def _total_parts(rows: list[StatRow], stats: TradeStats) -> dict[str, list[tuple[str, float]]]:
+    """Total id -> what each matched line adds to it: (trade text, value)."""
+    by_text: dict[str, list[float]] = {}
+    for r in rows:
+        if r.stat_text and r.value is not None and r.section != "Map mods":
+            by_text.setdefault(r.stat_text, []).append(-r.value if r.negate else r.value)
+    return {p["id"]: [(text, v * factor) for text, factor in p["terms"].items()
+                      for v in by_text.get(text, [])]
+            for p in stats.rules.pseudo}
+
+
+def site_totals(item: Item, stats: TradeStats) -> tuple[dict[str, float], dict[str, float], bool]:
+    """(total id -> what the trade site sums for this item, the same without runes and other
+    augments, whether every line of its own is known). For a listing (1.0.15.36): every total,
+    also one the window wouldn't show as a row."""
+    rows = _mod_rows(item, stats, False)
+    own = [r for r in rows if r.section != "Augments"]
+
+    def sums(of):
+        parts = {i: sum(v for _, v in p) for i, p in _total_parts(of, stats).items()}
+        return {p["id"]: _num(parts[p["id"]] + (
+            parts[p["attribute"]["total"]] * p["attribute"]["per_point"]
+            if p.get("attribute") else 0)) for p in stats.rules.pseudo}
+    return (sums(rows), sums(own),
+            not any(r.note == NO_MATCH and r.value is not None for r in own))
+
+
+def _pseudo_rows(rows: list[StatRow], stats: TradeStats, ticked: bool,
+                 exact: bool = False, keep: set[str] | None = None) -> Totals:
     """Totals from the matched lines (value per trade text), shown when they add something.
     A 'lead' pseudo (total Life, total ES, total elemental resistance; total resistance,
     shown only when the item has both elemental and chaos resistance: 'requires') is shown whenever one of its lines
     is there, ticked like mods, and the lines it sums start unticked (trade_matching.json).
-    A negative total starts unticked with a maximum, and its lines keep their defaults."""
-    by_text: dict[str, list[float]] = {}
+    A negative total starts unticked with a maximum, and its lines keep their defaults.
+    1.0.15.30: total Life counts Strength and total Mana Intelligence ("attribute"), as the
+    trade site does; only beside a life (mana) line, and without a say in the ticks.
+    `keep`: totals (ids) shown even when one line alone says the same."""
+    parts_of = _total_parts(rows, stats)
     fixed: dict[str, bool] = {}   # every line of this text is a unique's fixed line
     for r in rows:
         if r.stat_text and r.value is not None and r.section != "Map mods":
-            by_text.setdefault(r.stat_text, []).append(-r.value if r.negate else r.value)
             fixed[r.stat_text] = fixed.get(r.stat_text, True) and r.fixed_value
-    parts_of = {p["id"]: [(text, v * factor) for text, factor in p["terms"].items()
-                          for v in by_text.get(text, [])]
-                for p in stats.rules.pseudo}
     out = []
+    covered: set[str] = set()
     for p in stats.rules.pseudo:
         terms: dict[str, float] = p["terms"]
         own = next(iter(terms))
@@ -945,25 +1154,37 @@ def _pseudo_rows(rows: list[StatRow], stats: TradeStats, ticked: bool) -> list[S
         if not all(parts_of.get(r) for r in p.get("requires", ())):
             continue   # e.g. total Resistance without chaos = the elemental total
         lead = bool(p.get("lead"))
-        if not parts or (not lead and not p.get("show_always")
+        attribute = p.get("attribute")
+        given_by = parts_of.get(attribute["total"], []) if attribute else []
+        points = _num(sum(v for _, v in given_by))
+        if not parts or (not lead and not p.get("show_always") and not points
+                         and p["id"] not in (keep or ())
                          and len(parts) == 1 and parts[0][0] == own):
             continue
-        total = _num(sum(v for _, v in parts))
+        own_total = total = _num(sum(v for _, v in parts))
+        made_of = ""
+        if points:
+            given = _num(points * attribute["per_point"])
+            total = _num(own_total + given)
+            made_of = (f"{_fmt(own_total)} from {attribute['gives']}, {_fmt(given)} from "
+                       f"{_fmt(points)} {attribute['name']}")
         # negative totals count on the site too (verified 2026-12-06); a negative total is a
         # drawback: unticked, a maximum, and its lines keep their own defaults
         negative = total < 0
-        low, high = _bounds(total, negative)
+        low, high = _bounds(total, negative, exact)
         all_fixed = all(fixed.get(text, False) for text, _ in parts)   # fix/unknown-stat:
+        on = lead and ticked and not negative and not all_fixed   # a unique's fixed lines
         out.append(StatRow(f"pseudo:{p['id']}", "Pseudo", fill_template(p["label"], [total]),
-                           total, _fmt(total), low, high,   # a total of a unique's fixed
-                           enabled=lead and ticked and not negative and not all_fixed,   # lines
+                           total, _fmt(total), low, high, enabled=on, default_on=on,
                            kinds=("Pseudo",), stat_id=p["id"], step=_step(total),
-                           fixed_value=all_fixed))
+                           # an attribute that rolls: not the same on every copy, but the
+                           # tick stays the life (mana) lines' own (1.0.15.30)
+                           fixed_value=all_fixed and all(fixed.get(text, False)
+                                                         for text, _ in given_by),
+                           made_of=made_of))
         if lead and not negative:
-            for r in rows:
-                if r.stat_text in terms:
-                    r.enabled = False
-    return out
+            covered.update(terms)
+    return Totals(out, covered)
 
 
 def _unidentified_unique(view: PriceView, item: Item, site) -> None:
@@ -1010,8 +1231,10 @@ def _drop_unique_notes(view: PriceView) -> None:
 
 def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
                      stats: TradeStats | None = None, *, mods_ticked: bool = True,
-                     site=None, req_level_ticked: bool = False) -> PriceView:
-    """The window's content for one item. `stats` = the trade site's stat lists (None if
+                     site=None, req_level_ticked: bool = False,
+                     runes: bool = True) -> PriceView:
+    """The window's content for one item. `runes`: the Runes switch, the totals count runes
+    and other augments (1.0.15.32; on by default since 1.0.15.51). `stats` = the trade site's stat lists (None if
     not downloaded: rows are shown but can't be searched); `site` = pricing.site_lists.
     SiteLists (the downloaded base types and categories) or None."""
     if isinstance(exchange, str):
@@ -1067,7 +1290,7 @@ def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
     for key, label in WAYSTONE_LABELS.items():
         if key in item.waystone:
             value = item.waystone[key]
-            low, _ = _bounds(value, False)
+            low, _ = _bounds(value, False, exact=True)
             group_key = rules.waystone_filters.get(key) if rules else None
             rows.append(StatRow(f"way:{key}", "Waystone", label, value, _fmt(value), low,
                                 enabled=group_key is not None,
@@ -1079,23 +1302,24 @@ def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
                             str(item.uses_remaining), item.uses_remaining, enabled=True,
                             stat_id=USES_STAT))
     mod_rows = _mod_rows(item, stats, mods_ticked)
-    if rules and _is_equipment(item):
-        totals = []
-        for found, covered in ((_defence_rows(item, rules, mods_ticked), rules.local_defence_mods),
-                               (_weapon_rows(item, rules, mods_ticked), rules.local_weapon_mods)):
-            if found:   # the totals cover these local mods: they start unticked
-                totals += found
-                for r in mod_rows:
-                    if r.stat_text.removesuffix(" (Local)") in covered:
-                        r.enabled = False
-        rows = totals + rows
-    pseudo = _pseudo_rows(mod_rows, stats, mods_ticked) if stats else []
+    for r in mod_rows:
+        r.default_on = r.uncovered_on = r.enabled
+    view.runes = runes
+    if stats:
+        view.totals = _pseudo_totals(mod_rows, stats, mods_ticked, _is_waystone(item))
+        if _is_equipment(item):
+            for on, numbers in _number_totals(item, rules, mods_ticked).items():
+                totals = view.totals[on]
+                totals.rows = numbers.rows + totals.rows
+                totals.covered_local = numbers.covered_local
+        view.totals[runes].cover(mod_rows)
+    totals = view.totals[runes].rows if stats else []
     view.unrecognised = list(item.unrecognised)
     unknown = [StatRow(f"unrec:{i}", NOT_RECOGNISED, line, note="not recognised")
                for i, line in enumerate(view.unrecognised)]
     if unknown:
         view.notes.append(UNRECOGNISED_NOTE)
-    view.rows = pseudo + rows + mod_rows + unknown
+    view.rows = totals + rows + mod_rows + unknown
     view.rows.sort(key=lambda r: SECTION_ORDER.index(r.section))   # stable within sections
     return view
 

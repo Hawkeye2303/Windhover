@@ -1,0 +1,15 @@
+Item Class: Boots
+Rarity: Unique
+Seven-League Step
+Featherweight Boots
+--------
+Item Level: 82
+--------
+{ Unique Modifier — Speed }
+40% increased Movement Speed
+--------
+"Death can be outrun with these, but beware!
+In running from death, you may forget to live."
+- Icius Perandus, Antiquities Collection, Item 202
+--------
+Note: ~b/o 14 chaos

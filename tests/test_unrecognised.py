@@ -3,6 +3,8 @@ real copies, as the 1.0 launch may bring them. Nothing crashes, nothing is misre
 silence: unknown text is listed (Item.unrecognised, the "Not recognised" rows), never
 searched, and the item stays searchable by its base and its recognised mods."""
 import json
+import os
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -192,6 +194,143 @@ class InventedVariantTests(unittest.TestCase):
             row.enabled = row.fractured_only = True
         query = build_query(item, view, STATS.rules).to_json()["query"]
         self.assertTrue({r.fractured_id for r in with_id} <= stat_ids(query))
+
+
+SEVEN = "seven_league_step"
+SEVEN_FLAVOUR = """"Death can be outrun with these, but beware!
+In running from death, you may forget to live."
+- Icius Perandus, Antiquities Collection, Item 202"""
+SHAPES = (   # invented texts in every shape the uniques' texts have
+    '"One line, item 7: said by nobody."',
+    '"Two lines, the first with a colon: here,\nand 12 of something in the second."',
+    '“Curly quotes, as some texts have: 3 of them,\nclosed at the end.”\n– Someone, page 9',
+    'No quotes at all: only who said it,\nand 40 winters.\n- Someone, Volume 3',
+    '"The speaker follows on the same line: 5\nof them." - Someone, Book 2',
+    'Plain text about a road, with\none rule: it never ends.',
+    'Plain text that ends with a quote, and says\nremember: "a red tree, a white tree."',
+    'One plain sentence.',
+)
+POB_FLAVOUR = Path(os.environ.get("WINDHOVER_POB_FOLDER") or Path(os.environ.get("APPDATA", "~"))
+                   / "Path of Building Community (PoE2)") / "Data" / "FlavourText.lua"
+"""GGG's flavour texts in the installed Path of Building: read there, never copied here."""
+
+
+def pob_flavours() -> list[tuple[str, str]]:
+    """(name, text) of every unique in Path of Building's own list that has a text."""
+    found = []
+    source = POB_FLAVOUR.read_text(encoding="utf-8").replace("\r\n", "\n")
+    for block in re.findall(r"\n\t\{\n(.*?)\n\t\},", source, re.S):
+        name = re.search(r'\["name"\] = "((?:[^"\\]|\\.)*)"', block)
+        lines = [line.replace('\\"', '"').replace("\\\\", "\\") for line in
+                 re.findall(r'^\t\t\t"((?:[^"\\]|\\.)*)",$', block, re.M)]
+        if lines:
+            found.append((name[1] if name else "?", "\n".join(lines)))
+    return found
+
+
+class FlavourTextTests(unittest.TestCase):
+    """1.0.15.55 (the maintainer's Seven-League Step): a unique's flavour text is one section,
+    known by its shape. Anything unknown beside it is still reported."""
+    UNKNOWN = ("Memory Strands: 12", "Blessed", "12% increased Foo of Bars",
+               "Bound: only its finder can wear it")
+
+    def check(self, flavour: str, whole: bool = True):
+        """Nothing of it is reported, everything unknown beside it is; `whole`: known as one
+        section (else its lines are judged one by one, and are prose)."""
+        flavour_lines = tuple(flavour.split("\n")) if whole else ()
+        text = variant(SEVEN, (SEVEN_FLAVOUR, flavour))
+        plain = text.replace("{ Unique Modifier — Speed }\n", "")   # no headers (Ctrl+C)
+        for copy in (text, plain):
+            item = parse_item(copy)
+            self.assertEqual((item.unrecognised, item.flavour, len(item.mods), item.price_note),
+                             ([], flavour_lines, 1, "~b/o 14 chaos"))
+        for line in self.UNKNOWN:
+            for new in (f"{line}\n--------\n{flavour}", f"{flavour}\n--------\n{line}",
+                        f"{flavour}\n{line}"):   # above it, below it, in the same section
+                self.assertIn(line, parse_item(text.replace(flavour, new)).unrecognised, new)
+
+    def test_the_seven_league_step(self):
+        item, view, query = priced(variant(SEVEN))
+        self.assertEqual(item.unrecognised, [])
+        self.assertEqual(unknown_rows(view), [])
+        self.assertNotIn(UNRECOGNISED_NOTE, view.notes)
+        self.assertEqual(query["name"], "Seven-League Step")
+        self.check(SEVEN_FLAVOUR)
+
+    def test_every_shape(self):
+        for flavour in SHAPES:
+            with self.subTest(flavour=flavour):
+                self.check(flavour)
+
+    @unittest.skipUnless(POB_FLAVOUR.is_file(), "needs the installed Path of Building")
+    def test_every_uniques_flavour_text(self):
+        flavours = pob_flavours()
+        self.assertGreater(len(flavours), 400)
+        verses = 0
+        for name, flavour in flavours:
+            with self.subTest(name=name):
+                known = parse_item(variant(SEVEN, (SEVEN_FLAVOUR, flavour))).flavour
+                verses += not known
+                self.check(flavour, whole=bool(known))
+        self.assertLess(verses, 25)   # verses without a full stop: 17 on 2026-12-26
+
+    def test_an_unknown_mod_line_is_still_reported(self):
+        # under its own header: a mod the site's list doesn't know, greyed and never searched
+        text = variant(SEVEN, ("40% increased Movement Speed\n", "40% increased Movement Speed\n"
+                               "{ Unique Modifier }\n12% increased Foo of Bars\n"))
+        item, view, query = priced(text)
+        row = next(r for r in view.rows if r.text == "12% increased Foo of Bars")
+        self.assertFalse(row.searchable or row.enabled)
+        self.assertEqual(len(item.mods), 2)
+        # under a header we don't know
+        header = "{ Ancestral Modifier }"
+        item, view, _ = priced(variant(SEVEN, ("40% increased Movement Speed\n",
+            f"40% increased Movement Speed\n{header}\n12% increased Foo of Bars\n")))
+        self.assertEqual(unknown_rows(view), [header])
+        self.assertIn(UNRECOGNISED_NOTE, view.notes)
+
+    def test_what_isnt_certain_keeps_the_note(self):
+        for text in ("Bound: only its finder can wear it.", "Something new\nMemory Strands: 12.",
+                     "A sentence with 12 in it.", '"A quote that never ends: 5',
+                     "-12 to Something\n- 5 to Another"):
+            with self.subTest(text=text):
+                item = parse_item(variant(SEVEN, (SEVEN_FLAVOUR, text)))
+                self.assertTrue(item.unrecognised)
+                self.assertEqual(item.flavour, ())
+        # a second one, or one on an item that isn't unique, is judged line by line
+        two = parse_item(variant(SEVEN, (SEVEN_FLAVOUR, f'{SEVEN_FLAVOUR}\n--------\n"Item 7."')))
+        self.assertEqual(two.unrecognised, ['"Item 7."'])
+        rare = parse_item(variant(SEVEN, ("Rarity: Unique", "Rarity: Rare")))
+        self.assertEqual(len(rare.unrecognised), 1)
+
+    def test_path_of_building_never_gets_it(self):
+        from windhover.pob.rules import to_pob_text
+        for flavour in (SEVEN_FLAVOUR, *SHAPES):
+            sent = to_pob_text(variant(SEVEN, (SEVEN_FLAVOUR, flavour)))
+            for line in flavour.split("\n"):
+                self.assertNotIn(line, sent)
+            self.assertIn("40% increased Movement Speed", sent)
+
+    def test_a_listing_with_flavour_text(self):
+        """Compare and Copy for PoB of a listing: the site's flavourText is never written."""
+        from windhover.items.from_listing import listing_text
+        text = listing_text({"rarity": "Unique", "name": "Seven-League Step", "ilvl": 82,
+                             "baseType": "Featherweight Boots", "typeLine": "Featherweight Boots",
+                             "identified": True, "explicitMods": ["40% increased Movement Speed"],
+                             "flavourText": SEVEN_FLAVOUR.split("\n")})
+        self.assertNotIn("Icius", text)
+        self.assertEqual(parse_item(text).unrecognised, [])
+
+    def test_an_unidentified_unique_still_gets_its_picker(self):
+        site = SiteLists(bases=frozenset({"Featherweight Boots"}), categories={},
+                         uniques={"Featherweight Boots": ("Seven-League Step", "Other Step")})
+        text = ("Item Class: Boots\nRarity: Unique\nFeatherweight Boots\n--------\n"
+                "Item Level: 82\n--------\nUnidentified\n")
+        for copy in (text, f"{text}--------\n{SEVEN_FLAVOUR}\n",
+                     text.replace("Unidentified", f"{SEVEN_FLAVOUR}\n--------\nUnidentified")):
+            item, view, _ = priced(copy, site)
+            self.assertEqual((item.unrecognised, item.mods), ([], []))
+            self.assertTrue(view.picking)
 
 
 class SiteListsTests(unittest.TestCase):

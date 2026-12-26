@@ -64,21 +64,22 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
     ("What is read", (
         ("Game log (Client.txt)", "Read-only", True,
          _p("Read continuously, read-only, to track maps, time, deaths and level-ups. At start "
-            "the last ~2 MB are re-read to find the current area. The whole file, or the part "
-            "of a time range you choose, is read only when you click <b>Read Client.txt</b> "
-            "in Runs → More → Rebuild from Client.txt (Settings → <b>Import history</b> "
-            "opens it with the whole log picked).")
+            "the last ~2 MB are re-read to find the current area. Your runs are read again from "
+            "the whole file, or from the part of a time range you choose, only when you click "
+            "<b>Read Client.txt</b> in Runs → More → Rebuild from Client.txt (Settings → "
+            "<b>Import history</b> opens it with the whole log picked).")
          + _p("At start, if <b>Catch up on maps played while the app was closed</b> is on "
               "(Settings → Tracking), the part written since the app last ran (at most the "
               "last 7 days) is read once in the background, to add the runs it missed. The "
               "app remembers where it stopped reading (the time of the last line and the "
               "file's size) in settings.json.")
-         + _p("At start, once, the whole file is searched in the background for the names in "
+         + _p("At the first start the whole file is searched in the background for the names in "
               "<b>My characters</b>, to know each one's last level and class and which one "
               "you played last (its level-ups, deaths and your own local chat lines; other "
               "players' lines are skipped). Only that is kept, for your characters only, in "
               "the app's database, with the point where the search stopped, so later starts "
-              "read only what was added since. Nothing else of those lines is kept.")
+              "read only what was added since. For a name you add to My characters the file is "
+              "searched from its beginning once. Nothing else of those lines is kept.")
          + _p("The same search also notes every name in a level-up line, so Settings → "
               "Tracking → Manage characters can show <b>Seen in your log</b> and you can add "
               "your own characters: "
@@ -95,9 +96,12 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "list of Steam libraries in Steam's <i>libraryfolders.vdf</i> and the game's "
               "entry in it, the Epic Games Launcher's list of installed games and the "
               "standalone client's folder; in each only whether a Client.txt is there is "
-              "checked. No other file of the game is opened.")
+              "checked. While none is found this is done again every minute (a file you chose "
+              "that isn't there is looked for every 10 seconds). No other file of the game is "
+              "opened.")
          + _p("Chat lines are skipped and never stored; server IP addresses are never stored; "
-              "other players' names are not stored. One kind of spoken line is looked at: "
+              "of other players only the names in level-up lines are kept, as described "
+              "above. One kind of spoken line is looked at: "
               "Kulemak's, in the Well of Souls' arena, only to tell his fight (an Abyss "
               "pinnacle run) from a visit to reveal or desecrate (town time); only that he "
               "spoke is used, never the text.")),
@@ -138,10 +142,17 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
             "listened for at all: the game gets that key as if this tool weren't there.")
          + _p("It never records keys: nothing you type is stored, logged or sent anywhere. It "
               "runs in a small helper process of this tool (same name), which ends with the "
-              "tool.")),
+              "tool.")
+         + _p("While the Runeshape prices are shown over the game, any new key press closes "
+              "them. For that, Windows sends this tool a copy of every key press and release "
+              "(raw input, not a hook) until the prices close. It is used only to tell a new "
+              "press from a key you already hold: the keys held down are remembered until "
+              "then, in memory only. Which key it was is never shown, stored or logged, and "
+              "the game gets every press as always.")),
         ("Mouse", "Only while one of this tool's small windows is open", True,
-         _p("Only while the price window, the build comparison window, the regex picker or the "
-            "currency exchange window is open, the tool receives Windows' raw mouse input so a "
+         _p("Only while the price window, the build comparison window, the regex picker, the "
+            "currency exchange window, the loot window or the costs window is open, the tool "
+            "receives Windows' raw mouse input so a "
             "left click outside the window (e.g. into the game) closes it (for the round "
             "picker: outside the wheel); right, middle and side buttons never close it, so you "
             "can use skills with it open.")
@@ -152,7 +163,11 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "The keyboard is not part of this.")
          + _p("Pinned build comparison cards don't use it: they stay until you close them, a "
               "click on one closes nothing, and while only cards are open no mouse input is "
-              "received at all.")),
+              "received at all.")
+         + _p("While the Runeshape prices are shown over the game, the mouse position is read "
+              "every 0.25 s, to explain the price under it; moving it closes nothing. A press of "
+              "any mouse button closes them, and still goes to the game: Windows sends this "
+              "tool raw mouse input for that too, and movement in it is thrown away at once.")),
         ("Clipboard (read)", "Once per price-check, build-comparison or loot press", True,
          _p("Only after you press one of these hotkeys yourself, while the game is in front. "
             "The price-check hotkey (Ctrl+D unless you changed it) and the build "
@@ -297,7 +312,9 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
             "Exile 2 window's left part, where the Runeshape panel is (the left 45 % and "
             "the top 80 %), only while the game is in front. Its text is read on "
             "this PC with Windows' own text recognition to find the Runeshape Combinations "
-            "panel's rewards; text that is no reward is dropped at once.",
+            "panel's rewards; text that is no reward is dropped at once. Besides its text, the "
+            "brightness and tint of the panel's paper in that same picture is checked, so a "
+            "single reward isn't confused with an item's name on the ground.",
             "<b>Never:</b> on a timer, a log line or anything but that press; a second picture "
             "for the same press; another window or the desktop; input to the game because of "
             "something read.",
@@ -329,18 +346,24 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
             "per click</b>, replacing what was there. Also when you click <b>Copy for "
             "PoB</b> on a trade listing (the browser extension's button): this tool writes "
             "that one listing's item text, made from the data the trade page loaded, once "
-            "per click.")
+            "per click. And when you click <b>Copy</b> under Settings → Unknown areas: that "
+            "list, once per click.")
          + _p("The tool then does nothing else: it never pastes or types it into the game (you "
               "paste it yourself, Ctrl+V in a search box), and neither the picker nor the "
               "builders read the clipboard. A regex longer than the game's search box limit "
               "(250 characters) can't be copied (greyed out in the picker, Copy disabled in the "
               "builder and on the card). Nothing else in this tool writes to the clipboard.")),
-        ("Network", "Only on your press or click", True,
-         _p("Requests happen only right after you press the price-check or currency exchange "
+        ("Network", "On your press or click, and the update check", True,
+         _p("Only one thing is asked for by itself: whether there is a new version, on GitHub, "
+            "at start and every 10 minutes; you can turn it off (<b>Check for updates</b>, "
+            "below).")
+         + _p("All other requests happen only right after you press the price-check or currency "
+            "exchange "
             "hotkey or click <b>Search</b>, <b>Update trade data</b>, <b>Update item names</b>, "
             "<b>Update now</b> or <b>Load pictures</b>, or log a unique or click <b>Price it</b> "
             "or <b>Load N pictures</b> in loot mode, never in the background, never repeated "
-            "or retried by themselves. Price checks contact only GGG's two hosts.")
+            "or retried by themselves. Price checks contact GGG's two hosts; the list of an "
+            "unidentified unique also loads its pictures from <b>repoe-fork.github.io</b>.")
          + _p("<b>web.poecdn.com</b> (GGG's public Currency Exchange prices, one file per past "
               "hour, and GGG's image server):")
          + _ul("<b>Price check</b> of a Currency Exchange item (currency, runes, omens, …): the "
@@ -410,7 +433,8 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "<b>repoe-fork.github.io</b>: one download of its PoE2 item list, about 8 MB, and "
                "one of its uniques list (about 170 kB) for the pictures' paths (kept in "
                "<i>userdata/item_pictures.json</i>: names and paths only).")
-         + _p("These two are community data sites, contacted only by this button.")
+         + _p("These two are community data sites. The wiki is contacted only by this button, "
+              "repoe-fork.github.io also for the pictures described next.")
          + _p("<b>Load N pictures</b> (a run's loot on the Runs page) works the same way for "
               "the logged items' pictures, only on that click. Logging an item never downloads "
               "its picture.")
@@ -444,10 +468,12 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "starts it again. Nothing else is sent to GitHub.")
          + _p("<b>Every request</b> names this tool, its version and the contact set in "
               "Settings (the project owner's GitHub profile unless you set another), and follows the sites' rate limits (when limited, the window says when "
-              "to try again). On the trade site it sends <b>at most 30 requests in any 10 "
-              "minutes</b> (searches, listing fetches and data lists together, and recent "
-              "requests from other tools on your connection, as the site's answers count "
-              "them), and from 25 it spaces searches out. Every connection is encrypted (HTTPS), and the site's "
+              "to try again). How close it goes to the trade site's limits is <b>Trade "
+              "pacing</b> in Settings: <b>Standard</b>, the normal choice, keeps to the limits "
+              "the trade site publishes in its answers, always one request under each; "
+              "<b>Careful</b> also spaces searches out and sends at most 30 requests in any 10 "
+              "minutes (searches, listing fetches and data lists together). "
+              "Every connection is encrypted (HTTPS), and the site's "
               "certificate is checked by <b>Windows itself</b>, as your browser's is: what "
               "Windows trusts, this tool trusts, nothing more and nothing less (while checking, "
               "Windows may fetch a missing certificate authority from Microsoft, as it does for "
@@ -481,7 +507,16 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "copied text, amount, price, the exchange rates of that moment and its value, "
                "and a map's waystone and tablets costs), settings.json (including where you "
                "put the overlay, price window and exchange window, and the exchange window's "
-               "last two items and favourite pairs) and app.lock;",
+               "last two items and favourite pairs), its second copy settings.full.json and "
+               "app.lock;",
+               "copies of the settings and saved regexes in <i>userdata/backups</i> before "
+               "this tool first saves them in a newer form; a settings file that can't be read "
+               "is kept beside them with <i>.broken</i> in its name;",
+               "the Regex builders' prepared texts in <i>userdata/cache/regex_engine</i>, so "
+               "they open faster (made from this tool's own data);",
+               "your build's items equipped here in <i>userdata/pob</i> (Path of Building, "
+               "above), and, only with the troubleshooting option on, Runeshape panel pictures "
+               "in <i>userdata/ocr_debug</i> (Screen, above);",
                "a database copy in <i>userdata/backups</i> before each history import, "
                "Rebuild's Apply, a catch-up at start that adds runs, and database upgrade "
                "(the newest 5 are kept), and one before an Undo of a catch-up;",
@@ -506,7 +541,7 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "any wait the site imposed, so a restart keeps to the limits; times only);",
                "the trade site's lists in <i>userdata/trade_data</i> when you click Update "
                "trade data (read on the first price check, to match the item's lines to the "
-               "trade site's);",
+               "trade site's), and the list each one replaced (<i>.prev.json</i>);",
                "after Update item names, the names in <i>userdata/currency_names.json</i> plus, "
                "in <i>userdata/name_update</i>, which item ids traded in each exchange hour (ids "
                "only, no prices), so the next update downloads only new hours;",
@@ -589,18 +624,21 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
 SUMMARIES = {
     # one sentence per entry, shown first; the full text above stays behind "Details" (v0.34.2)
     "Game log (Client.txt)":
-        "Read continuously and read-only, to track maps, time, deaths and level-ups; chat, "
-        "server IP addresses and other players' names are never stored.",
+        "Read continuously and read-only, to track maps, time, deaths and level-ups. Chat and "
+        "server IP addresses are never stored; of other players only the names in level-up "
+        "lines, so you can find your own characters.",
     "Windows":
         "Only the front window's title and type, every 0.25 s, to know whether the game is in "
         "front, and whether the taskbar is light or dark, for the tray icon; the game window "
         "and process are never touched.",
     "Keyboard":
-        "A hook only while the game is in front that reacts to this tool's hotkeys alone; no "
-        "key is ever recorded.",
+        "A hook only while the game is in front that reacts to this tool's hotkeys alone; and "
+        "while the Runeshape prices are shown, any new key press closes them: Windows sends the "
+        "tool every key for that, and none is ever recorded.",
     "Mouse":
         "Only whether the left button was pressed, while one of this tool's small windows is "
-        "open, so a click outside closes it.",
+        "open, so a click outside closes it; and, while the Runeshape prices are shown, the "
+        "mouse position and whether a button was pressed.",
     "Clipboard (read)":
         "Read exactly once per press of the price check or build comparison key, or of "
         "Ctrl+Alt+C while loot mode is on; never in the background.",
@@ -611,14 +649,14 @@ SUMMARIES = {
         "One action per hotkey press while the game is in front: /hideout or one item copy "
         "(also Ctrl+Alt+C in loot mode); never from a timer or the log.",
     "Clipboard (written)":
-        "A regex goes on the clipboard only when you click it or Copy, an item's text only "
-        "when you click Copy for PoB on a trade listing; never pasted or typed into the "
-        "game.",
+        "A regex or the Unknown areas list goes on the clipboard only when you click it or "
+        "Copy, an item's text only when you click Copy for PoB on a trade listing; never "
+        "pasted or typed into the game.",
     "Network":
-        "Only right after your press or click: GGG's trade site (its own search, as other "
-        "price-check tools use; not an official API) and price files, the community name sources on "
-        "Update item names, GitHub on Check for updates (or once a day if you tick it); "
-        "nothing else in the background.",
+        "Right after your press or click: GGG's trade site (its own search, as other "
+        "price-check tools use; not an official API) and price files, and the community sites "
+        "for item names and pictures. By itself only the update check on GitHub, at start and "
+        "every 10 minutes; you can turn it off in About.",
     "Files written":
         "Only in this tool's userdata folder, plus samples/ when you turn on Format check or "
         "click Save item text.",
@@ -643,7 +681,7 @@ GLANCE = (   # the strip on top: what, verdict, active
     ("Game log", "Read-only", True),
     ("Clipboard", "Once per key press", True),
     ("Screen", "Runeshape check only", False),
-    ("Network", "Only on your press or click", True),
+    ("Network", "Your clicks, and the update check", True),
     ("Input to the game", "Only on your key press", True),
 )
 

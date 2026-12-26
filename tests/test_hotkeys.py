@@ -480,6 +480,16 @@ class ManagerTests(unittest.TestCase):
         self.assertFalse(self.press(modifiers=MOD_CONTROL))
         self.assertEqual(self.backend.sent, [])
 
+    def test_every_press_of_our_keys_is_told_also_one_too_soon_to_run(self):
+        """1.0.15.49: the Runeshape prices tell our keys from any other press."""
+        told = []
+        self.manager.on_own_press = lambda: told.append(1)
+        self.focus(GAME)
+        self.assertTrue(self.press())
+        self.now += 0.5
+        self.assertFalse(self.press())
+        self.assertEqual(len(told), 2)
+
     def test_presses_within_one_second_are_ignored(self):
         self.focus(GAME)
         self.assertTrue(self.press())

@@ -58,7 +58,7 @@ class BoundTests(unittest.TestCase):
         self.assertEqual((phys.value, phys.value_text, phys.min, phys.max, phys.step),
                          (20.5, "19–22 (avg 20.5)", 18.4, None, 0.1))
         flask = rows(view("rare_t15_waystone"))["Players gain 30% reduced Flask Charges"]
-        self.assertEqual((flask.min, flask.max), (None, 33))
+        self.assertEqual((flask.min, flask.max), (None, 30))   # exact on a waystone
 
 
 class EquipmentDefaultTests(unittest.TestCase):
@@ -92,7 +92,10 @@ class EquipmentDefaultTests(unittest.TestCase):
         self.assertNotIn("pseudo.pseudo_total_resistance", [r.stat_id for r in v.rows])
         self.assertTrue(rows(v)["+13% to Chaos Resistance"].enabled)   # lines stay ticked
         wand = rows(view("rare_wand"), "Pseudo")
-        self.assertEqual(wand["+357 total maximum Mana"].min, 321)   # rune 270 + mod 87
+        # rune 270 + mod 87 + 2 x 30 Intelligence (1.0.15.30)
+        self.assertEqual(wand["+417 total maximum Mana"].min, 375)
+        wand = rows(view("rare_wand", runes=False), "Pseudo")   # the Runes switch off (1.0.15.32)
+        self.assertEqual(wand["+147 total maximum Mana"].min, 132)
 
     def test_defence_totals_ticked_and_local_defence_mods_unticked(self):
         v = view("rare_boots")
@@ -105,11 +108,15 @@ class EquipmentDefaultTests(unittest.TestCase):
         self.assertFalse(r["+60 to maximum Energy Shield"].enabled)
         self.assertTrue(r["19% increased Energy Shield Recharge Rate"].enabled)   # not a total
 
-        body = view("sacrosanctum")
+        body = view("sacrosanctum")   # three flat runes; without them below
         d = rows(body, "Defences")
         self.assertEqual([(t, x.min, x.filter[1]) for t, x in d.items()],
                          [("Armour: 698", 628, "ar"), ("Evasion Rating: 36", 32, "ev"),
                           ("Energy Shield: 198", 178, "es")])
+        self.assertFalse(rows(body)["92% increased Armour and Energy Shield"].enabled)
+        body = view("sacrosanctum", runes=False)   # 1.0.15.35: the base's own numbers, no Evasion at all
+        self.assertEqual([(t, x.min) for t, x in rows(body, "Defences").items()],
+                         [("Armour: 629", 566), ("Energy Shield: 175", 157)])
         self.assertFalse(rows(body)["92% increased Armour and Energy Shield"].enabled)
         focus = rows(view("white_focus"), "Defences")["Energy Shield: 81 → 97 at Q20"]
         self.assertEqual((focus.value, focus.min, focus.enabled), (97, 87, True))   # 0 % quality
@@ -215,6 +222,20 @@ class EquipmentDefaultTests(unittest.TestCase):
         self.assertAlmostEqual(at_max_quality(100, ring), 120)
         ring.quality = 10
         self.assertAlmostEqual(at_max_quality(110, ring), 120)
+
+    def test_corrupted_items_keep_the_numbers_they_have(self):   # 1.0.15.52, PA-8
+        def of(name, flag=""):
+            text = (ADVANCED / f"{name}.txt").read_text(encoding="utf-8")
+            it = parse_item(text.rstrip() + (f"\n--------\n{flag}\n" if flag else "\n"))
+            return build_price_view(it, IDS.match(it.base_type), STATS)
+        self.assertIn("Energy Shield: 81 → 97 at Q20", rows(of("white_focus"), "Defences"))
+        for flag in ("Corrupted", "Twice Corrupted"):
+            focus = rows(of("white_focus", flag), "Defences")["Energy Shield: 81"]
+            self.assertEqual((focus.value, focus.min, focus.enabled), (81, 72, True))
+        self.assertIn("Physical DPS: 82.2 → 98.6 at Q20", rows(of("rare_bow"), "Damage"))
+        bow = rows(of("rare_bow", "Corrupted"), "Damage")
+        self.assertEqual((bow["Total DPS: 181.8"].value, bow["Physical DPS: 82.2"].value),
+                         (181.8, 82.2))
 
     def test_no_dps_rows_off_weapons(self):
         self.assertEqual(rows(view("rare_ring"), "Damage"), {})
@@ -351,7 +372,7 @@ class SpecialClassTests(unittest.TestCase):
         self.assertEqual([(r.text, r.value_text, r.min, r.filter) for r in v.rows
                           if r.section == "Waystone"][:2],
                          [("Revives Available", "0", 0, ("map_filters", "map_revives")),
-                          ("Item Rarity", "12", 10, ("map_filters", "map_iir"))])
+                          ("Item Rarity", "12", 12, ("map_filters", "map_iir"))])
         self.assertTrue(all(r.enabled for r in v.rows if r.section == "Waystone"))
         maps = [r for r in v.rows if r.section == "Map mods"]
         self.assertEqual(len(maps), 6)
@@ -541,14 +562,14 @@ class SignedTextTests(unittest.TestCase):
                          "-24% total Elemental Resistance")
 
 
-def widowhail(*runes, mods=("+30% to Lightning Resistance",)):
+def widowhail(*runes, mods=("+30% to Lightning Resistance",), **kw):
     """A corrupted Widowhail (Crude Bow) with the given rune lines (advanced copy)."""
     rune_lines = "".join(f"{line} (rune)\n" for line in runes)
     unique = "".join(f"{{ Unique Modifier — Test }}\n{line}\n" for line in mods)
     text = ("Item Class: Bows\nRarity: Unique\nWidowhail\nCrude Bow\n--------\n"
             "Sockets: S S \n--------\nItem Level: 80\n--------\n" + rune_lines
             + "--------\n" + unique + "--------\nCorrupted\n")
-    return build_price_view(parse_item(text), None, STATS)
+    return build_price_view(parse_item(text), None, STATS, **kw)
 
 
 class NegativeValueTests(unittest.TestCase):
@@ -595,7 +616,8 @@ class NegativeValueTests(unittest.TestCase):
         """Verified by the user on the trade site (2026-12-06): a Widowhail listing with a rune
         giving -20% to all Elemental Resistances shows -60% total Elemental Resistance; its
         -20% to Chaos Resistance isn't in the elemental total."""
-        v = widowhail("-20% to all Elemental Resistances", "-20% to Chaos Resistance", mods=())
+        v = widowhail("-20% to all Elemental Resistances", "-20% to Chaos Resistance", mods=(),
+                      runes=True)
         total = self.row(v, "pseudo.pseudo_total_elemental_resistance")
         self.assertEqual((total.text, total.value, total.enabled),
                          ("-60% total Elemental Resistance", -60, False))
@@ -705,9 +727,10 @@ class FixedUniqueLineTests(unittest.TestCase):
             self.assertTrue(r[text].fixed_value, text)
             self.assertTrue(r[text].searchable, text)    # can be ticked by hand
             self.assertFalse(r[text].enabled, text)
-        self.assertEqual(ticked(v), ["+80 total maximum Life", "12 Life Regeneration per second"])
+        self.assertEqual(ticked(v), ["+140 total maximum Life",   # 80 + 2 x 30 Strength
+                                     "12 Life Regeneration per second"])
         self.assertFalse(r["+80 to maximum Life"].fixed_value)
-        self.assertFalse(r["+80 total maximum Life"].fixed_value)
+        self.assertFalse(r["+140 total maximum Life"].fixed_value)
         query = build_query(parse_item(BELT), v, BELT_STATS.rules).to_json()
         self.assertNotIn("explicit.stat_175767143", str(query))
         r[self.FIXED[2]].enabled = True                  # by hand
@@ -729,8 +752,15 @@ class FixedUniqueLineTests(unittest.TestCase):
 
     def test_a_total_of_fixed_lines_starts_unticked(self):
         r = rows(self.belt(BELT.replace("+80(60-100) to maximum Life", "+80 to maximum Life")))
-        self.assertTrue(r["+80 total maximum Life"].fixed_value)
-        self.assertFalse(r["+80 total maximum Life"].enabled)
+        self.assertTrue(r["+140 total maximum Life"].fixed_value)
+        self.assertFalse(r["+140 total maximum Life"].enabled)
+
+    def test_a_rolled_attribute_beside_fixed_life_leaves_the_tick_alone(self):
+        r = rows(self.belt(BELT.replace("+80(60-100) to maximum Life", "+80 to maximum Life")
+                           .replace("+30 to Strength", "+30(20-30) to Strength")))
+        total = r["+140 total maximum Life"]
+        self.assertFalse(total.enabled)
+        self.assertFalse(total.fixed_value)   # not "the same on every copy"
 
     def test_only_an_identified_uniques_advanced_copy(self):
         rare = parse_item(BELT.replace("Rarity: Unique", "Rarity: Rare").replace(

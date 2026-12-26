@@ -186,6 +186,9 @@ class HotkeyManager:
         self._failed: set[int] = set()
         self.last_failed: list[str] = []   # keys Windows refused at the last registration
         self._last_run: dict[int, float] = {}
+        self.on_own_press = None
+        """Called at each press of one of our keys, also one that comes too soon to run
+        (1.0.15.49: the Runeshape prices tell it from any other press)."""
         self.game_focused = False
         self.on_focus: Callable[[bool], None] | None = None
         """Told when the game comes to or leaves the front (1.0.0.44: the Yule theme's moving
@@ -267,6 +270,7 @@ class HotkeyManager:
         _, key = entry
         if (vk, modifiers & ~MOD_NOREPEAT) != (key.vk, key.modifiers):
             return False
+        self._own_press()
         return self._run(hotkey_id)
 
     def on_hook_hit(self, action: str) -> bool:
@@ -274,8 +278,13 @@ class HotkeyManager:
         active = self._active()
         for hotkey_id, (name, _) in self._hotkeys.items():
             if name == action and hotkey_id in active:
+                self._own_press()
                 return self._run(hotkey_id)
         return False
+
+    def _own_press(self) -> None:
+        if self.on_own_press is not None:
+            self.on_own_press()
 
     def _run(self, hotkey_id: int) -> bool:
         action, key = self._hotkeys[hotkey_id]

@@ -25,11 +25,12 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QMouseEvent, QPainter, QPen
-from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QPushButton,
+from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QPushButton,
                                QSizePolicy, QVBoxLayout, QWidget)
 
 from . import ingame, themes
 from .price_view import Chip, clamp_to_span, quick_picks, slider_window
+from .widgets import Label
 
 MARGIN = 9
 """The track's ends inside the slider (px): a handle at an end is drawn whole."""
@@ -236,11 +237,11 @@ class RangePanel(QFrame):
         col.setContentsMargins(10, 8, 10, 8)
         col.setSpacing(6)
         head = QHBoxLayout()
-        self.title = QLabel(objectName="section")
+        self.title = Label(objectName="section")
         ingame.role_font(self.title, "small", t)
         head.addWidget(self.title)
         head.addStretch()
-        self.own_label = QLabel(objectName="faint")
+        self.own_label = Label(objectName="faint")
         ingame.role_font(self.own_label, "small", t)
         head.addWidget(self.own_label)
         col.addLayout(head)
@@ -251,7 +252,7 @@ class RangePanel(QFrame):
         self._t = t
         self.picks_row = QHBoxLayout()
         self.picks_row.setSpacing(4)
-        picks_label = QLabel("Exactly", objectName="faint")
+        picks_label = Label("Exactly", objectName="faint")
         ingame.role_font(picks_label, "small", t)
         self.picks_row.addWidget(picks_label)
         self.pick_buttons: list[QPushButton] = []
@@ -262,20 +263,20 @@ class RangePanel(QFrame):
         boxes.setSpacing(6)
         self.min_box = NumberEdit(None, 1, "min", width=FIELD_WIDTH, t=t)
         self.max_box = NumberEdit(None, 1, "max", width=FIELD_WIDTH, t=t)
-        dash = QLabel("–", objectName="faint")
+        dash = Label("–", objectName="faint")
         for box in (self.min_box, self.max_box):
             box.setToolTip("Empty: no limit on this side")
             box.value_changed.connect(self._typed)
             box.returnPressed.connect(self.close_panel)
             box.editingFinished.connect(self._typing_done)
-        boxes.addWidget(QLabel("Min", objectName="columnHead"))
+        boxes.addWidget(Label("Min", objectName="columnHead"))
         boxes.addWidget(self.min_box)
         boxes.addWidget(dash)
-        boxes.addWidget(QLabel("Max", objectName="columnHead"))
+        boxes.addWidget(Label("Max", objectName="columnHead"))
         boxes.addWidget(self.max_box)
         boxes.addStretch()
         col.addLayout(boxes)
-        self.problem = QLabel(objectName="notice", wordWrap=True)
+        self.problem = Label(objectName="notice", wordWrap=True)
         ingame.role_font(self.problem, "small", t)
         self.problem.hide()
         col.addWidget(self.problem)

@@ -5,11 +5,67 @@ user 2026-12-06: scrolling over a League picker changed the league). The wheel t
 the page behind it, which scrolls as usual. Every drop-down in the app is a DropDown (or a
 subclass); tests/test_widgets.py scans the source so a plain QComboBox can't creep back in.
 Number fields are not affected and keep their own wheel rules.
+
+Label: every label in the app (1.0.15.3): plain text unless it asks for formatting.
+tests/test_outside_text.py scans the source so a bare QLabel can't creep back in.
 """
+from html import escape
+
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QPainter
-from PySide6.QtWidgets import (QComboBox, QCompleter, QLayout, QStyle, QStyleOptionComboBox,
-                               QWidget)
+from PySide6.QtGui import Qt as QtGuiNamespace   # mightBeRichText lives there
+from PySide6.QtWidgets import (QComboBox, QCompleter, QLabel, QLayout, QStyle,
+                               QStyleOptionComboBox, QWidget)
+
+
+def plain_tip(tip: str) -> str:
+    """A tooltip that shows `tip` as it is: Qt reads one that looks like HTML as HTML."""
+    if not QtGuiNamespace.mightBeRichText(tip):
+        return tip
+    return f"<p style='white-space:pre-wrap'>{escape(tip)}</p>"
+
+
+def back_on_screen(window: QWidget) -> None:
+    """Moves a window that opens at a saved place no screen shows any more (a monitor gone,
+    a smaller resolution) onto the nearest one; one the user can still take by its top stays
+    where it was put. The saved place isn't changed: the monitor may come back."""
+    from PySide6.QtWidgets import QApplication
+    rect = QRect(window.pos(), window.size())
+    grip = QRect(rect.left(), rect.top(), rect.width(), min(40, rect.height()))
+    screens = QApplication.screens()
+    for screen in screens:
+        seen = screen.geometry().intersected(grip)
+        if seen.width() * 2 >= grip.width() and seen.height() * 2 >= grip.height():
+            return
+
+    def away(screen) -> int:
+        g, c = screen.geometry(), rect.center()
+        return (max(g.left() - c.x(), 0, c.x() - g.right())
+                + max(g.top() - c.y(), 0, c.y() - g.bottom()))
+    if screens:
+        area = min(screens, key=away).availableGeometry()
+        window.move(max(area.left(), min(rect.left(), area.right() + 1 - rect.width())),
+                    max(area.top(), min(rect.top(), area.bottom() + 1 - rect.height())))
+
+
+def restore(window: QWidget) -> None:
+    """Out of the taskbar before it is shown: show() leaves a minimised window there. A
+    maximised one comes back maximised."""
+    window.setWindowState(window.windowState() & ~Qt.WindowState.WindowMinimized)
+
+
+class Label(QLabel):
+    """A label that shows its text and tooltip as they are, never as HTML: names, notes and
+    errors come from outside, and Qt guesses the format otherwise (an <img> in a name made it
+    open that file, on another PC too). A label that needs formatting sets
+    Qt.TextFormat.RichText itself and escapes every outside text in it."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+
+    def setToolTip(self, tip: str) -> None:   # noqa: N802
+        super().setToolTip(plain_tip(tip))
 
 
 class DropDown(QComboBox):

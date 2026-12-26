@@ -23,10 +23,11 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor, QMouseEvent, QPainter, QPainterPath, QPainterPathStroker, QPalette, QPen, QPixmap,
 )
-from PySide6.QtWidgets import QFrame, QGridLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QGridLayout, QVBoxLayout, QWidget
 
 from . import kit
 from .picture_fit import draw_centred
+from .widgets import Label
 
 COLUMNS = 3
 PICTURE_SIZE = QSize(64, 64)
@@ -139,8 +140,8 @@ class UniqueTile(QFrame):
         col.setSpacing(4)
         self.picture = PictureBox(self)
         col.addWidget(self.picture, 0, Qt.AlignmentFlag.AlignHCenter)
-        self.label = QLabel(name, self, objectName="uniqueName", wordWrap=True,
-                            alignment=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
+        self.label = Label(name, self, objectName="uniqueName", wordWrap=True,
+                           alignment=Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self.label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         # an explicit small minimum: a long name's hint must never make the three columns
         # wider than the window (they share its width, the names wrap)
