@@ -53,8 +53,11 @@ a network API (GGG rewords them from time to time):
   text, the brightness and tint of the panel's paper in that same picture is checked, so a
   single reward isn't confused with an item's name on the ground. Never on a
   timer, a log event or a window change; never a second picture for the same press; never
-  another window or the desktop. The picture stays in memory and is dropped after the read;
-  nothing read ever causes input to the game. GGG's overlay rule: "Reading from the screen or
+  another window or the desktop. The picture stays in memory and is dropped after the read.
+  The one exception is **Save panel pictures**, a troubleshooting setting that is off by
+  default. While you have it on, Windhover saves the panel's part of the picture on your PC,
+  and keeps only the last 20. They are never sent anywhere. Nothing read ever causes input to
+  the game. GGG's overlay rule: "Reading from the screen or
   clipboard may only be performed once per manual key press." No other screenshots, OCR or
   pixel reading anywhere (`tests/test_screen_capture.py`).
 - **Key and mouse presses while the Runeshape prices show:** a new press of a key or mouse
