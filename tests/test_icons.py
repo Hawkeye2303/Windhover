@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from windhover.pricing.http import project_agent
 from windhover.pricing.http import HttpResponse
 from windhover.pricing.icons import (
     PNG_MAGIC, IconCache, IconConfig, IconError, IconLoader, check_icon_url,
@@ -147,7 +148,7 @@ class PictureTests(unittest.TestCase):
         self.assertAlmostEqual(self.clock() - start, 0.3, places=5)    # the pause (v0.39.1)
         self.assertEqual([r[1] for r in pictures.requests], [PICTURE, other])
         self.assertEqual(icons.requests, [])
-        self.assertEqual(pictures.requests[0][2]["User-Agent"], UA)
+        self.assertEqual(pictures.requests[0][2]["User-Agent"], project_agent())   # not GGG
         self.assertEqual(loader.cached(PICTURE, pictures=True), PNG)
         with self.assertRaises(IconError):                 # not as a result tooltip's icon
             loader.download(PICTURE)

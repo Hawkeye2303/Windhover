@@ -25,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..items import parse_item
-from ..items.parser import ItemParseError, parse_stat_line
+from ..items.parser import ItemParseError, default_rules, parse_stat_line
 from .stat_match import LOCAL, StatMatch, TradeStats, singular_forms
 
 RANGE = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)")
@@ -51,8 +51,13 @@ class GameLine:
     form: str = "low"
     """low, high, one (a roll of 1), one-singular, reduced, sample."""
     released: bool = True
-    next_line: str | None = None
-    """The mod's following line (a site stat can span two lines)."""
+    before: tuple[str, ...] = ()
+    after: tuple[str, ...] = ()
+    """The mod's other lines: a site stat can span several (TradeStats.mod_lines)."""
+
+    @property
+    def next_line(self) -> str | None:
+        return self.after[0] if self.after else None
 
 
 @dataclass
@@ -162,9 +167,11 @@ def roll_forms(text: str) -> Iterator[tuple[str, str]]:
         yield reduced, "reduced"
 
 
-def _lines_with_next(lines: list[str]) -> Iterator[tuple[str, str | None]]:
+def _lines_with_rest(lines: list[str]) -> Iterator[tuple[str, dict[str, tuple[str, ...]]]]:
+    """Each line of a mod with its other lines, filled with their lowest rolls."""
+    filled = tuple(_fill(line, min) for line in lines)
     for i, line in enumerate(lines):
-        yield line, lines[i + 1] if i + 1 < len(lines) else None
+        yield line, {"before": filled[:i], "after": filled[i + 1:]}
 
 
 def mod_lines() -> Iterator[GameLine]:
@@ -173,21 +180,21 @@ def mod_lines() -> Iterator[GameLine]:
     from ..regex_engine import item, relic, tablet, waystone
     for mod in tablet.load().mods:
         kind = "suffix" if mod.prefix is False else "prefix"
-        for line, nxt in _lines_with_next(re.split(r"[|\n]", str(mod.raw_text))):
+        for line, rest in _lines_with_rest(re.split(r"[|\n]", str(mod.raw_text))):
             for text, form in roll_forms(line):
-                yield GameLine("tablet", "Tablet", kind, text, form, next_line=nxt)
+                yield GameLine("tablet", "Tablet", kind, text, form, **rest)
     for mod in waystone.load().mods:
         kind = "prefix" if mod.prefix else "suffix"
-        for line, nxt in _lines_with_next(re.split(r"[|\n]", mod.raw_text)):
+        for line, rest in _lines_with_rest(re.split(r"[|\n]", mod.raw_text)):
             for text, form in roll_forms(line):
-                yield GameLine("waystone", "Waystones", kind, text, form, next_line=nxt)
+                yield GameLine("waystone", "Waystones", kind, text, form, **rest)
     for mod in relic.load().mods:
         ranges = iter(mod.ranges)
         raw = re.sub(r"#", lambda m: "({0:g}-{1:g})".format(*next(ranges, (1, 1))), mod.text)
         kind = "prefix" if mod.prefix else "suffix"
-        for line, nxt in _lines_with_next(raw.split("|")):
+        for line, rest in _lines_with_rest(raw.split("|")):
             for text, form in roll_forms(line):
-                yield GameLine("relic", "Relics", kind, text, form, next_line=nxt)
+                yield GameLine("relic", "Relics", kind, text, form, **rest)
     data = item.load()
     kinds = {"prefix": "prefix", "suffix": "suffix", "unique": "unique",
              "corrupted": "corruption_enhancement"}
@@ -202,12 +209,12 @@ def mod_lines() -> Iterator[GameLine]:
             for tier, forms in ((tiers[-1], ("low", "one", "one-singular", "reduced")),
                                 (tiers[0], ("high",))):
                 lines = tier.text.split("|")
-                for line, nxt in _lines_with_next(lines):
+                for line, rest in _lines_with_rest(lines):
                     for text, form in roll_forms(line):
                         if form in forms:
                             yield GameLine(f"item:{cls.name}", cls.name,
                                            kinds.get(mod.category, "prefix"), text, form,
-                                           cls.released, nxt)
+                                           cls.released, **rest)
 
 
 def sample_lines(paths: Iterable[Path]) -> Iterator[GameLine]:
@@ -218,12 +225,14 @@ def sample_lines(paths: Iterable[Path]) -> Iterator[GameLine]:
         except (OSError, ItemParseError, ValueError):
             continue
         for mod in item.mods:
+            if mod.unrevealed:
+                continue   # counted in a row of its own, not a line with a stat
             raws = [s.raw for s in mod.stats]
-            for stat, nxt in _lines_with_next(raws):
+            for stat, rest in _lines_with_rest(raws):
                 if item.uses_remaining is not None and re.fullmatch(r"\d+ uses? remaining", stat):
                     continue   # the Uses Remaining row
                 yield GameLine(f"sample:{path.name}", item.item_class, mod.kind, stat, "sample",
-                               next_line=nxt)
+                               **rest)
 
 
 OTHER_KINDS = {"unique": ("implicit", "corruption_enhancement")}
@@ -231,10 +240,20 @@ OTHER_KINDS = {"unique": ("implicit", "corruption_enhancement")}
 them under their real header, so those kinds are tried too."""
 
 
+def _in_mod(stats: TradeStats, gl: GameLine):
+    """The stat line the price window searches for `gl`: itself, or the mod's lines that are
+    one stat together."""
+    mod = [parse_stat_line(line) for line in (*gl.before, gl.line, *gl.after)]
+    at = len(gl.before)
+    if len(mod) == 1:
+        return mod[0]
+    return [line for start, line in stats.mod_lines(mod, gl.kind, gl.item_class) if start <= at][-1]
+
+
 def check_game(stats: TradeStats, lines: Iterable[GameLine]) -> list[LineResult]:
     out = []
     for gl in lines:
-        stat = parse_stat_line(gl.line)
+        stat = _in_mod(stats, gl)
         match = stats.match(stat.template, gl.kind, gl.item_class, stat.values)
         if match is None and gl.source.startswith("item:"):
             for kind in OTHER_KINDS.get(gl.kind, ()):
@@ -439,10 +458,16 @@ def evidence_from_fetch(data: dict, source: str, class_of_category=None) -> Iter
                     group, stat_id = LIST_GROUP[key], ""
                 else:
                     continue
-                for line in clean_markup(str(mod.get("description", ""))).split("\n")[:1]:
-                    parsed = parse_stat_line(line)
-                    yield Evidence(group, parsed.template, item_class, stat_id, source, line,
-                                   tuple(parsed.values))
+                lines = [part.strip() for part in
+                         clean_markup(str(mod["description"])).split("\n") if part.strip()]
+                if not lines:
+                    continue
+                if default_rules().uses_remaining.fullmatch(lines[-1]):
+                    lines = lines[:1]   # a tablet's uses: a row of their own
+                line = " ".join(lines)   # one stat over several lines (1.0.16.44)
+                parsed = parse_stat_line(line)
+                yield Evidence(group, parsed.template, item_class, stat_id, source, line,
+                               tuple(parsed.values))
 
 
 def read_evidence(paths: Iterable[Path], class_of_category=None) -> list[Evidence]:

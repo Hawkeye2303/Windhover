@@ -1,0 +1,69 @@
+{
+ "w": 1,
+ "h": 1,
+ "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvSmV3ZWxzL1VuaXF1ZXMvQXBvc3RhdGVzSGVhcnQiLCJ3IjoxLCJoIjoxLCJzY2FsZSI6MSwicmVhbG0iOiJwb2UyIn1d/cc73484d32/ApostatesHeart.png",
+ "name": "Heart of the Well",
+ "typeLine": "Diamond",
+ "baseType": "Diamond",
+ "rarity": "Unique",
+ "ilvl": 82,
+ "identified": true,
+ "properties": [
+  {
+   "name": "[Jewel]",
+   "values": [],
+   "displayMode": 0,
+   "type": 109
+  },
+  {
+   "name": "Limited to",
+   "values": [
+    [
+     "1",
+     0
+    ]
+   ],
+   "displayMode": 0
+  }
+ ],
+ "veiledMods": [
+  {
+   "description": "Prefix Modifier \"\"",
+   "image": "Prefix02",
+   "flags": {
+    "veiled": true
+   }
+  },
+  {
+   "description": "Prefix Modifier \"\"",
+   "image": "Prefix06",
+   "flags": {
+    "veiled": true
+   }
+  },
+  {
+   "description": "Suffix Modifier \"\"",
+   "image": "Suffix05",
+   "flags": {
+    "veiled": true
+   }
+  },
+  {
+   "description": "Suffix Modifier \"\"",
+   "image": "Suffix06",
+   "flags": {
+    "veiled": true
+   }
+  }
+ ],
+ "desecrated": true,
+ "descrText": "Place into an allocated Jewel Socket on the Passive Skill Tree. Right click to remove from the Socket.",
+ "flavourText": [
+  "Countless souls scream in agonising harmony,\r",
+  "forever sinking under the weight of the newly dead."
+ ],
+ "frameType": 3,
+ "extended": {
+  "hashes": {}
+ }
+}

@@ -9,9 +9,13 @@ never touched by the looser rules:
 1. exact text: the line's template (numbers as '#'), its leading sign dropped (then also a
    sign before a number inside the line, 1.0.9.3), 'reduced' /
    'less' -> 'increased' / 'more' with the value negated, aliases, the first line of
-   multi-line stat texts, '(Local)' variants preferred on weapons and armour;
+   multi-line stat texts, '(Local)' variants preferred on weapons and armour. A mod the game
+   writes over several lines is tried joined first (`mod_lines`, 1.0.16.44): its lines as one
+   text, against the site's texts with their own line breaks taken out;
 2. general rules (`rules` in the data file), each an exact comparison after one rewrite,
    never a similarity score:
+   - before these (1.0.16.45): a name on the item where the site has a number nobody can look
+     up ("named_numbers": 'When stealing Hinder Aura, instead …'), searched without it;
    - a trailing note the game never shows ("(Gold Piles)"; a note that names an item class,
      "(Charm)", "(Jewel)", only on that class: `note_classes`),
    - "Map" wording for a stat the site words for "Area" (`wordings`),
@@ -49,11 +53,12 @@ Pure: no Qt, no network.
 import json
 import re
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from ..config.paths import DATA_DIR
-from ..items.parser import plain_spaces
+from ..items.model import StatLine
+from ..items.parser import default_rules, plain_spaces
 
 MATCHING_FILE = DATA_DIR / "trade_matching.json"
 EVIDENCE_FILE = DATA_DIR / "stat_evidence.json"
@@ -104,6 +109,11 @@ class StatMatch:
     """All of `ids` take the line's value the same way (negated or not, the same numbers):
     only then can they be searched together as a count group."""
 
+    named: str = ""
+    """1.0.16.45: the name the item writes where the site has a number nobody can look up
+    ('Hinder Aura', data/trade_matching.json "named_numbers"): the stat is searched without
+    it, so listings with any name are found."""
+
     @property
     def value_index(self) -> int | None:
         """The one number that is the value (None: all, or none)."""
@@ -122,6 +132,32 @@ class StatMatch:
 
 def _clean(text: str) -> str:
     return plain_spaces(text.split("\n", 1)[0])   # as the item's lines (1.0.15.31)
+
+
+EXACT_RULES = ("exact", "fixed number")
+"""StatMatch.rule of a line that says what the site's text says, its written numbers too."""
+
+
+def _words(text: str) -> str:
+    """A text without its numbers, their signs and '(Local)', for `TradeStats.knows_words`."""
+    text = SITE_NUMBER.sub("#", text.replace(LOCAL, ""))
+    return " ".join(re.sub(r"[+-]?#", "#", text).lower().split())
+
+
+def join_lines(lines: Sequence[StatLine]) -> StatLine:
+    """Several lines of one mod as one line, every number and range in its order."""
+    if len(lines) == 1:
+        return lines[0]
+    rolled = any(l.rolled_values for l in lines)
+    return replace(
+        lines[0], raw=" ".join(l.raw for l in lines), text=" ".join(l.text for l in lines),
+        template=" ".join(l.template for l in lines),
+        values=tuple(v for l in lines for v in l.values),
+        ranges=tuple(r for l in lines for r in l.ranges),
+        unscalable=any(l.unscalable for l in lines),
+        rolled_choice=any(l.rolled_choice for l in lines), unread=any(l.unread for l in lines),
+        rolled_values=tuple(v for l in lines for v in (l.rolled_values or l.values))
+        if rolled else ())
 
 
 def singular_forms(word: str) -> list[str]:
@@ -216,6 +252,16 @@ class MatchingRules:
     always_fractured: frozenset[str] = frozenset()
     """1.0.12.5: modifier names ("Breachlord's", 'of Blood') that only exist as fractured
     mods: their fractured lines are searched by the fractured id, without a switch."""
+    unrevealed: dict[str, str] = field(default_factory=dict)
+    """'group', and the site's text for the number of an item's unrevealed mods: 'all',
+    'prefix', 'suffix' (`TradeStats.unrevealed_id`)."""
+    same_text: tuple[dict, ...] = ()
+    """1.0.16.42: which of the ids the site lists under one text an item carries, by mod kind
+    and class (`one_of_same_text`)."""
+
+    named_numbers: dict = field(default_factory=dict)
+    """1.0.16.45: 'starts' of the site texts whose first '#' is a name on the item, and how
+    'any' name is written (`TradeStats._named_match`)."""
 
     @classmethod
     def from_file(cls, path: Path = MATCHING_FILE,
@@ -256,7 +302,25 @@ class MatchingRules:
                    plain(d.get("opposite_exact", {})),
                    frozenset(d.get("not_listed_now", {}).get("mod_names", ())),
                    frozenset(d.get("lower_is_better", {}).get("ids", ())),
-                   frozenset(d.get("always_fractured", {}).get("mod_names", ())))
+                   frozenset(d.get("always_fractured", {}).get("mod_names", ())),
+                   plain(d.get("unrevealed", {})),
+                   tuple(d.get("same_text", {}).get("rules", ())),
+                   plain(d.get("named_numbers", {})))
+
+    def one_of_same_text(self, text: str, kind: str, item_class: str | None) -> str | None:
+        """The id (without its group) of a text the site lists several times, for this mod kind
+        and class; None: not known for certain."""
+        def among(names) -> bool:
+            return (item_class in names
+                    or "weapons" in names and item_class in self.local_weapon_classes
+                    or "armour" in names and item_class in self.local_classes
+                    and item_class not in self.local_weapon_classes)
+        for rule in self.same_text:
+            if (rule["text"] == text and kind in rule["kinds"] and item_class
+                    and ("classes" not in rule or among(rule["classes"]))
+                    and not among(rule.get("not_classes", ()))):
+                return rule["id"]
+        return None
 
     def is_lower_better(self, stat_id: str) -> bool:
         """'explicit.stat_1427421137' (any group, any choice) is on the "lower_is_better"
@@ -360,8 +424,16 @@ class TradeStats:
                             for g, texts in self.by_group.items()}
         self._ids: dict[str, dict[str, list[str]]] = {}
         self._loose: dict[str, dict[str, list[_Loose]]] = {}
-        self.continuations: dict[str, tuple[str, ...]] = {}
-        """Stat id -> the following lines of its multi-line text (as templates)."""
+        self._joined: dict[str, dict[str, list[str]]] = {}
+        self._joined_loose: dict[str, dict[str, list[_Loose]]] = {}
+        """1.0.16.44: like `_ids` and `_loose`, for the texts the site writes over several
+        lines, all of them joined with spaces."""
+        self.longest = max([1, *(int(a.get("lines", 1)) for a in self.rules.aliases)])
+        """The most lines a site text (or an alias) has: more are never joined."""
+        self._named: dict[str, list[tuple[re.Pattern, tuple[float, ...], str, str]]] = {}
+        """1.0.16.45: (the text with a name for its first '#', its written numbers, id, text)."""
+        named = tuple(self.rules.named_numbers.get("starts", ()))
+        uses = default_rules().uses_remaining
         self.texts_by_id: dict[str, str] = {}
         for group, entries in self.entries.items():
             ids = self._ids.setdefault(group, {})
@@ -371,10 +443,23 @@ class TradeStats:
                 self.texts_by_id.setdefault(stat_id, text)
                 if stat_id not in ids.setdefault(text, []):
                     ids[text].append(stat_id)
-                rest = [line.strip() for line in full.split("\n")[1:] if line.strip()]
-                if rest:
-                    self.continuations.setdefault(stat_id, tuple(
-                        _key(line.lstrip("+"), ())[0] for line in rest))
+                parts = [plain_spaces(line) for line in full.split("\n") if line.strip()]
+                if named and text.startswith(named):
+                    whole = " ".join(parts)
+                    head, tail = whole.split("#", 1)
+                    self._named.setdefault(group, []).append((
+                        re.compile(re.escape(head) + "(.+?)" + re.escape(SITE_NUMBER.sub("#", tail))),
+                        tuple(float(n) for n in SITE_NUMBER.findall(tail)), stat_id, whole))
+                # a tablet's '# use remaining' is a row of its own (Item.uses_remaining)
+                if len(parts) > 1 and not uses.fullmatch(parts[-1].replace("#", "1")):
+                    whole = " ".join(parts)
+                    self.longest = max(self.longest, len(parts))
+                    same = self._joined.setdefault(group, {}).setdefault(whole, [])
+                    if stat_id not in same:
+                        same.append(stat_id)
+                        key, literals = _key(whole, self.rules.wordings)
+                        self._joined_loose.setdefault(group, {}).setdefault(key, []).append(
+                            _Loose(stat_id, whole, literals, None))
                 note = None
                 m = NOTE.search(text)
                 bare = text
@@ -386,6 +471,9 @@ class TradeStats:
         """group -> site text -> its count family [(id, text)] (two ids or more)."""
         self.skipped_families: list[tuple[str, tuple[str, ...], str]] = []
         """(group, ids, reason) of families found but not grouped (tools report them)."""
+        self._words = frozenset(_words(text) for entries in self.entries.values()
+                                for _, full in entries
+                                for text in (_clean(full), " ".join(full.split("\n"))))
         self._find_families()
 
     def _find_families(self) -> None:
@@ -471,17 +559,26 @@ class TradeStats:
     def has_id(self, stat_id: str) -> bool:
         return stat_id in self.texts_by_id
 
-    def continued_lines(self, stat_id: str, following: Sequence[str]) -> int:
-        """How many of the item lines after a line matched to this stat are the rest of its
-        multi-line site text (1.0.9.3, the blood vial amulet's 'Skills which can be boosted
-        by Elemental Ground Surfaces can' / 'also be Boosted by Blood Ground', one stat):
-        all of them, compared exactly as the site's continuation lines are kept, or 0. Only
-        lines without numbers: a number there would be a value the row couldn't show."""
-        rest = self.continuations.get(stat_id, ())
-        if not rest or len(following) < len(rest) or any("#" in line for line in rest):
-            return 0
-        own = tuple(_key(t.strip().lstrip("+"), ())[0] for t in following[:len(rest)])
-        return len(rest) if own == rest else 0
+    def mod_lines(self, lines: Sequence[StatLine], kind: str, item_class: str | None = None,
+                  exact: bool = False) -> list[tuple[int, StatLine]]:
+        """(where it starts, the line) for each stat in a mod's lines (1.0.16.44): lines whose
+        joined text is one stat on the trade site as one line ('… Attack Damage equal' / 'to
+        15% of your main hand Weapon's damage'), every other line by itself, so a mod with
+        two stats keeps two. The most lines first. The site's own line breaks don't matter.
+        `exact`: only a text the site has word for word, for lines that aren't known to be
+        one mod (a copy without the "{ … }" headers)."""
+        out, i = [], 0
+        while i < len(lines):
+            for n in range(min(len(lines) - i, self.longest), 1, -1):
+                whole = join_lines(lines[i:i + n])
+                found = self.match(whole.template, kind, item_class, whole.values)
+                if found and (not exact or (found.rule in EXACT_RULES and not found.negate)):
+                    break
+            else:
+                n, whole = 1, lines[i]
+            out.append((i, whole))
+            i += n
+        return out
 
     def granted_skill_id(self, skill: str) -> str | None:
         """The site's stat for 'Grants Skill: Level # <skill>' (1.0.2.15, rules.granted_skill):
@@ -492,6 +589,14 @@ class TradeStats:
             return None
         ids = self.all_ids(rule.get("group", "skill")).get(
             _clean(rule["text"].replace("{skill}", skill)), [])
+        return ids[0] if len(ids) == 1 else None
+
+    def unrevealed_id(self, which: str) -> str | None:
+        """The site's stat for the number of unrevealed mods ('all', 'prefix', 'suffix';
+        rules.unrevealed): its id when the downloaded list has exactly one with that text,
+        else None (never a guess)."""
+        rule = self.rules.unrevealed
+        ids = self.all_ids(rule.get("group", "pseudo")).get(_clean(rule.get(which, "")), [])
         return ids[0] if len(ids) == 1 else None
 
     def fractured_id(self, stat_id: str) -> str | None:
@@ -545,13 +650,55 @@ class TradeStats:
         for group in groups:
             hits = self._exact(group, template, item_class)
             if hits:
+                if not evidence:
+                    hits = self._one_of(hits, kind, item_class, template)
                 return self._result(hits, evidence, template)
+        named = self._named_match(groups, template, values)
+        if named is not None:
+            return named
         for level in (self._general, self._count_for_one):
             for group in groups:
                 hits = level(group, template, item_class, values)
                 if hits:
+                    if not evidence:
+                        hits = self._one_of(hits, kind, item_class, template)
                     return self._result(hits, evidence, template)
         return self._result([], evidence, template) if evidence else None
+
+    def _named_match(self, groups, template: str,
+                     values: Sequence[float] | None) -> StatMatch | None:
+        """The stat of a line that writes a name where the site has a number (1.0.16.45)."""
+        for group in groups:
+            for pattern, numbers, stat_id, text in self._named.get(group, ()):
+                m = pattern.fullmatch(template.strip())
+                if m and "#" not in m.group(1) and (values is None or tuple(values) == numbers):
+                    return StatMatch(stat_id, text, value_slots=(), rule="named",
+                                     named=m.group(1))
+        return None
+
+    def _one_of(self, hits: list[_Hit], kind: str, item_class: str | None,
+                template: str = "") -> list[_Hit]:
+        """Several ids under one text: the one this item carries, where that is known."""
+        if len({h.id for h in hits}) < 2 or len({h.text for h in hits}) != 1:
+            return hits
+        wanted = self.rules.one_of_same_text(hits[0].text, kind, item_class)
+        if picked := [h for h in hits if wanted and h.id.endswith("." + wanted)]:
+            return picked
+        # 1.0.17: '#% reduced Rarity of Items found' is the negative roll of the stat whose
+        # '#% increased …' the saved listings showed
+        for word, replacement in self.rules.negate.items():
+            if hits[0].negate and (seen := self.evidence_for(
+                    re.sub(rf"\b{re.escape(word)}\b", replacement, template), kind, item_class)):
+                return [h for h in hits if h.id in seen] or hits
+        return hits
+
+    def knows_words(self, template: str) -> bool:
+        """The line without its numbers is a text of the trade site's list, in any group, also
+        worded the other way ('reduced' for 'increased') (1.0.17)."""
+        words = _words(template)
+        return words in self._words or any(
+            re.sub(rf"\b{re.escape(a.lower())}\b", b.lower(), words) in self._words
+            for a, b in self._opposites())
 
     def manual_key(self, template: str, kind: str,
                    item_class: str | None = None) -> tuple[str, str, str] | None:
@@ -651,12 +798,12 @@ class TradeStats:
                          family=family and len(distinct) > 1, uniform=uniform)
 
     def _exact(self, group: str, template: str, item_class: str | None) -> list[_Hit]:
-        texts = self._ids.get(group, {})
+        texts, joined = self._ids.get(group, {}), self._joined.get(group, {})
         for candidate, negate, slots, rule in self._candidates(template, item_class):
             local = self.rules.prefers_local(candidate, item_class)
             for text in ((candidate + LOCAL, candidate) if local else (candidate, candidate + LOCAL)):
-                if text in texts:
-                    return [_Hit(i, text, negate, slots, rule) for i in texts[text]]
+                if ids := texts.get(text) or joined.get(text):
+                    return [_Hit(i, text, negate, slots, rule) for i in ids]
         return []
 
     def _candidates(self, template: str, item_class: str | None):
@@ -746,7 +893,8 @@ class TradeStats:
                     item_class: str | None, values: Sequence[float] | None, negate: bool,
                     rule: str, extra_value: tuple[int, ...] = ()) -> list[_Hit]:
         key, literals = _key(text, self.rules.wordings)
-        entries = self._loose.get(group, {}).get(key, ())
+        entries = [*self._loose.get(group, {}).get(key, ()),
+                   *self._joined_loose.get(group, {}).get(key, ())]
         hits = []
         for entry in entries:
             if entry.note in self.rules.note_classes and \

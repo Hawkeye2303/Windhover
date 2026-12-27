@@ -7,7 +7,8 @@ from functools import lru_cache
 from pathlib import Path
 
 from ..config.paths import DATA_DIR
-from ..items.parser import ItemParseError, drop_invisible, parse_item, plain_spaces
+from ..items.parser import (ItemParseError, drop_invisible, parse_item, plain_ranges, plain_spaces,
+                            without_ranges)
 
 DATA = DATA_DIR / "pob.json"
 SEPARATOR = "--------"
@@ -25,6 +26,7 @@ class PobRules:
     not_wearable: frozenset[str]
     worker: dict = field(default_factory=dict)
     patches: tuple[tuple[str, str], ...] = ()
+    continued_line: re.Pattern = re.compile("^[a-z]")
 
 
 @lru_cache(maxsize=1)
@@ -43,6 +45,7 @@ def load_rules(path: Path = DATA) -> PobRules:
         not_wearable=frozenset(raw["not_wearable"]),
         worker=dict(raw["worker"]),
         patches=patches,
+        continued_line=re.compile(text["continued_line"]),
     )
 
 
@@ -69,8 +72,10 @@ def to_pob_text(text: str, rules: PobRules | None = None) -> str:
     headers, roll ranges ("45(40-50)"), "(rune)"/"(implicit)" markers and the flags. This
     only removes what PoB would wrongly read as a modifier or as the item's name: the
     "You cannot use this item" warning, help sentences, a unique's flavour text (1.0.15.55:
-    PoB took a line with a colon in it for a modifier), and on flasks and charms the lines
-    describing what they do. The header dashes are left as the game writes them (" — "):
+    PoB took a line with a colon in it for a modifier), on flasks and charms the lines
+    describing what they do, and the roll range on a mod's continued line (1.0.16.44: PoB read
+    "to 18(10-15)% of …" as 1813%), and rewrites a range with a plus sign inside, "(-40-+40)",
+    as PoB knows it, "(-40-40)" (1.0.17: it dropped the whole line). The header dashes are left as the game writes them (" — "):
     PoB then reads the affix name but no tags, so it applies no catalyst bonus on top of a
     value that already has it (checked in tests: PoB's values equal the copy's)."""
     rules = rules or load_rules()
@@ -89,6 +94,9 @@ def to_pob_text(text: str, rules: PobRules | None = None) -> str:
         if flavour and section == flavour:
             continue
         kept = [l for l in section if not any(p.search(l) for p in rules.drop_lines)]
+        kept = [plain_ranges(l) for l in kept]
+        kept[1:] = [without_ranges(l) if rules.continued_line.search(l) else l
+                    for l in kept[1:]]
         if kept and all(any(p.search(l) for p in rules.help_text) for l in kept):
             continue
         if kept:

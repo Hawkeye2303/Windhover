@@ -3,6 +3,7 @@ user's three Expedition tablets whose lines were "not searchable" (2026-12-06,
 samples/items/NotFoundLines/ -> tests/fixtures/items/advanced/rare_expedition_tablet_*.txt).
 Uses the committed subset of the trade site's real stat list; nothing is sent."""
 import unittest
+from dataclasses import replace
 
 import tests
 from windhover.items import parse_item
@@ -29,7 +30,6 @@ def rows(name, stats=STATS):
 
 
 def _rules_alone():
-    from dataclasses import replace
     return TradeStats(STATS.by_group, replace(STATS.rules, evidence={}), STATS.entries)
 
 
@@ -40,6 +40,45 @@ RULES_ALONE = _rules_alone()
 def match(line, kind="prefix", item_class="Tablet", stats=STATS):
     stat = parse_stat_line(line)
     return stats.match(stat.template, kind, item_class, stat.values)
+
+
+class SameTextTests(unittest.TestCase):
+    """1.0.16.42: a text the site lists under several ids, matched to the one the item carries
+    (data/trade_matching.json "same_text"); the maintainer's '+38 to Spirit' on a body armour."""
+
+    def ids(self, template, kind, item_class):
+        found = RULES_ALONE.lookup(template, kind, item_class, (38,))
+        return {i.partition(".stat_")[2] for i in (found.ids or (found.id,))}
+
+    def test_the_one_the_class_carries(self):
+        for template, kind, item_class, wanted in (
+                ("+# to Spirit", "prefix", "Body Armours", "3981240776"),
+                ("+# to Spirit", "unique", "Helmets", "3981240776"),
+                ("+# to all Attributes", "suffix", "Rings", "1379411836"),
+                ("#% increased Critical Hit Chance", "suffix", "Gloves", "587431675"),
+                ("#% increased Critical Hit Chance", "suffix", "Spears", "2375316951"),
+                ("#% increased Spirit", "prefix", "Sceptres", "3984865854"),
+                ("#% increased Spirit", "prefix", "Body Armours", "1416406066"),
+                ("#% more Spell Damage", "prefix", "Wands", "586295982"),
+                ("#% more Spell Damage", "prefix", "Staves", "2886964002"),
+                ("#% more Spell Damage", "prefix", "Foci", "3217704906")):
+            with self.subTest(template, item_class=item_class):
+                self.assertEqual(self.ids(template, kind, item_class), {wanted})
+
+    def test_what_isnt_certain_keeps_all(self):
+        self.assertEqual(len(self.ids("#% increased Critical Hit Chance", "unique", "Spears")), 2)
+        self.assertEqual(len(self.ids("#% increased Spirit", "unique", "Sceptres")), 2)
+        self.assertEqual(len(self.ids("+# to Spirit", "prefix", None)), 2)
+
+    def test_no_note_and_never_an_id_the_list_lacks(self):
+        found = RULES_ALONE.lookup("+# to Spirit", "prefix", "Body Armours", (38,))
+        self.assertEqual((found.verified, found.ids, found.rule), (True, (), "exact"))
+        rules = replace(RULES_ALONE.rules, same_text=(
+            {"text": "# to Spirit", "id": "stat_1", "kinds": ["prefix"]},))
+        stats = TradeStats(RULES_ALONE.by_group, rules)
+        self.assertEqual(rules.one_of_same_text("# to Spirit", "prefix", "Body Armours"), "stat_1")
+        hits = RULES_ALONE._exact("explicit", "+# to Spirit", "Body Armours")
+        self.assertEqual(stats._one_of(hits, "prefix", "Body Armours"), hits)
 
 
 class ThreeTabletsTests(unittest.TestCase):

@@ -1,14 +1,14 @@
 """The app's own updates from its GitHub releases (v0.75.0; docs/installer.md "Updates").
 
-When: only on About's "Check for updates", or once a day at start when About's "Check for
-updates once a day at start" is on (on by default since 1.0.0). Nothing else in the
-background, no timer.
+When: on About's "Check for updates", at start, and every 10 minutes while the app runs
+(About's two boxes, both on by default). Nothing else in the background.
 
 Where: the latest release of UPDATE_REPOSITORY, since 1.0.2 the public source repository's
 own releases (1.0.0 to 1.0.1 asked the releases repository, OLD_UPDATE_REPOSITORY).
 
 What it sends: one GET to GitHub's releases API for the repository (the latest release),
-with the app's honest User-Agent; nothing about the user, no token, no cookie. Only after
+with the app's name, version and the project's page (never the contact set in Settings);
+nothing about the user, no token, no cookie. Only after
 the user's click on "Download and install": the release's three files, each fetched once.
 
 What it trusts: nothing GitHub says alone. A release is offered only with its signed
@@ -34,7 +34,7 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 from . import APP_NAME, APP_VERSION, OLD_UPDATE_REPOSITORY, UPDATE_REPOSITORY, ed25519
-from .pricing.http import UPDATE_HOSTS, HttpError, UrllibTransport, tool_token, user_agent
+from .pricing.http import UPDATE_HOSTS, HttpError, UrllibTransport, project_agent
 
 RELEASE_PUBLIC_KEY = "22bb58fe82e054ba66e24cb8ded799b8155d4750dee2b1aa5fb7d8d2cbd30483"
 """The release key's public half (Ed25519, hex), made by `tools/release.py keygen` on
@@ -167,12 +167,8 @@ def transport() -> UrllibTransport:
     return UrllibTransport(TIMEOUT, UPDATE_HOSTS)
 
 
-def headers(contact: str, accept: str = "application/vnd.github+json") -> dict:
-    try:
-        agent = user_agent(contact)
-    except (ValueError, HttpError):
-        agent = f"{tool_token()}/{APP_VERSION}"   # still honest: the tool and its version
-    return {"User-Agent": agent, "Accept": accept, "X-GitHub-Api-Version": "2022-11-28"}
+def headers(accept: str = "application/vnd.github+json") -> dict:
+    return {"User-Agent": project_agent(), "Accept": accept, "X-GitHub-Api-Version": "2022-11-28"}
 
 
 def _limited(response, now: float | None = None) -> UpdateError:
@@ -192,20 +188,20 @@ def _limited(response, now: float | None = None) -> UpdateError:
                        retry_at=now + LIMIT_FALLBACK_SECONDS)
 
 
-def latest_release(repository: str, contact: str, via=None) -> Release:
+def latest_release(repository: str, via=None) -> Release:
     """The repository's latest release (one request). UpdateError when there is none or it
     lacks its signed files."""
-    return check_latest(repository, contact, via).release
+    return check_latest(repository, via).release
 
 
-def check_latest(repository: str, contact: str, via=None, etag: str = "",
+def check_latest(repository: str, via=None, etag: str = "",
                  now: float | None = None) -> Answer:
     """One request for the repository's latest release (1.0.4.5). With `etag` (the last
     answer's), GitHub answers 304 when nothing changed: Answer(None, etag, True). A 403/429
     raises UpdateError with its retry_at; never retried here."""
     slug = repository_slug(repository)
     via = via or transport()
-    sent = headers(contact)
+    sent = headers()
     if etag and _ETAG.fullmatch(etag):
         sent["If-None-Match"] = etag
     try:
@@ -245,9 +241,9 @@ def check_latest(repository: str, contact: str, via=None, etag: str = "",
     return Answer(release, new_etag if _ETAG.fullmatch(new_etag) else "")
 
 
-def _get_small(url: str, contact: str, via, limit: int) -> bytes:
+def _get_small(url: str, via, limit: int) -> bytes:
     for _ in range(MAX_REDIRECTS + 1):
-        response = via.send("GET", url, headers(contact, "application/octet-stream"), None)
+        response = via.send("GET", url, headers("application/octet-stream"), None)
         if response.status in REDIRECTS and response.header("location"):
             url = urljoin(url, response.header("location"))
             continue
@@ -267,14 +263,14 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def download(release: Release, folder: Path, contact: str, via=None, progress=None,
+def download(release: Release, folder: Path, via=None, progress=None,
              cancelled=None) -> Path:
     """The release's installer in `folder`, checked against its signed manifest (the
     signature first, then size and SHA-256). Raises UpdateError; nothing unchecked stays."""
     via = via or transport()
     try:
-        manifest = _get_small(release.manifest_url, contact, via, MAX_MANIFEST)
-        signature = _get_small(release.signature_url, contact, via, MAX_SIGNATURE)
+        manifest = _get_small(release.manifest_url, via, MAX_MANIFEST)
+        signature = _get_small(release.signature_url, via, MAX_SIGNATURE)
     except HttpError as exc:
         raise UpdateError(f"The release's files couldn't be downloaded ({exc}).") from None
     info = check_manifest(manifest, signature, release.version)
@@ -284,7 +280,7 @@ def download(release: Release, folder: Path, contact: str, via=None, progress=No
     url = release.installer_url
     try:
         for _ in range(MAX_REDIRECTS + 1):
-            response = via.download(url, headers(contact, "application/octet-stream"), part,
+            response = via.download(url, headers("application/octet-stream"), part,
                                     info["size"], progress, cancelled)
             if response.status in REDIRECTS and response.header("location"):
                 url = urljoin(url, response.header("location"))

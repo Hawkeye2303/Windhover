@@ -87,7 +87,21 @@ The pictures use made-up runs, builds and prices.
 </p>
 <p align="center"><em>Best goes to Ancient Rune of Shattering (3.2 ex), not Discovery (4.2 ex): Discovery's price rests on too few trades that hour (red), so it isn't trusted, while Shattering is the most valuable row with enough trades.</em></p>
 
-<p align="center">Optional, off by default; Settings → Hotkeys; reads the game window once per key press.</p>
+**Ritual prices**
+
+Open Ritual's Favours window, keep the mouse off its items and press the price key (Ctrl+D). Every
+item gets its price, and a list beside the window shows the most valuable first.
+
+<p align="center">
+  <img src="docs/images/ritual-pricing.png" width="640" alt="Ritual's Favours window with a price on every item, and a list of the most valuable items beside it">
+</p>
+<p align="center"><em>Omens and currency use the game's Currency Exchange prices. Prices of uniques are estimates from poe.ninja that ignore rolls ("~"). An item Windhover isn't sure of shows "?".</em></p>
+
+So far this has been tried in the game at 1920 × 1080 only.
+
+**Turning it on or off:** the Ritual and Runeshape prices are both on in a new install, and the
+setup says so. An update never turns them on. Settings → Hotkeys has both boxes, under the price
+key. Each press takes one picture of the game window ([What it reads](#what-it-reads)).
 
 **Build comparison and upgrades**
 - Ctrl+Alt+B: compares an item with your Path of Building build: the item under the mouse, or, if nothing can be copied there, the item you last copied (for example from the trade site). Worked out by your own installed Path of Building.
@@ -178,10 +192,11 @@ it. The details: [docs/rules.md](docs/rules.md).
 - **One action per key press.** A hotkey sends at most one thing to the game (one item copy, or the `/hideout` command), and only when you press it. Never from a timer, never from the log.
 - **One clipboard read per key press**, right after the copy. The clipboard is never watched.
 - **It never reads the game's memory or the game's files**, and injects nothing into the game. From the game it reads its log file.
-- **The screen only with the Runeshape option on** (Settings → Hotkeys, under the price key; off by default): once per press of the price key, one picture of the game window's left part, where the Runeshape panel is. The picture stays in memory and is dropped after the read. The one exception is **Save panel pictures**, a troubleshooting setting that is off by default. While you have it on, Windhover saves the panel's part of the picture on your PC, and keeps only the last 20. They are never sent anywhere. While the prices show, Windows also sends the app a copy of your key and mouse presses, only so a new press can close them; which key it was is never shown, stored or logged.
+- **One picture of the game window, only for the Ritual and Runeshape prices.** When you press the price key with no item under the mouse, Windhover takes one picture of the game window's left part. It stays in memory, is dropped after the read and is never sent anywhere. Never on a timer, and never of anything but the game. Both options are on in a new install, whose setup shows their two tick boxes (Settings → Hotkeys turns them off); an update never turns them on. The one exception to "dropped" is **Save panel pictures**, a troubleshooting setting that is off by default: while you have it on, Windhover saves the panel's part of the picture on your PC and keeps only the last 20. While the prices show, Windows also sends the app a copy of your key and mouse presses, only so a new press can close them; which key it was is never shown, stored or logged.
 - **Price checks use the trade site's own search**, the way your browser does. It isn't an official, documented API. Windhover searches only when you press the price key or click, follows the limits the site sends in its answers and sends no login cookie.
 - **Discord only with its option on** (Settings → Discord; off by default): your character's level and class, the area's name and level, your play time and, if you choose, your maps this session, all from the game's log, sent only to the Discord app on your PC through its local connection, never over the internet. Cleared when the game or Windhover closes.
 - **Everything stays on your PC.** No account, no login, no telemetry.
+- **The sites it asks:** GGG's trade site and exchange data (`www.pathofexile.com`, `web.poecdn.com`) for prices; `poe.ninja` for the prices of uniques, at most once an hour and only when you price a Ritual window; the community wiki (`www.poe2wiki.net`) and RePoE-fork (`repoe-fork.github.io`) for item names, pictures and new items, when you click an update or picture button or price an unidentified unique; GitHub for Windhover's own updates. They get the app's name, its version and a contact, never anything about your items beyond the search itself. GGG gets the contact set in Settings, every other site the project's page.
 
 The in-app page "What this tool reads" lists everything it reads, sends and writes, and
 when. Its text is in [src/windhover/ui/pages/reads.py](src/windhover/ui/pages/reads.py).
@@ -317,7 +332,8 @@ It builds on the work of others, with thanks:
 - **Path of Building Community (PoE2):** the build comparison runs your own installed copy; a small part of its code is adapted here (MIT).
 - **ExileLens:** the way to talk to Path of Building is adapted from it (MIT).
 - **Qt / PySide6:** the whole interface (LGPL).
-- **RePoE-fork:** the data the regex builders are built from, and item names and pictures.
+- **RePoE-fork:** the data the regex builders are built from, and item names, item pictures and the item fingerprints of the Ritual prices.
+- **poe.ninja:** the estimated prices of uniques in the Ritual window.
 
 Details, sources and licence texts: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 

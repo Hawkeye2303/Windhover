@@ -28,7 +28,7 @@ import re
 from collections.abc import Iterable, Mapping
 from urllib.parse import quote, urlsplit
 
-from ..items.parser import parse_stat_line
+from ..items.parser import default_rules, parse_stat_line
 from .http import ALLOWED_HOSTS
 from .trade import Listing, StatFilter, TradeConfig, TradeQuery
 
@@ -51,6 +51,14 @@ def _clean(text: str) -> str:
     return MARKUP.sub(lambda m: m.group(2) or m.group(1), text)
 
 
+def _no_number(mod: Mapping) -> bool:
+    """The listing gives the mod's roll as empty (a corrupted Headhunter's "When stealing
+    Hinder Aura, …": {"min": "", "max": ""}): the numbers in its text aren't the stat's."""
+    rolls = [m for part in mod.get("mods") or () if isinstance(part, Mapping)
+             for m in part.get("magnitudes") or () if isinstance(m, Mapping)]
+    return bool(rolls) and all(m.get("min") == "" and m.get("max") == "" for m in rolls)
+
+
 def certain_lines(item: Mapping) -> list[tuple[str, float]]:
     """(the site's stat id, the line's one value) for each line the listing itself tied to a
     stat id, in the order shown; a stat shown on two lines is left out."""
@@ -65,9 +73,13 @@ def certain_lines(item: Mapping) -> list[tuple[str, float]]:
             if not dot or not rest.startswith("stat_") or not stat.isascii() or " " in stat:
                 continue
             seen[stat] = seen.get(stat, 0) + 1
-            text = str(mod.get("description") or "")
-            if "\n" in text:
+            if _no_number(mod):   # 1.0.16.45: "… for 20 seconds" is no value to search
                 continue
+            text = str(mod.get("description") or "")
+            if "\n" in text:   # one stat over several lines (1.0.16.44), never a tablet's uses
+                text = " ".join(part.strip() for part in text.split("\n") if part.strip())
+                if default_rules().uses_remaining.search(text):
+                    continue
             line = _clean(text)
             if UNCERTAIN_WORDS.search(line):
                 continue

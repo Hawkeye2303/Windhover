@@ -80,6 +80,21 @@
 "type": "pseudo"
 },
 {
+"id": "pseudo.pseudo_number_of_unrevealed_prefix_mods",
+"text": "# Unrevealed Prefix Modifiers",
+"type": "pseudo"
+},
+{
+"id": "pseudo.pseudo_number_of_unrevealed_suffix_mods",
+"text": "# Unrevealed Suffix Modifiers",
+"type": "pseudo"
+},
+{
+"id": "pseudo.pseudo_number_of_unrevealed_mods",
+"text": "# Unrevealed Modifiers",
+"type": "pseudo"
+},
+{
 "id": "pseudo.pseudo_number_of_uses_remaining",
 "text": "# uses remaining (Tablets)",
 "type": "pseudo"
@@ -2261,6 +2276,11 @@
 "type": "explicit"
 },
 {
+"id": "explicit.stat_2913235441",
+"text": "When you kill a Rare monster, you gain its Modifiers for 60 seconds",
+"type": "explicit"
+},
+{
 "id": "explicit.stat_358129101",
 "text": "Area contains # additional Azmeri Spirit",
 "type": "explicit"
@@ -2558,6 +2578,11 @@
 {
 "id": "explicit.stat_3371085671",
 "text": "Unique Monsters have # additional Rare Modifier",
+"type": "explicit"
+},
+{
+"id": "explicit.stat_2267564181",
+"text": "Require # additional enemies to be Surrounded",
 "type": "explicit"
 },
 {
@@ -3176,6 +3201,11 @@
 "type": "explicit"
 },
 {
+"id": "explicit.stat_157422034",
+"text": "Hits with this Weapon always Ignite targets that are on Full Life",
+"type": "explicit"
+},
+{
 "id": "explicit.stat_264262054|13",
 "text": "Legacy of Sulphur",
 "type": "explicit"
@@ -3311,6 +3341,11 @@
 "type": "explicit"
 },
 {
+"id": "explicit.stat_1572579203",
+"text": "Gain 1 Frenzy Charge every # second while at maximum Sacrificial Flame",
+"type": "explicit"
+},
+{
 "id": "explicit.stat_3947148752",
 "text": "Skills deal #% increased Damage per Connected Red Support Gem",
 "type": "explicit"
@@ -3408,6 +3443,11 @@
 {
 "id": "explicit.stat_2897413282",
 "text": "# to all Attributes",
+"type": "explicit"
+},
+{
+"id": "explicit.stat_3197803470",
+"text": "Gain #% of Damage as Extra Fire Damage per Sacrificial Flame",
 "type": "explicit"
 },
 {
@@ -3783,21 +3823,6 @@
 {
 "id": "explicit.stat_2704225257",
 "text": "# to Spirit",
-"type": "explicit"
-},
-{
-"id": "explicit.stat_157422034",
-"text": "Hits with this Weapon always Ignite targets that are on Full Life",
-"type": "explicit"
-},
-{
-"id": "explicit.stat_3197803470",
-"text": "Gain #% of Damage as Extra Fire Damage per Sacrificial Flame",
-"type": "explicit"
-},
-{
-"id": "explicit.stat_1572579203",
-"text": "Gain 1 Frenzy Charge every # second while at maximum Sacrificial Flame",
 "type": "explicit"
 }
 ]
@@ -7557,6 +7582,11 @@
 {
 "id": "enchant.stat_3873704640",
 "text": "Map has #% increased Magic Monsters",
+"type": "enchant"
+},
+{
+"id": "enchant.stat_1263439668",
+"text": "When stealing #, instead gain a random Shrine buff for 20 seconds",
 "type": "enchant"
 },
 {

@@ -21,12 +21,6 @@ TRADE_SITE_NOTE = ("{app} only acts when you press a key or click: one action pe
                    "third-party tool, GGG doesn't officially endorse it.").format(app=APP_NAME)
 """1.0.1.37 (the audit of 2026-12-16): the plain words on the trade search, shown on this page,
 in About and in the first-start setup, and in the README."""
-SCREEN_NOTE = ("The screen is read only when you turn on the Runeshape option (Settings → "
-               "Hotkeys, under the price key; off by default): once per press of the price key, one picture of the game window's "
-               "left part, where the Runeshape panel is.")
-"""1.0.1.37: what the screen reading is, in one sentence (README, setup, this page)."""
-
-
 def regex_credit() -> str:
     """Where the Regex builders' mod regexes come from, as rich text. Links open in your
     browser only when you click them."""
@@ -143,7 +137,7 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
          + _p("It never records keys: nothing you type is stored, logged or sent anywhere. It "
               "runs in a small helper process of this tool (same name), which ends with the "
               "tool.")
-         + _p("While the Runeshape prices are shown over the game, any new key press closes "
+         + _p("While the Runeshape prices or the Ritual prices are shown over the game, any new key press closes "
               "them. For that, Windows sends this tool a copy of every key press and release "
               "(raw input, not a hook) until the prices close. It is used only to tell a new "
               "press from a key you already hold: the keys held down are remembered until "
@@ -164,7 +158,7 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
          + _p("Pinned build comparison cards don't use it: they stay until you close them, a "
               "click on one closes nothing, and while only cards are open no mouse input is "
               "received at all.")
-         + _p("While the Runeshape prices are shown over the game, the mouse position is read "
+         + _p("While the Runeshape prices or the Ritual prices are shown over the game, the mouse position is read "
               "every 0.25 s, to explain the price under it; moving it closes nothing. A press of "
               "any mouse button closes them, and still goes to the game: Windows sends this "
               "tool raw mouse input for that too, and movement in it is thrown away at once.")),
@@ -304,22 +298,31 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "keeps the listings of the open page in that page's memory for its buttons, "
                "and its switches and counters in the browser's memory only; nothing on "
                "disk.")),
-        ("Screen", "Only the Runeshape check, off by default", False,
-         _p("Only with Settings → Hotkeys → <b>Read the Runeshape panel</b> (under the price "
-            "key) on (off by default): a press of the <b>price key</b> (Ctrl+D unless you "
+        ("Screen", "Only for Ritual and Runeshape prices", False,
+         _p("Only with <b>Read the Ritual window</b> or <b>Read the Runeshape panel</b> on "
+            "(Settings → Hotkeys, under the price key; both are on in a new install, whose setup "
+            "says so, and an update never turns them on). A press of the <b>price key</b> (Ctrl+D unless you "
             "changed it) whose copy brought "
-            "nothing (the clipboard was not read) takes <b>one</b> picture of the Path of "
-            "Exile 2 window's left part, where the Runeshape panel is (the left 45 % and "
-            "the top 80 %), only while the game is in front. Its text is read on "
+            "nothing (no item was under the mouse; the clipboard was not read) takes <b>one</b> "
+            "picture of the Path of Exile 2 window's left part, where the Ritual window and the "
+            "Runeshape panel are (the left 45 % and the top 80 %), only while the game is in front. It stays in memory and is never sent "
+            "anywhere.",
+            "<b>Runeshape:</b> its text is read on "
             "this PC with Windows' own text recognition to find the Runeshape Combinations "
             "panel's rewards; text that is no reward is dropped at once. Besides its text, the "
             "brightness and tint of the panel's paper in that same picture is checked, so a "
             "single reward isn't confused with an item's name on the ground.",
+            "<b>Ritual:</b> the same "
+            "one picture is first looked at for Ritual's Favours window; it is then a little "
+            "wider, up to the inventory. The items in its grid are recognised on this PC by "
+            "comparing them with small fingerprints (those that come with this tool and those "
+            "<b>Update item data</b> added), never by reading the game's files, and prices are shown over them. An item it isn't sure of shows "
+            "a question mark.",
             "<b>Never:</b> on a timer, a log line or anything but that press; a second picture "
             "for the same press; another window or the desktop; input to the game because of "
             "something read.",
-            "<b>Kept:</b> nothing; the picture is dropped after the read. With <b>Save the "
-            "panel picture for troubleshooting</b> on, only the found panel's part is saved "
+            "<b>Kept:</b> nothing; the picture is dropped after the read. With <b>Save panel "
+            "pictures</b> on (for troubleshooting, off by default), only the found panel's or grid's part is saved "
             "to <code>userdata\\ocr_debug</code> (the last 20).")),
         ("Game memory, files, network traffic", "Never", False,
          "Never read, changed or intercepted."),
@@ -360,7 +363,7 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
          + _p("All other requests happen only right after you press the price-check or currency "
             "exchange "
             "hotkey or click <b>Search</b>, <b>Update trade data</b>, <b>Update item names</b>, "
-            "<b>Update now</b> or <b>Load pictures</b>, or log a unique or click <b>Price it</b> "
+            "<b>Update item data</b>, <b>Update now</b> or <b>Load pictures</b>, or log a unique or click <b>Price it</b> "
             "or <b>Load N pictures</b> in loot mode, never in the background, never repeated "
             "or retried by themselves. Price checks contact GGG's two hosts; the list of an "
             "unidentified unique also loads its pictures from <b>repoe-fork.github.io</b>.")
@@ -434,7 +437,25 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "one of its uniques list (about 170 kB) for the pictures' paths (kept in "
                "<i>userdata/item_pictures.json</i>: names and paths only).")
          + _p("These two are community data sites. The wiki is contacted only by this button, "
-              "repoe-fork.github.io also for the pictures described next.")
+              "repoe-fork.github.io also for the next button and the pictures below.")
+         + _p("<b>Update everything</b> (Settings, and the setup): Update trade data, Update item "
+              "names and Update item data, one after the other, each as described here.")
+         + _p("<b>Update item data</b> (Settings, for the Ritual window): one request for the "
+              "trade site's list of exchange items (<b>www.pathofexile.com</b>), one for the "
+              "list of uniques (<b>repoe-fork.github.io</b>), then one for each picture of an "
+              "item that is new or has another picture, one at a time with a pause of 0.3 s. "
+              "The pictures are turned into fingerprints (patterns of light and dark) on this "
+              "PC and not kept; the fingerprints go to <i>userdata/item_data.json</i>. Only the "
+              "tool's name, version and a contact are sent (which one: below).")
+         + _p("<b>poe.ninja</b>, only with <b>Read the Ritual window</b> on: its published "
+              "prices of uniques, when your press of the price key found Ritual's Favours "
+              "window with a unique in it and the saved prices of your league are over an hour "
+              "old. Six requests (weapons, armour, accessories, flasks, charms, jewels), one at "
+              "a time, with your league's name, the tool's name and version and the project's "
+              "page as the contact; "
+              "nothing about you or your items. Unchanged lists aren't downloaded again; after an "
+              "error it isn't asked for at least an hour. The prices are kept in "
+              "<i>userdata/ritual_prices</i>. Never at start, on a timer or by itself.")
          + _p("<b>Load N pictures</b> (a run's loot on the Runs page) works the same way for "
               "the logged items' pictures, only on that click. Logging an item never downloads "
               "its picture.")
@@ -466,8 +487,10 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "<b>release-assets.githubusercontent.com</b>). The installer runs only after its "
               "Ed25519 signature and SHA-256 match; then this tool closes and the installer "
               "starts it again. Nothing else is sent to GitHub.")
-         + _p("<b>Every request</b> names this tool, its version and the contact set in "
-              "Settings (the project owner's GitHub profile unless you set another), and follows the sites' rate limits (when limited, the window says when "
+         + _p("<b>Every request</b> names this tool, its version and a contact. GGG's two hosts "
+              "get the contact set in Settings (the project owner's GitHub profile unless you "
+              "set another); the wiki, RePoE-fork, poe.ninja and GitHub always get the "
+              "project's page, never yours. It follows the sites' rate limits (when limited, the window says when "
               "to try again). How close it goes to the trade site's limits is <b>Trade "
               "pacing</b> in Settings: <b>Standard</b>, the normal choice, keeps to the limits "
               "the trade site publishes in its answers, always one request under each; "
@@ -497,8 +520,7 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "never contacts RePoE-fork for it.",
                "The <b>browser extension</b> (if you installed it) sends nothing either: it "
                "only passes on what your trade page already loaded, through Chrome's native "
-               "messaging and this tool's local pipe, never over the network.",
-               "poe.ninja is not contacted.")),
+               "messaging and this tool's local pipe, never over the network.")),
         ("Files written", "This tool's folder only", True,
          _p("In this tool's <i>userdata</i> folder (the installed copy keeps it in "
             f"<i>%LOCALAPPDATA%\\{escape(APP_NAME)}</i>; run from its source folder, in "
@@ -515,7 +537,8 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "the Regex builders' prepared texts in <i>userdata/cache/regex_engine</i>, so "
                "they open faster (made from this tool's own data);",
                "your build's items equipped here in <i>userdata/pob</i> (Path of Building, "
-               "above), and, only with the troubleshooting option on, Runeshape panel pictures "
+               "above), and, only with Save panel pictures on, Runeshape panel and "
+               "Ritual window pictures "
                "in <i>userdata/ocr_debug</i> (Screen, above);",
                "a database copy in <i>userdata/backups</i> before each history import, "
                "Rebuild's Apply, a catch-up at start that adds runs, and database upgrade "
@@ -633,11 +656,11 @@ SUMMARIES = {
         "and process are never touched.",
     "Keyboard":
         "A hook only while the game is in front that reacts to this tool's hotkeys alone; and "
-        "while the Runeshape prices are shown, any new key press closes them: Windows sends the "
+        "while the Runeshape prices or the Ritual prices are shown, any new key press closes them: Windows sends the "
         "tool every key for that, and none is ever recorded.",
     "Mouse":
         "Only whether the left button was pressed, while one of this tool's small windows is "
-        "open, so a click outside closes it; and, while the Runeshape prices are shown, the "
+        "open, so a click outside closes it; and, while the Runeshape prices or the Ritual prices are shown, the "
         "mouse position and whether a button was pressed.",
     "Clipboard (read)":
         "Read exactly once per press of the price check or build comparison key, or of "
@@ -680,7 +703,7 @@ SUMMARIES = {
 GLANCE = (   # the strip on top: what, verdict, active
     ("Game log", "Read-only", True),
     ("Clipboard", "Once per key press", True),
-    ("Screen", "Runeshape check only", False),
+    ("Screen", "Runeshape and Ritual checks only", False),
     ("Network", "Your clicks, and the update check", True),
     ("Input to the game", "Only on your key press", True),
 )

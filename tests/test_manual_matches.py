@@ -204,13 +204,14 @@ class FitTests(unittest.TestCase):
 
     def test_every_automatic_match_of_the_fixtures_still_fits(self):
         """The stat the rules pick for a fixture's line would also be offered for it (only
-        'count for one' differs: 'an additional' vs '#', the rules' own match)."""
+        two rules differ, by their own match: 'count for one' ('an additional' vs '#') and
+        'named' (a name vs '#', 1.0.16.45))."""
         for path in sorted((tests.FIXTURES / "items").rglob("*.txt")):
             item = parse_item(path.read_text(encoding="utf-8"))
             for mod in item.mods if item else ():
                 for stat in mod.stats:
                     m = STATS.match(stat.template, mod.kind, item.item_class, stat.values)
-                    if m is None or m.rule == "count for one":
+                    if m is None or m.rule in ("count for one", "named"):
                         continue
                     for text in m.texts or (m.text,):
                         self.assertTrue(fits(STATS, stat.template, text),
@@ -268,7 +269,7 @@ class CorruptedUniqueValueTests(unittest.TestCase):
         self.assertEqual(frenzy.rule, "singular")   # "seconds" -> the site's "second"
         no_phys = row_of(view, NO_PHYS)            # the site has no stat for it
         self.assertEqual((no_phys.note, no_phys.fixed_unique, no_phys.searchable),
-                         ("fixed on this unique, not searchable", True, False))
+                         ("the trade site can't search this", False, False))
         q = json.dumps(build_query(item, view, STATS.rules).to_json()["query"])
         self.assertIn(self.GAIN, q)
         self.assertIn(self.FRENZY, q)
@@ -285,12 +286,13 @@ class CorruptedUniqueValueTests(unittest.TestCase):
         # 1.0.6.1 (fix/unknown-stat): a line every copy of the unique has with the same
         # value starts unticked (the search by its name covers it); still searchable
         self.assertFalse(gain.enabled or frenzy.enabled)
-        self.assertEqual(row_of(view, NO_PHYS).note, "fixed on this unique, not searchable")
+        self.assertEqual(row_of(view, NO_PHYS).note, "the trade site can't search this")
 
 
 class UniqueLineTests(unittest.TestCase):
-    """1.0.1.19: a unique's line no trade stat fits is fixed on the unique: grey, unticked,
-    no 'match…', no right-click choice; the search by its name covers it."""
+    """1.0.1.19: a unique's line no trade stat fits: grey, unticked, no 'match…', no right-click
+    choice; the search by its name covers it. Since 1.0.16.45 it is only called fixed on the
+    unique when Path of Building's data says so, and that has no Oro's Sacrifice."""
 
     def view(self, text, stats=ORO_STATS_LIST):
         item = parse_item(text)
@@ -301,7 +303,7 @@ class UniqueLineTests(unittest.TestCase):
         self.assertEqual((item.rarity, item.name), ("Unique", "Oro's Sacrifice"))
         row = row_of(view, NO_PHYS)
         self.assertEqual((row.note, row.fixed_unique, row.enabled, row.searchable),
-                         ("fixed on this unique, not searchable", True, False, False))
+                         ("the trade site can't search this", False, False, False))
         self.assertFalse(row.can_match_by_hand)
         self.assertFalse(row.can_choose_stat)
         others = [r for r in view.rows if r.section == "Mods" and r is not row]
@@ -383,7 +385,7 @@ class PriceViewTests(unittest.TestCase):
         _, view = self.view(flying_tablet(), stats)
         row = row_of(view, "25% increased Gold found while in Maps")
         self.assertEqual((row.note, row.not_on_site, row.can_match_by_hand),
-                         ("not on the trade site", True, False))
+                         ("the trade site can't search this", True, False))
 
 
 @unittest.skipIf(QApplication is None, "PySide6 not installed (use the .venv interpreter)")
@@ -564,8 +566,8 @@ class WindowTests(UiTestCase):
             json.dumps(oro_data()), encoding="utf-8")
         app, w, widget = self.open(item_text(ORO), NO_PHYS)
         self.assertNotIn("match…", widget.text.text())
-        self.assertIn("fixed on this unique, not searchable", widget.text.text())
-        self.assertIn("search by its name already covers it", widget.text.toolTip())
+        self.assertIn("the trade site can&#x27;t search this", widget.text.text())
+        self.assertIn("no stat for this line, so it can't be searched", widget.text.toolTip())
         self.assertNotIn("Right-click", widget.text.toolTip())
         self.assertFalse(widget.box.isEnabled())
         self.right_click(widget)

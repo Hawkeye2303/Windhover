@@ -26,6 +26,7 @@ from .pages.runs import RunsPage
 from .pages.session import SessionPage
 from .pages.settings import SettingsPage
 from .character_hint import CharacterHint
+from .screen_note import ScreenNote
 from .update_banner import UpdateBanner
 
 LIVE_REFRESH_MS = 1000
@@ -112,6 +113,10 @@ class MainWindow(QWidget):
         self.character_hint = CharacterHint(app) if hasattr(app, "character_hint") else None
         if self.character_hint is not None:
             column.addWidget(self.character_hint)
+        # "New: prices in Ritual" (1.0.16.26): once, for players from before
+        self.screen_note = ScreenNote(app) if hasattr(app, "screen_note_wanted") else None
+        if self.screen_note is not None:
+            column.addWidget(self.screen_note)
         # the room above the pages for the Yule theme's swags (ui/festive.py sets its height:
         # 0 without them)
         self.garland_room = QWidget(objectName="garlandRoom")
@@ -162,6 +167,8 @@ class MainWindow(QWidget):
         tall = banner.sizeHint().height() if banner is not None and banner.wanted() else 0
         hint = getattr(self, "character_hint", None)
         tall += hint.sizeHint().height() if hint is not None and hint.chain is not None else 0
+        note = getattr(self, "screen_note", None)
+        tall += note.sizeHint().height() if note is not None and note.what else 0
         tall += self.garland_room.maximumHeight() if hasattr(self, "garland_room") else 0
         self.stack.setMinimumSize(MIN_SIZE[0] - room.width(), MIN_SIZE[1] - room.height() - tall)
 
@@ -178,6 +185,12 @@ class MainWindow(QWidget):
             return
         self.character_hint.refresh()
         self._fit_minimum()
+
+    def refresh_screen_note(self) -> None:
+        """The one-time note after its buttons, and on show."""
+        if self.screen_note is not None:
+            self.screen_note.refresh()
+            self._fit_minimum()
 
     def set_theme(self, key: str) -> None:
         """Switch the look at once; the pages and the window's size stay as they are."""
@@ -278,6 +291,7 @@ class MainWindow(QWidget):
         self.current_page().refresh()
         self.update_status()
         self.refresh_character_hint()
+        self.refresh_screen_note()
         self.timer.start()
 
     def hideEvent(self, event) -> None:

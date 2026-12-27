@@ -41,6 +41,11 @@
     "_breachlord": "1.0.12.2: 'Breachlord's' (the Breach essence's crafted '+20% to Maximum Quality'; RePoE-fork's EssenceBreach, the only mod of that name). The site lists the stat (2026-12-13: explicit, fractured, crafted and implicit stat_2039822488); should a later list lack it, the line says so instead of offering a guess.",
     "mod_names": ["of Blood", "Breachlord's"]
   },
+  "named_numbers": {
+    "_comment": "1.0.16.45 (the maintainer's corrupted Headhunter): stats where the site has a '#' and the game writes a name: 'When stealing Hinder Aura, instead gain a random Abyss Modifier for 20 seconds' is enchant.stat_3139889462 'When stealing #, instead gain a random Abyss Modifier for 20 seconds'. The '#' is a number behind the name (1 to 73 in Path of Building's data) that neither the site's lists nor its listings show, so the stat is searched without it: any name ('any'). 'starts': how such a site text begins; the rest must be the item's, its numbers too. Checked on 2026-12-27: a search without a number finds listings with every name (docs/research/trade-api.md section 18).",
+    "starts": ["When stealing #, instead "],
+    "any": "any modifier"
+  },
   "always_fractured": {
     "_comment": "1.0.12.5 (the maintainer's request): modifiers by these names only ever exist as fractured ones, so a fractured line of theirs has no 'Fractured Only' switch and is searched by its fractured.stat_… id at once; when the site lists none, by its normal id. 'Breachlord's': the Breach essence's '+20% to Maximum Quality', the only mod of that name in RePoE-fork's PoE2 mods of 2026-12-12 (EssenceBreach); a breach ring's own Maximum Quality is an implicit and no named mod, so it isn't touched. 'of Blood': the blood vial suffixes (all 70 mods of the 'conquerors' domain, and only they). A line that isn't fractured, and every other fractured mod, is searched as before.",
     "mod_names": ["Breachlord's", "of Blood"]
@@ -49,6 +54,30 @@
     "_comment": "1.0.9.4 (the maintainer's request after the blood vial ring): trade stat ids (without the group, so explicit, fractured, desecrated … alike) whose negative value is the bonus, not a drawback. Such a line with a negative value follows its section's usual tick rule instead of starting unticked (v0.8.3's drawback rule), and is searched as before with a maximum only (−17 -> max −15: at least as strong). Only stats whose text makes the good side certain, checked against the trade site's /data/stats of 2026-12-21: an enemy's resistance lowered is always better for the player (Storms 1427421137, the blood vial ring; Presence 990363519; Curse 1772929282), and a Ritual favour costing less Tribute is always better (1228222525, 2282052746, 1345835998; the game writes these 'costs #% reduced Tribute', a positive value turned round as before, so they change nothing today and are listed for a '-#% increased' copy). Not listed, not certain from the text: map mods on monsters ('Monsters have #% increased Armour, Evasion and Energy Shield', 'Monster Damage Penetrates #% …': on a waystone harder monsters come with more reward), extra costs ('Attacks cost an additional #% of your maximum Mana': builds gain damage from their costs), '#% reduced Mana Cost of Skills' (the site's word is 'reduced': a negative value is the drawback).",
     "ids": ["stat_1427421137", "stat_990363519", "stat_1772929282",
             "stat_1228222525", "stat_2282052746", "stat_1345835998"]
+  },
+  "same_text": {
+    "_comment": "1.0.16.42 (the maintainer's body armour, '+38 to Spirit' shown as 'any of 2 stats, unverified'): texts the site lists under several ids, and which id an item of a class carries. Used only when nothing else decides (saved listings come first) and only when the id is among the ones found, so a new list can't make it wrong. 'kinds': the mod kinds it holds for; 'classes' / 'not_classes': item classes, 'weapons' and 'armour' stand for local_classes'. How it was found (2026-12-27): the site's number is a hash of the game's stat name; worked out for every stat of RePoE-fork's PoE2 mods it gives the ids saved listings showed, and Path of Building's mod data names the same ids. What isn't certain is left out (runes, a unique weapon's crit, a unique sceptre's Spirit) and still searched as 'at least 1 of these'. Internal names: Spirit base_spirit_from_equipment (the other, base_spirit, only on a rune and a jewel); attributes additional_all_attributes, on weapons base_all_attributes; crit critical_strike_chance_+%, on weapons local_critical_strike_chance_+%; Spirit in percent spirit_+%, on sceptres local_spirit_+%; spell damage one each for wands, staves and foci; Runic Ward base_maximum_ward, on unique armour local_ward; experience map_experience_gain_+% on tablets; charm slots local_charm_slots (a belt's own and the Coin's) and local_additional_charm_slots.",
+    "rules": [
+      {"text": "# to Spirit", "id": "stat_3981240776", "kinds": ["prefix", "suffix", "implicit", "unique"], "not_classes": ["Jewels"]},
+      {"text": "# to all Attributes", "id": "stat_1379411836", "kinds": ["prefix", "suffix"], "not_classes": ["weapons"]},
+      {"text": "# to all Attributes", "id": "stat_1379411836", "kinds": ["implicit", "unique"]},
+      {"text": "# to all Attributes", "id": "stat_2897413282", "kinds": ["prefix", "suffix"], "classes": ["weapons"]},
+      {"text": "#% increased Critical Hit Chance", "id": "stat_587431675", "kinds": ["prefix", "suffix", "implicit", "unique"], "not_classes": ["weapons", "Traps"]},
+      {"text": "#% increased Critical Hit Chance", "id": "stat_2375316951", "kinds": ["prefix", "suffix"], "classes": ["weapons"]},
+      {"text": "#% increased Spirit", "id": "stat_1416406066", "kinds": ["prefix", "suffix", "implicit", "unique"], "not_classes": ["Sceptres"]},
+      {"text": "#% increased Spirit", "id": "stat_3984865854", "kinds": ["prefix", "suffix"], "classes": ["Sceptres"]},
+      {"text": "#% more Spell Damage", "id": "stat_586295982", "kinds": ["prefix", "suffix"], "classes": ["Wands"]},
+      {"text": "#% more Spell Damage", "id": "stat_2886964002", "kinds": ["prefix", "suffix"], "classes": ["Staves"]},
+      {"text": "#% more Spell Damage", "id": "stat_3217704906", "kinds": ["prefix", "suffix"], "classes": ["Foci"]},
+      {"text": "# to maximum Runic Ward", "id": "stat_3336230913", "kinds": ["prefix", "suffix"]},
+      {"text": "# to maximum Runic Ward", "id": "stat_3336230913", "kinds": ["implicit"], "not_classes": ["armour"]},
+      {"text": "# to maximum Runic Ward", "id": "stat_774059442", "kinds": ["implicit", "unique"], "classes": ["armour"]},
+      {"text": "#% increased Experience gain", "id": "stat_57434274", "kinds": ["prefix", "suffix"], "classes": ["Tablet"]},
+      {"text": "#% increased Experience gain", "id": "stat_3666934677", "kinds": ["unique"], "not_classes": ["Tablet"]},
+      {"text": "Has # Charm Slot", "id": "stat_1416292992", "kinds": ["implicit"]},
+      {"text": "Has # Charm Slot", "id": "stat_1416292992", "kinds": ["suffix"], "classes": ["Coin"]},
+      {"text": "Has # Charm Slot", "id": "stat_2582079000", "kinds": ["prefix", "suffix", "unique"], "not_classes": ["Coin"]}
+    ]
   },
   "manual_fit": {
     "_comment": "1.0.1.19: which trade stats the price window's manual match ('match…', right-click) offers for a line (pricing/manual_matches.fits). Only stats with the same count of numbers (a number the site writes into its text counts), a negation word on both sides or on neither, the same kind words (a damage type or attribute: 'No Physical Damage' is never offered 'Deal no Elemental Damage'), and most of the line's words, weighed by how rare each is among the trade stats: line_share of the line's weight in the stat's text and site_share of the stat's in the line. On a unique, a line no stat fits is shown as fixed on the unique, not searchable (Oro's Sacrifice's 'No Physical Damage', 2026-12-16).",
@@ -139,6 +168,39 @@
       ],
       "stat": "The first unearthed Runic Monster will be a Rare Monster in Map",
       "value": 0
+    },
+    {
+      "_comment": "1.0.16.44, mods over several lines the site words differently ('text' and 'stat' are the lines joined with spaces, 'lines' how many the game writes; the stat numbers compared with Path of Building's mod data, tradeHashes, 2026-12-27). Double Vision: the site writes one Surge, explicit.stat_331648983.",
+      "text": "When you Reload, triggers Gemini Surge to alternately gain # Cold Surges or # Fire Surges",
+      "stat": "When you Reload, triggers Gemini Surge to alternately gain # Cold Surge or # Fire Surge",
+      "lines": 2
+    },
+    {
+      "_comment": "Berek's Grip: one stat for the three rings, explicit.stat_2626360934, listed with Berek's Pass's Chilled Ground only.",
+      "text": "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Shocked Ground",
+      "stat": "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Chilled Ground",
+      "lines": 2
+    },
+    {
+      "_comment": "Berek's Respite, the same.",
+      "text": "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Ignited Ground",
+      "stat": "Wind Skills which can be boosted by Elemental Ground Surfaces count as being boosted by Chilled Ground",
+      "lines": 2
+    },
+    {
+      "_comment": "The Taming: one roll shown three times, explicit.stat_1555892157, listed once with Ignited Ground.",
+      "text": "Wind Skills which can be boosted by Elemental Ground Surfaces have: #% chance to count as being boosted by Ignited Ground, #% chance to count as being boosted by Shocked Ground, #% chance to count as being boosted by Chilled Ground",
+      "stat": "Wind Skills which can be boosted by Elemental Ground Surfaces have #% chance to count as being boosted by Ignited Ground",
+      "value": 0,
+      "lines": 4
+    },
+    {
+      "_comment": "The coin 'Sacred Rituals': explicit.stat_3322550838, listed without a number; that the site compares a minimum with the percentage is a guess.",
+      "text": "#% of your current Energy Shield is added to your Armour for determining your Physical Damage Reduction from Armour",
+      "stat": "Your current Energy Shield is added to your Armour for determining your Physical Damage Reduction from Armour",
+      "value": 0,
+      "lines": 2,
+      "unverified": true
     }
   ],
   "local_classes": {
@@ -320,6 +382,13 @@
     "_comment": "1.0.2.15: 'Grants Skill: Level 16 Soulrend' -> the site's stat in /data/stats group 'skill' whose text is this with the skill's name (skill.soulrend: 'Grants Skill: Level # Soulrend'). Only a text with exactly one id is searched; a name the site lists under several ids (Lightning Bolt, Decompose, Blink, Storm Caster) gets no chip, never a guess.",
     "group": "skill",
     "text": "Grants Skill: Level # {skill}"
+  },
+  "unrevealed": {
+    "_comment": "An item's unrevealed mods (data/item_text.json 'unrevealed'), searched by their number: the text of the site's stat in /data/stats group 'group'; the id is looked up in the downloaded list, never written here. 'all' is the ticked row; 'prefix' and 'suffix' are unticked rows, only beside other mods.",
+    "group": "pseudo",
+    "all": "# Unrevealed Modifiers",
+    "prefix": "# Unrevealed Prefix Modifiers",
+    "suffix": "# Unrevealed Suffix Modifiers"
   },
   "waystone_filters": {
     "_comment": "Waystone summary property -> map_filters key (see docs/research/trade-api.md section 7; Monster Effectiveness confirmed by the maintainer 2026-12-05).",

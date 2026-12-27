@@ -509,6 +509,9 @@
 "enhancement|Allocates Pliable Flesh": {
 "enchant.stat_2954116742|38111": "Amulets"
 },
+"enhancement|When stealing Trail of Lightning, instead gain a random Shrine buff for 20 seconds": {
+"enchant.stat_1263439668": "Belts"
+},
 "explicit|+4 to Level of all Melee Skills": {
 "explicit.stat_9187492": "Talisman"
 },
@@ -749,6 +752,9 @@
 "implicit|14(14-16)% reduced Lightning Damage": {
 "implicit.stat_2231156303": "Jewels"
 },
+"implicit|16(15-20)% increased Cooldown Recovery Rate": {
+"implicit.stat_1004011302": "Body Armours"
+},
 "implicit|2(2-4)% increased Cast Speed": {
 "implicit.stat_2891184298": "Jewels,Staves,Wands"
 },
@@ -763,6 +769,9 @@
 },
 "implicit|20(20-40)% reduced Melee Strike Range with this weapon": {
 "implicit.stat_548198834": "Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Two Hand Axes,Two Hand Maces,Two Hand Swords"
+},
+"implicit|22(20-30)% increased Stun Threshold": {
+"implicit.stat_680068163": "Belts,Boots"
 },
 "implicit|25(25-35)% increased Rarity of Items found": {
 "implicit.stat_3917489142": "Amulets,Jewels,Rings"
@@ -814,9 +823,6 @@
 },
 "implicit|50(50-75)% increased Freeze Buildup": {
 "implicit.stat_473429811": "Staves,Wands"
-},
-"implicit|50(50-75)% increased Stun Threshold": {
-"implicit.stat_680068163": "Boots"
 },
 "implicit|50(50-75)% reduced Freeze Buildup": {
 "implicit.stat_473429811": "Staves,Wands"
@@ -894,7 +900,7 @@
 "implicit.stat_1725749947": "Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Two Hand Axes,Two Hand Maces,Two Hand Swords"
 },
 "implicit|Has 1 Charm Slot": {
-"implicit.stat_1416292992": "Belt"
+"implicit.stat_1416292992": "Belt,Belts"
 },
 "implicit|Has 2 Charm Slots": {
 "implicit.stat_1416292992": "Belt,Belts"
@@ -1000,7 +1006,7 @@
 "explicit.stat_4052037485": "Body Armours,Boots,Foci,Gloves,Helmets,Shields"
 },
 "prefix|+50(47-50) to Spirit": {
-"explicit.stat_2704225257,explicit.stat_3981240776": "Amulets,Body Armours"
+"explicit.stat_3981240776": "Amulets,Body Armours"
 },
 "prefix|+8% to Honour Resistance": {
 "sanctum.stat_2287831219": "Relics"
@@ -1045,7 +1051,7 @@
 "explicit.stat_2923486259": "Coin"
 },
 "prefix|-30(30-33) to Spirit": {
-"explicit.stat_2704225257,explicit.stat_3981240776": "Amulets,Body Armours"
+"explicit.stat_3981240776": "Amulets,Body Armours"
 },
 "prefix|-6(6-10)% to Cold Resistance": {
 "explicit.stat_4220027924": "Coin"
@@ -1100,10 +1106,14 @@
 "explicit.stat_1004011302": "Coin"
 },
 "prefix|10(10-12)% less Spell Damage": {
-"explicit.stat_2886964002,explicit.stat_3217704906,explicit.stat_586295982": "Foci,Staves,Wands"
+"explicit.stat_3217704906": "Foci",
+"explicit.stat_2886964002": "Staves",
+"explicit.stat_586295982": "Wands"
 },
 "prefix|10(10-12)% more Spell Damage": {
-"explicit.stat_2886964002,explicit.stat_3217704906,explicit.stat_586295982": "Foci,Staves,Wands"
+"explicit.stat_3217704906": "Foci",
+"explicit.stat_2886964002": "Staves",
+"explicit.stat_586295982": "Wands"
 },
 "prefix|10(10-12)% reduced Cooldown Recovery Rate": {
 "explicit.stat_1004011302": "Coin"
@@ -1166,9 +1176,6 @@
 "prefix|10(10-15)% reduced amount of Life Leeched": {
 "explicit.stat_2112395885": "Coin"
 },
-"prefix|10(10-16)% increased Global Armour, Evasion and Energy Shield": {
-"explicit.stat_1177404658": "Coin"
-},
 "prefix|10(10-16)% reduced Global Armour, Evasion and Energy Shield": {
 "explicit.stat_1177404658": "Coin"
 },
@@ -1183,6 +1190,9 @@
 },
 "prefix|11(9-12)% increased maximum Honour": {
 "sanctum.stat_3970123360": "Relics"
+},
+"prefix|12(10-15)% increased Global Armour, Evasion and Energy Shield": {
+"explicit.stat_1177404658": "Coin,Jewels"
 },
 "prefix|12(12-15)% Surpassing chance to extract an additional Impale": {
 "explicit.stat_2158964500": "Coin,Jewels"
@@ -1480,10 +1490,10 @@
 "explicit.stat_2503377690": "Life Flasks,Mana Flasks"
 },
 "prefix|20(20-26)% increased Spirit": {
-"explicit.stat_1416406066,explicit.stat_3984865854": "Sceptres"
+"explicit.stat_3984865854": "Sceptres"
 },
 "prefix|20(20-26)% reduced Spirit": {
-"explicit.stat_1416406066,explicit.stat_3984865854": "Sceptres"
+"explicit.stat_3984865854": "Sceptres"
 },
 "prefix|20(20-70)% reduced Armour, Evasion and Energy Shield": {
 "sanctum.stat_1016362888": "Relics",
@@ -1719,10 +1729,10 @@
 "explicit.stat_280731498": "Coin,Jewels"
 },
 "prefix|6(6-12)% increased Critical Hit Chance": {
-"explicit.stat_2375316951,explicit.stat_587431675": "Coin"
+"explicit.stat_587431675": "Coin"
 },
 "prefix|6(6-12)% reduced Critical Hit Chance": {
-"explicit.stat_2375316951,explicit.stat_587431675": "Coin"
+"explicit.stat_587431675": "Coin"
 },
 "prefix|6(6-45)% reduced Honour restored": {
 "sanctum.stat_1583320325": "Relics"
@@ -1752,7 +1762,8 @@
 "sanctum.stat_978111083": "Relics"
 },
 "prefix|8(8-11)% reduced Rarity of Items found": {
-"explicit.stat_1602191394,explicit.stat_2261942307,explicit.stat_3917489142": "Amulets,Helmets,Rings"
+"explicit.stat_1602191394,explicit.stat_2261942307,explicit.stat_3917489142": "Amulets,Helmets",
+"explicit.stat_3917489142": "Rings"
 },
 "prefix|8(8-12)% increased Accuracy Rating with Bows": {
 "explicit.stat_169946467": "Jewels"
@@ -2628,7 +2639,7 @@
 "explicit.stat_2901986750": "Amulets,Coin,Rings,Shields"
 },
 "suffix|+18(17-18) to all Attributes": {
-"explicit.stat_1379411836,explicit.stat_2897413282": "Amulets,Rings"
+"explicit.stat_1379411836": "Amulets,Rings"
 },
 "suffix|+2 to Level of all Projectile Skills": {
 "explicit.stat_1202301673": "Amulets,Bows,Crossbows,Gloves,Quivers,Spears"
@@ -2713,7 +2724,7 @@
 "explicit.stat_3362812763": "Body Armours,Boots,Gloves,Helmets,Shields"
 },
 "suffix|-2(2-4) to all Attributes": {
-"explicit.stat_1379411836,explicit.stat_2897413282": "Amulets,Rings"
+"explicit.stat_1379411836": "Amulets,Rings"
 },
 "suffix|-2(2-4)% to maximum Block chance": {
 "explicit.stat_480796730": "Coin"
@@ -2809,7 +2820,9 @@
 "explicit.stat_3714003708": "Quivers"
 },
 "suffix|10(10-14)% increased Critical Hit Chance": {
-"explicit.stat_2375316951,explicit.stat_587431675": "Amulets,Bows,Claws,Crossbows,Daggers,Flails,Gloves,Helmets,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords"
+"explicit.stat_587431675": "Amulets,Gloves,Helmets",
+"explicit.stat_2375316951": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Two Hand Axes,Two Hand Maces,Two Hand Swords",
+"explicit.stat_2375316951,explicit.stat_587431675": "Traps"
 },
 "suffix|10(10-14)% increased Critical Hit Chance for Attacks": {
 "explicit.stat_2194114101": "Quivers"
@@ -2827,7 +2840,9 @@
 "explicit.stat_3714003708": "Quivers"
 },
 "suffix|10(10-14)% reduced Critical Hit Chance": {
-"explicit.stat_2375316951,explicit.stat_587431675": "Amulets,Bows,Claws,Crossbows,Daggers,Flails,Gloves,Helmets,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords"
+"explicit.stat_587431675": "Amulets,Gloves,Helmets",
+"explicit.stat_2375316951": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Two Hand Axes,Two Hand Maces,Two Hand Swords",
+"explicit.stat_2375316951,explicit.stat_587431675": "Traps"
 },
 "suffix|10(10-14)% reduced Critical Hit Chance for Attacks": {
 "explicit.stat_2194114101": "Quivers"
@@ -2854,7 +2869,7 @@
 "explicit.stat_3401186585": "Jewels"
 },
 "suffix|10(10-15)% increased Spirit": {
-"explicit.stat_1416406066,explicit.stat_3984865854": "Coin"
+"explicit.stat_1416406066": "Coin"
 },
 "suffix|10(10-15)% reduced Crossbow Reload speed": {
 "explicit.stat_3192728503": "Jewels"
@@ -2866,7 +2881,7 @@
 "explicit.stat_3401186585": "Jewels"
 },
 "suffix|10(10-15)% reduced Spirit": {
-"explicit.stat_1416406066,explicit.stat_3984865854": "Coin"
+"explicit.stat_1416406066": "Coin"
 },
 "suffix|10(10-19)% increased Mana Regeneration Rate": {
 "explicit.stat_789117908": "Amulets,Foci,Jewels,Rings,Sceptres,Staves,Wands"
@@ -3547,7 +3562,8 @@
 "explicit.stat_3342989455": "Coin"
 },
 "suffix|6(6-10)% reduced Rarity of Items found": {
-"explicit.stat_1602191394,explicit.stat_2261942307,explicit.stat_3917489142": "Amulets,Boots,Gloves,Helmets,Rings"
+"explicit.stat_1602191394,explicit.stat_2261942307,explicit.stat_3917489142": "Amulets,Boots,Helmets",
+"explicit.stat_3917489142": "Gloves,Rings"
 },
 "suffix|6(6-20)% reduced quantity of Relics dropped by Monsters": {
 "sanctum.stat_1680962389": "Relics"
@@ -4042,7 +4058,7 @@
 "explicit.stat_2250681686": "Crossbows"
 },
 "suffix|Has 1 Charm Slot": {
-"explicit.stat_1416292992,explicit.stat_2582079000": "Coin"
+"explicit.stat_1416292992": "Coin"
 },
 "suffix|Hazards have 4(4-6)% Surpassing Chance to Rearm": {
 "explicit.stat_3459470913": "Jewels"
@@ -4604,8 +4620,11 @@
 "unique|+10(10-12)% to Fire and Lightning Resistances": {
 "explicit.stat_3441501978": "Jewels"
 },
-"unique|+120(120-160) to maximum Life": {
-"explicit.stat_3299347043": "Belts,Body Armours"
+"unique|+12(10-20) to Strength and Dexterity": {
+"explicit.stat_538848803": "Body Armours,Jewels"
+},
+"unique|+14(10-20) to Dexterity": {
+"explicit.stat_3261801346": "Amulets,Belts,Body Armours,Boots,Bows,Bucklers,Claws,Crossbows,Daggers,Flails,Foci,Gloves,Helmets,Jewels,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Quivers,Rings,Sceptres,Shields,Spears,Staves,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords,Wands"
 },
 "unique|+15(15-20)% to Cold Resistance": {
 "explicit.stat_4220027924": "Amulets,Belts,Body Armours,Boots,Bows,Bucklers,Claws,Crossbows,Daggers,Flails,Foci,Gloves,Helmets,Jewels,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Quivers,Rings,Sceptres,Shields,Spears,Staves,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords,Wands"
@@ -4670,9 +4689,6 @@
 "unique|+23(20-30) to Strength": {
 "explicit.stat_4080418644": "Amulets,Belts,Body Armours,Boots,Bows,Bucklers,Claws,Crossbows,Daggers,Flails,Foci,Gloves,Helmets,Jewels,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Quivers,Rings,Sceptres,Shields,Spears,Staves,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords,Wands"
 },
-"unique|+35(35-50) to Dexterity": {
-"explicit.stat_3261801346": "Amulets,Belts,Body Armours,Boots,Bows,Bucklers,Claws,Crossbows,Daggers,Flails,Foci,Gloves,Helmets,Jewels,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Quivers,Rings,Sceptres,Shields,Spears,Staves,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords,Wands"
-},
 "unique|+4(4-5)% to Maximum Cold Resistance": {
 "explicit.stat_3676141501": "Helmets"
 },
@@ -4685,20 +4701,20 @@
 "unique|+4(4-5)% to maximum Block chance": {
 "explicit.stat_480796730": "Bucklers,Shields"
 },
-"unique|+40(40-50) to Spirit": {
-"explicit.stat_2704225257,explicit.stat_3981240776": "Helmets"
-},
 "unique|+50(50-75)% Surpassing chance to Pierce a target": {
 "explicit.stat_2321178454": "Quivers"
 },
+"unique|+52(40-60) to maximum Life": {
+"explicit.stat_3299347043": "Belts,Body Armours"
+},
+"unique|+52(60) to Spirit": {
+"explicit.stat_3981240776": "Body Armours,Helmets"
+},
 "unique|+6(6-8) to all Attributes": {
-"explicit.stat_1379411836,explicit.stat_2897413282": "Jewels"
+"explicit.stat_1379411836": "Jewels"
 },
 "unique|+8(8-10) to Dexterity and Intelligence": {
 "explicit.stat_2300185227": "Jewels"
-},
-"unique|+8(8-10) to Strength and Dexterity": {
-"explicit.stat_538848803": "Jewels"
 },
 "unique|+8(8-10) to Strength and Intelligence": {
 "explicit.stat_1535626285": "Jewels"
@@ -4761,13 +4777,13 @@
 "explicit.stat_480796730": "Bucklers,Shields"
 },
 "unique|-40(40-50) to Spirit": {
-"explicit.stat_2704225257,explicit.stat_3981240776": "Helmets"
+"explicit.stat_3981240776": "Helmets"
 },
 "unique|-50(50-75)% Surpassing chance to Pierce a target": {
 "explicit.stat_2321178454": "Quivers"
 },
 "unique|-6(6-8) to all Attributes": {
-"explicit.stat_1379411836,explicit.stat_2897413282": "Jewels"
+"explicit.stat_1379411836": "Jewels"
 },
 "unique|-8(8-10) to Dexterity and Intelligence": {
 "explicit.stat_2300185227": "Jewels"
@@ -4799,9 +4815,6 @@
 "unique|10(10-14)% reduced Accuracy Rating": {
 "explicit.stat_624954515": "Jewels"
 },
-"unique|10(10-15)% increased Movement Speed": {
-"explicit.stat_2250533757": "Boots"
-},
 "unique|10(10-15)% reduced Movement Speed": {
 "explicit.stat_2250533757": "Boots"
 },
@@ -4811,15 +4824,14 @@
 "unique|100(100-150)% reduced Thorns damage": {
 "explicit.stat_1315743832": "Body Armours,Bucklers,Shields"
 },
+"unique|117(90-125)% increased Armour and Evasion": {
+"explicit.stat_2451402625": "Body Armours,Boots,Gloves,Helmets,Shields"
+},
 "unique|12(12-15)% increased Critical Spell Damage Bonus": {
 "explicit.stat_274716455": "Jewels"
 },
 "unique|12(12-15)% reduced Critical Spell Damage Bonus": {
 "explicit.stat_274716455": "Jewels"
-},
-"unique|12(12-16)% increased Attack Speed": {
-"explicit.stat_210067635": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Two Hand Axes,Two Hand Maces,Two Hand Swords",
-"explicit.stat_681332047": "Jewels,Traps"
 },
 "unique|12(12-16)% increased Freeze Duration on Enemies": {
 "explicit.stat_1073942215": "Jewels"
@@ -4900,6 +4912,10 @@
 "unique|15(15-30)% reduced Quantity of Gold Dropped by Slain Enemies": {
 "explicit.stat_3175163625": "Gloves"
 },
+"unique|18% increased Attack Speed": {
+"explicit.stat_210067635": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Two Hand Axes,Two Hand Maces,Two Hand Swords",
+"explicit.stat_681332047": "Jewels,Traps"
+},
 "unique|19(10-20)% increased Cast Speed": {
 "explicit.stat_2891184298": "Jewels,Staves,Wands"
 },
@@ -4947,7 +4963,8 @@
 "explicit.stat_472520716": "Body Armours"
 },
 "unique|25(25-35)% reduced Rarity of Items found": {
-"explicit.stat_1602191394,explicit.stat_2261942307,explicit.stat_3917489142": "Amulets,Jewels,Rings"
+"explicit.stat_1602191394,explicit.stat_2261942307,explicit.stat_3917489142": "Amulets,Jewels",
+"explicit.stat_3917489142": "Rings"
 },
 "unique|25(25-35)% reduced Stun Recovery": {
 "explicit.stat_2511217560": "Jewels"
@@ -5006,12 +5023,12 @@
 "unique|4(4-6)% faster start of Energy Shield Recharge": {
 "explicit.stat_1782086450": "Jewels"
 },
+"unique|40% increased Movement Speed": {
+"explicit.stat_2250533757": "Boots"
+},
 "unique|40(40-60)% increased Armour": {
 "explicit.stat_2866361420": "Belts,Jewels",
 "explicit.stat_1062208444": "Body Armours,Boots,Gloves,Helmets,Shields"
-},
-"unique|40(40-60)% increased Armour and Evasion": {
-"explicit.stat_2451402625": "Body Armours,Boots,Gloves,Helmets,Shields"
 },
 "unique|40(40-60)% increased Energy Shield": {
 "explicit.stat_4015621042": "Body Armours,Boots,Foci,Gloves,Helmets"
@@ -5172,11 +5189,17 @@
 "unique|9(9-13)% reduced Chaos Damage": {
 "explicit.stat_736967255": "Jewels"
 },
+"unique|9.7(8-12) Life Regeneration per second": {
+"explicit.stat_3325883026": "Body Armours"
+},
 "unique|92(80-120)% increased Armour and Energy Shield": {
 "explicit.stat_3321629045": "Body Armours,Boots,Gloves,Helmets,Shields"
 },
 "unique|Adds 1(1-2) to 79(79-103) Lightning Damage": {
 "explicit.stat_3336890334": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords"
+},
+"unique|Adds 264 to 360 Fire Damage": {
+"explicit.stat_709508406": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords"
 },
 "unique|Adds 27(27-31) to 42(42-48) Chaos damage": {
 "explicit.stat_2223678961": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords"
@@ -5184,14 +5207,14 @@
 "unique|Adds 28(28-42) to 53(53-69) Cold Damage": {
 "explicit.stat_1037193709": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords"
 },
-"unique|Adds 30(30-44) to 55(55-72) Fire Damage": {
-"explicit.stat_709508406": "Bows,Claws,Crossbows,Daggers,Flails,One Hand Axes,One Hand Maces,One Hand Swords,Quarterstaves,Spears,Talismans,Traps,Two Hand Axes,Two Hand Maces,Two Hand Swords"
-},
 "unique|Allies in your Presence deal 50(50-75)% increased Damage": {
 "explicit.stat_1798257884": "Sceptres"
 },
 "unique|Allies in your Presence deal 50(50-75)% reduced Damage": {
 "explicit.stat_1798257884": "Sceptres"
+},
+"unique|Allies in your Presence gain added Attack Damage equal": {
+"explicit.stat_3868419741": "Body Armours"
 },
 "unique|Allies in your Presence have 15(15-25)% increased Attack Speed": {
 "explicit.stat_1998951374": "Sceptres"
@@ -5247,8 +5270,17 @@
 "unique|Damaging Ailments deal damage 4(4-6)% faster": {
 "explicit.stat_538241406": "Jewels"
 },
+"unique|Gain 1 Frenzy Charge every 1 second while at maximum Sacrificial Flame": {
+"explicit.stat_1572579203": "Two Hand Swords"
+},
+"unique|Gain 1 Frenzy Charge every 1.2(1) seconds while at maximum Sacrificial Flame": {
+"explicit.stat_1572579203": "Two Hand Swords"
+},
 "unique|Gain 1(1-2) Mana per Enemy Hit with Attacks": {
 "explicit.stat_820939409": "Jewels"
+},
+"unique|Gain 12% of Damage as Extra Fire Damage per Sacrificial Flame": {
+"explicit.stat_3197803470": "Two Hand Swords"
 },
 "unique|Gain 2(2-3) Life per Enemy Hit with Attacks": {
 "explicit.stat_2797971005": "Jewels"
@@ -5258,6 +5290,9 @@
 },
 "unique|Gain 40(40-55) Life per enemy killed": {
 "explicit.stat_3695891184": "Quivers,Staves,Wands"
+},
+"unique|Hits with this Weapon always Ignite targets that are on Full Life": {
+"explicit.stat_157422034": "Two Hand Swords"
 },
 "unique|If Map was not previously Irradiated, completing Map adds Irradiation instead": {
 "explicit.stat_2371108370": "Tablet"
@@ -5301,8 +5336,14 @@
 "unique|Reflects opposite Ring": {
 "explicit.stat_746505085": "Rings"
 },
+"unique|Require 4(4-2) fewer enemies to be Surrounded": {
+"explicit.stat_2267564181": "Helmets"
+},
 "unique|Spells which cost Life Gain 116(80-120)% of Damage as Extra Physical Damage": {
 "explicit.stat_1088082880": "Staves"
+},
+"unique|When you kill a Rare monster, you gain its Modifiers for 60 seconds": {
+"explicit.stat_2913235441": "Belts"
 },
 "vaal_unique|15(10-15)% of Maximum Life Converted to Energy Shield": {
 "explicit.stat_2458962764": "Staves"

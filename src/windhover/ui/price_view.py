@@ -22,6 +22,8 @@ Defaults (CLAUDE.md 4d, updated by the user 2026-12-05):
   unidentified unique (1.0.1.2: item level doesn't change a unique's rolls);
 - sockets off; quality on for gems only; waystones: tier + summary properties on;
 - tablets: uses remaining on;
+- unrevealed (desecrated) mods: one row with their number, on; beside other mods also the
+  number of prefixes and of suffixes, off;
 - Currency Exchange items: the exchange layout instead (unit price, stack value).
 Nothing here searches: pricing/query_builder.py turns the state into a trade query.
 """
@@ -30,7 +32,8 @@ import re
 from dataclasses import dataclass, field, replace
 
 from ..items import Item, StatLine
-from ..items.parser import default_rules
+from ..items.fixed_lines import always_there
+from ..items.parser import default_rules, without_ranges
 from ..items.without_runes import without_runes
 from ..number_format import plain
 from ..pricing.exchange_ids import ExchangeMatch
@@ -199,6 +202,8 @@ class StatRow:
     """That line's numbers."""
     kind: str = ""
     """That line's mod kind (prefix, suffix, implicit, …)."""
+    either_sign: bool = False
+    """1.0.17: the value can roll negative or positive, and higher is better."""
     not_on_site: bool = False
     """Confirmed: a saved trade listing showed this line without a stat id."""
     family: bool = False
@@ -216,9 +221,13 @@ class StatRow:
     site's wording with the negated value, shown in grey under the item's own words
     ("searched as: −4 additional enemies to be Surrounded"); '' otherwise."""
     fixed_unique: bool = False
-    """A unique's line no trade stat fits (1.0.1.19): the site doesn't index it, and the
+    """A unique's line no trade stat fits (1.0.1.19) that every copy of it has, the same
+    (since 1.0.16.45 only when Path of Building's data says so, items/fixed_lines.py): the
     search by the unique's name covers it. Grey, unticked, no 'match…' and no right-click
     choice (a wrong pick would be saved for every roll of the line)."""
+    exact_line: str = ""
+    """1.0.16.45: the whole line, when the site can only search it with any name in it
+    (`StatMatch.named`): the listings found are compared with it (ui/enchant_listings.py)."""
     made_of: str = ""
     """1.0.15.30: where a pseudo total that counts an attribute comes from ("168 from life,
     94 from 47 Strength"), for the row's tooltip; '' for every other row. 1.0.15.32: also what
@@ -241,7 +250,8 @@ class StatRow:
         """One item line (not a sum of several, not a pseudo or property row): a stat can
         be chosen for it by hand (right-click), also over an automatic match; never on a
         unique's line the site doesn't index."""
-        return bool(self.template and self.kind) and not self.fixed_unique
+        return (bool(self.template and self.kind) and not self.fixed_unique
+                and (self.not_on_site or self.note != CANT_SEARCH))
 
     @property
     def can_match_by_hand(self) -> bool:
@@ -332,6 +342,8 @@ class PriceView:
     (searched by the category, else by rarity and mods; v0.25.4)."""
     unrecognised: list[str] = field(default_factory=list)
     """Item text the parser couldn't place (Item.unrecognised): listed, never searched."""
+    unread: bool = False
+    """1.0.17: a mod's line has a number the parser couldn't read: "Save item text" is offered."""
     candidates: tuple[str, ...] = ()
     """An unidentified unique's possible uniques, from the trade site's downloaded item list
     (its base type; 1.0.1.6). Two or more: the window shows the picker until one is picked;
@@ -414,6 +426,13 @@ def slightly_below(value: float) -> float:
         return value
     lowered = value - abs(value) * BELOW
     return math.floor(lowered) if isinstance(value, int) else math.floor(lowered * 10) / 10
+
+
+def worse_roll(value: float) -> float:
+    """1.0.17: the minimum for a roll that can be negative or positive: as for any other
+    value, but a negative one's is always below the item (-5 -> -6)."""
+    low = slightly_below(value)
+    return low if value >= 0 or low < value else _num(value - _step(value))
 
 
 def slightly_above(value: float) -> float:
@@ -893,9 +912,18 @@ class _Line:
     match: object   # StatMatch | None
 
 
+SIMILAR = "also finds similar mods"
+"""A line that fits several trade stats that don't mean quite the same (1.0.16.42; 'any of 2
+stats, unverified' before)."""
 NO_MATCH = "no match known"
-NOT_ON_SITE = "not on the trade site"
+CANT_SEARCH = "the trade site can't search this"
+"""1.0.16.45: a line a saved listing showed without a stat, or a unique's line no trade stat
+fits. 1.0.17: only when its words aren't in the downloaded stat list at all."""
+UNREAD = "not recognised"
+"""1.0.17: a line with a number the parser couldn't read (`StatLine.unread`), or none it knows."""
 FIXED_UNIQUE = "fixed on this unique, not searchable"
+"""Such a line of a unique that every copy has, the same: only one of Path of Building's data
+(items/fixed_lines.py), never an enchant, a rune or a line with a roll range."""
 NOT_LISTED_NOW = "not searchable on the trade site right now"
 """1.0.8.6: a rolled choice ('Grants Lesser Impact Affinity(…)') whose words the downloaded
 stat list doesn't have: never guessed, left unticked (Update trade data may bring it)."""
@@ -918,29 +946,66 @@ def fixed_line(item: Item, mod, stat) -> bool:
 MANUAL_NOTE = "matched by you"
 
 
+def _own_section(item: Item) -> str:
+    """The section of an item's own mods (not its implicits, runes or enchants)."""
+    return "Map mods" if item.waystone_tier else "Mods"
+
+
+def _unrevealed_rows(item: Item, stats: TradeStats | None) -> list[StatRow]:
+    """An item's unrevealed (desecrated) mods as one row with their number, ticked: at least
+    that many, by the trade site's own count. Beside other mods, revealed or ordinary, also how
+    many are prefixes and how many suffixes, unticked: which of the two is still hidden then
+    differs between copies."""
+    rows = []
+    others = any(not m.unrevealed and m.kind not in SECTION_OF_KIND for m in item.mods)
+    for which, name in (("all", ""), ("prefix", "Prefix "), ("suffix", "Suffix ")):
+        count = item.unrevealed_count(None if which == "all" else which)
+        if not count or (which != "all" and not others):
+            continue
+        stat_id = stats.unrevealed_id(which) if stats else None
+        on = which == "all" and stat_id is not None
+        rows.append(StatRow(
+            f"unrevealed:{which}", _own_section(item),
+            f"{count} Unrevealed {name}Modifier{'s' if count > 1 else ''}", count, str(count),
+            count, enabled=on, default_on=on, kinds=("Desecrated",), stat_id=stat_id,
+            note=NOT_LISTED_NOW if stats and stat_id is None else ""))
+    return rows
+
+
+def _one_mod(item: Item) -> list[tuple[int, list[StatLine]]]:
+    """(the first mod's index, the lines) of what may be one mod: a mod with a "{ … }" header
+    is; lines without one, each parsed as a mod of its own, together with their neighbours of
+    the same kind (TradeStats.mod_lines then joins only what the site has word for word)."""
+    out: list[tuple[int, list[StatLine]]] = []
+    last = None
+    for index, mod in enumerate(item.mods):
+        same = (mod.kind, mod.origin) if mod.header is None else None
+        if mod.unrevealed:
+            last = None
+            continue
+        if same is not None and same == last:
+            out[-1][1].extend(mod.stats)
+        else:
+            out.append((index, list(mod.stats)))
+        last = same
+    return out
+
+
 def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[StatRow]:
     uses_line = default_rules().uses_remaining
     merged: dict[tuple[str, str], list[_Line]] = {}
     order: list[tuple[str, str]] = []
-    tails: dict[int, str] = {}
-    """id(line) -> the text of the lines after it that are the rest of its stat's
-    multi-line site text (1.0.9.3): shown on its row, not as rows of their own."""
-    for m_index, mod in enumerate(item.mods):
-        section = SECTION_OF_KIND.get(mod.kind, "Map mods" if item.waystone_tier else "Mods")
-        skip = 0
-        for s_index, stat in enumerate(mod.stats):
-            if skip:
-                skip -= 1
-                continue
-            if item.uses_remaining is not None and uses_line.fullmatch(stat.text):
-                continue   # '10 uses remaining' is the Uses Remaining row
+    # unrevealed mods are counted in rows of their own (_unrevealed_rows)
+    for m_index, lines in _one_mod(item):
+        mod = item.mods[m_index]
+        section = SECTION_OF_KIND.get(mod.kind, _own_section(item))
+        lines = [s for s in lines   # '10 uses remaining' is the Uses Remaining row
+                 if item.uses_remaining is None or not uses_line.fullmatch(s.text)]
+        for s_index, stat in (stats.mod_lines(lines, mod.kind, item.item_class,
+                                              exact=mod.header is None)
+                              if stats else enumerate(lines)):
             match = (stats.match(stat.template, mod.kind, item.item_class, stat.values)
                      if stats else None)
-            if match and not match.ambiguous:
-                following = mod.stats[s_index + 1:]
-                skip = stats.continued_lines(match.id, [s.template for s in following])
-                if skip:
-                    tails[id(stat)] = " ".join(s.text for s in following[:skip])
             key = (section, match.id) if match else (section, f"mod:{m_index}:{s_index}")
             if key not in merged:
                 merged[key] = []
@@ -957,22 +1022,31 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         value = _num(sum(values)) if values else None
         if len(lines) == 1:
             text = first.stat.text
-            if id(first.stat) in tails:   # its stat's second line, as the game shows it
-                text += " " + tails[id(first.stat)]
         else:   # same stat from several mods: the summed line
             text = fill_template(first.stat.template,
                          [sum(l.stat.values[i] for l in lines if len(l.stat.values) > i)
                           for i in range(len(first.stat.values))])
         # a negative value is a drawback (decided by the maintainer 2026-12-06): unticked, and a
         # maximum slightly above it, so a search finds items at least as bad
-        negative = value is not None and value < 0
+        # 1.0.17: a value that can roll negative or positive ('-15(-40-+40)% to Fire
+        # Resistance', '10(25--25)% reduced Rarity') is only a bad roll of a good stat: its
+        # minimum is slightly below the item, on the site's scale
+        either_sign = bool(value is not None and any(l.stat.either_sign for l in lines) and not (
+            first.match and stats.rules.is_lower_better(first.match.id)))
+        turned = bool(first.match and first.match.negate)
+        negative = value is not None and (-value if either_sign and turned else value) < 0
         # A range written high-to-low ("30(35-30)% reduced Flask Charges") is how the game
         # prints a negative stat. On a waystone such a line is a drawback for the player, so
         # lower is better; elsewhere (relics: "Traps deal 5(7-5)% reduced Damage") the reduction
         # is the bonus and a higher value is better.
         lower_is_better = negative or (item.waystone_tier is not None and any(
             r is not None and r[0] > r[1] for l in lines for r in l.stat.ranges))
-        low, high = _bounds(value, lower_is_better, _is_waystone(item))
+        if either_sign:
+            on_site = -value if turned else value
+            worse = on_site if _is_waystone(item) else worse_roll(on_site)
+            low, high = (None, -worse) if turned else (worse, None)
+        else:
+            low, high = _bounds(value, lower_is_better, _is_waystone(item))
         value_text = ""
         if first.match is not None and first.match.value_slots is not None:
             value_text = _fmt(value) if value is not None else ""
@@ -1001,14 +1075,20 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         default_on = (mods_ticked and section not in UNTICKED_SECTIONS
                       and (not negative or bonus)
                       and not fixed_value)   # a unique's fixed line adds nothing to its name
-        unverified = bool(match and (not match.verified or match.ambiguous))
+        # 1.0.16.42: several ids under one and the same text, or worded for one and for more:
+        # "at least 1 of these" finds just what the line says, so there is nothing to note
+        same = bool(match and match.ambiguous
+                    and (match.family or len(set(match.texts)) == 1))
+        unverified = bool(match and not same and (not match.verified or match.ambiguous))
         single = len(lines) == 1
-        off_site = bool(not searchable and stats and single and stats.not_on_site(
+        listed = bool(not searchable and stats and single
+                      and stats.knows_words(first.stat.template))
+        off_site = bool(not searchable and stats and single and not listed and stats.not_on_site(
             first.stat.template, first.mod.kind, item.item_class))
         if match and match.rule == "manual":
             note = MANUAL_NOTE
         elif match and match.ambiguous:
-            note = f"any of {len(match.ids)} stats, unverified"
+            note = "" if same else SIMILAR
         else:
             note = "unverified match" if unverified else ""
         not_listed = single and first.stat.rolled_choice   # a choice of words, 1.0.8.2
@@ -1021,17 +1101,27 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
                                         and stats.missing_from_list(
                                             first.stat.template, first.mod.kind,
                                             item.item_class))
-        fixed_unique = bool(not searchable and not off_site and stats and single
-                            and not not_listed and item.rarity == "Unique" and item.name
-                            and not any_fit(stats, first.stat.template, first.mod.kind,
-                                            item.item_class))
+        no_stat = bool(not searchable and not off_site and stats and single
+                       and not not_listed and not listed and item.rarity == "Unique" and item.name
+                       and not any_fit(stats, first.stat.template, first.mod.kind,
+                                       item.item_class))
+        fixed_unique = bool(no_stat and first.mod.kind in FIXED_KINDS and always_there(
+            item.name, first.stat.text) and all(
+            r is None for s in first.mod.stats for r in s.ranges))
         if not searchable:
-            note = ("" if not stats else NOT_ON_SITE if off_site
+            note = ("" if not stats else UNREAD if any(l.stat.unread for l in lines)
+                    else CANT_SEARCH if off_site
                     else NOT_LISTED_NOW if not_listed
-                    else FIXED_UNIQUE if fixed_unique else NO_MATCH)
+                    else FIXED_UNIQUE if fixed_unique else CANT_SEARCH if no_stat
+                    else NO_MATCH)
+            if note in (CANT_SEARCH, FIXED_UNIQUE, UNREAD):   # 1.0.16.45: no boxes nobody can use
+                low = high = None
         negate = bool(match and match.negate)
-        searched_as = ""
-        if negate and value is not None and not match.ambiguous:
+        searched_as = exact_line = ""
+        if match and match.named and single:   # 1.0.16.45: worth a lot, so ticked
+            searched_as = match.text.replace("#", stats.rules.named_numbers["any"], 1)
+            exact_line, default_on = first.stat.text, mods_ticked
+        if negate and value is not None and (not match.ambiguous or either_sign):
             # 1.0.6.6 (the maintainer's "Require 4 fewer enemies to be Surrounded"): a line the
             # site words the other way ('fewer' / 'reduced' / 'less' ...) is searched with its
             # value negated and the bounds turned round: max -4 and no min (the same search
@@ -1058,7 +1148,8 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
             values=tuple(first.stat.values) if single else (),
             kind=first.mod.kind if single else "", not_on_site=off_site,
             family=bool(match and match.family), fixed_unique=fixed_unique,
-            fixed_value=fixed_value, searched_as=searched_as))
+            fixed_value=fixed_value, searched_as=searched_as, exact_line=exact_line,
+            either_sign=either_sign))
     return rows
 
 
@@ -1127,7 +1218,7 @@ def site_totals(item: Item, stats: TradeStats) -> tuple[dict[str, float], dict[s
             parts[p["attribute"]["total"]] * p["attribute"]["per_point"]
             if p.get("attribute") else 0)) for p in stats.rules.pseudo}
     return (sums(rows), sums(own),
-            not any(r.note == NO_MATCH and r.value is not None for r in own))
+            not any(r.note in (NO_MATCH, UNREAD) and r.value is not None for r in own))
 
 
 def _pseudo_rows(rows: list[StatRow], stats: TradeStats, ticked: bool,
@@ -1171,7 +1262,10 @@ def _pseudo_rows(rows: list[StatRow], stats: TradeStats, ticked: bool,
         # negative totals count on the site too (verified 2026-12-06); a negative total is a
         # drawback: unticked, a maximum, and its lines keep their own defaults
         negative = total < 0
-        low, high = _bounds(total, negative, exact)
+        # 1.0.17: below zero only by rolls that can be negative or positive: a minimum
+        swing = any(r.either_sign and r.stat_text in terms for r in rows)
+        low, high = ((worse_roll(total), None) if swing and not exact
+                     else _bounds(total, negative and not swing, exact))
         all_fixed = all(fixed.get(text, False) for text, _ in parts)   # fix/unknown-stat:
         on = lead and ticked and not negative and not all_fixed   # a unique's fixed lines
         out.append(StatRow(f"pseudo:{p['id']}", "Pseudo", fill_template(p["label"], [total]),
@@ -1295,7 +1389,7 @@ def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
             rows.append(StatRow(f"way:{key}", "Waystone", label, value, _fmt(value), low,
                                 enabled=group_key is not None,
                                 filter=("map_filters", group_key) if group_key else None,
-                                note="" if group_key else NOT_ON_SITE,
+                                note="" if group_key else CANT_SEARCH,
                                 step=_step(value)))
     if item.uses_remaining is not None:
         rows.append(StatRow("uses", "Tablet", "Uses Remaining", item.uses_remaining,
@@ -1315,11 +1409,12 @@ def build_price_view(item: Item, exchange: ExchangeMatch | str | None = None,
         view.totals[runes].cover(mod_rows)
     totals = view.totals[runes].rows if stats else []
     view.unrecognised = list(item.unrecognised)
-    unknown = [StatRow(f"unrec:{i}", NOT_RECOGNISED, line, note="not recognised")
+    unknown = [StatRow(f"unrec:{i}", NOT_RECOGNISED, without_ranges(line), note=UNREAD)
                for i, line in enumerate(view.unrecognised)]
-    if unknown:
+    view.unread = any(r.note == UNREAD for r in mod_rows)
+    if unknown or view.unread:
         view.notes.append(UNRECOGNISED_NOTE)
-    view.rows = totals + rows + mod_rows + unknown
+    view.rows = totals + rows + mod_rows + _unrevealed_rows(item, stats) + unknown
     view.rows.sort(key=lambda r: SECTION_ORDER.index(r.section))   # stable within sections
     return view
 

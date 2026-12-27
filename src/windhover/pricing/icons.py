@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .http import ALLOWED_HOSTS, PICTURE_HOSTS, HttpError, Transport
+from .http import ALLOWED_HOSTS, PICTURE_HOSTS, HttpError, Transport, project_agent
 from .prices import PRICING_FILE
 from .ratelimit import (UNKNOWN_RESTRICTION, RateLimited, RateLimiter, parse_limit_text,
                         parse_retry_after)
@@ -205,7 +205,7 @@ class IconLoader:
             raise IconError("pictures from this host aren't loaded here")
         if self._pictures is None:
             self._pictures = self._picture_transport()
-        headers = {"User-Agent": self.user_agent(), "Accept": "image/png"}
+        headers = {"User-Agent": project_agent(), "Accept": "image/png"}
         with self._picture_lock:   # one at a time
             wait = self._picture_blocked_until - self.clock()
             if wait > 0:

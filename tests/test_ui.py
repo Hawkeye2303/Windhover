@@ -604,6 +604,9 @@ class PriceCheckTests(UiTestCase):
     def ready(self, hovered="rare_ring"):
         from tests.test_hotkeys import GAME
         app = self.make_app()
+        # the two screen readers off (on in a new install since 1.0.16.26: a press that copies
+        # nothing goes on to the picture first; tests/test_ritual.py, test_runeshape_ui.py)
+        app.settings.ritual_read = app.settings.runeshape_read = False
         waiter = app.copy_waiter()
         waiter._clock = lambda: self.now
         app.hotkeys.manager._clock = lambda: self.now     # the 1 s repeat guard, too
@@ -1375,10 +1378,10 @@ class PriceWindowTests(UiTestCase):
         w = self.window("rare_helmet")
         rarity = self.row(w, "18% increased Rarity of Items found")
         self.assertTrue(rarity.box.isEnabled())
-        self.assertIn("any of 3 stats, unverified", rarity.text.text())
-        tip = rarity.text.toolTip()
-        self.assertIn("at least 1 of these", tip)
-        self.assertNotIn("for one", tip)   # not a count family
+        # 1.0.16.42: three stats with the same text: nothing to tell the player
+        self.assertNotIn("similar", rarity.text.text())
+        self.assertNotIn("similar", rarity.text.toolTip())
+        self.assertNotIn("nverified", rarity.text.text() + rarity.text.toolTip())
         # the tablets' gold line: saved listings pick the "(Gold Piles)" stat
         gold = self.row(self.window("rare_irradiated_tablet"), "25% increased Gold found in Map")
         self.assertNotIn("any of", gold.text.text())
@@ -1388,9 +1391,10 @@ class PriceWindowTests(UiTestCase):
         from tests.test_stat_rules import OVERSEER
         w = self.window(text=OVERSEER.replace("{count}", "2(1-2)"))
         row = self.row(w, "Map contains 2 additional Strongboxes")
-        self.assertIn("any of 2 stats, unverified", row.text.text())
+        self.assertNotIn("similar", row.text.text())
         tip = row.text.toolTip()
-        self.assertIn("worded for one", tip)
+        self.assertIn("separate entries for one", tip)
+        self.assertNotIn("nverified", row.text.text() + tip)
         self.assertIn("Map contains an additional Strongbox", tip)
 
     def test_tier_and_kind_badges(self):

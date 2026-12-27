@@ -70,7 +70,7 @@ class HonestWordingTests(unittest.TestCase):
             for pattern in FORBIDDEN:
                 with self.subTest(where=name, pattern=pattern):
                     self.assertIsNone(re.search(pattern, text, re.IGNORECASE))
-        self.assertIn("The screen only with the Runeshape option on", self.readme)
+        self.assertIn("One picture of the game window, only for the Ritual and Runeshape prices.", self.readme)
 
     def test_the_pages_carry_the_same_note(self):
         from windhover import APP_NAME
@@ -90,7 +90,8 @@ class HonestWordingTests(unittest.TestCase):
     def test_the_setup_no_longer_says_it_never_reads_the_screen(self):
         from windhover.ui import first_setup
         self.assertNotIn("network traffic or your screen", first_setup.RULES)
-        self.assertIn("Runeshape option", first_setup.RULES)
+        self.assertIn("takes one picture of the game window on a press of the price key with no "
+                      "item under the mouse", first_setup.RULES)
 
     def reads(self, title: str) -> str:
         """An entry as a player reads it: its verdict, summary and full text."""
@@ -163,9 +164,12 @@ class HonestWordingTests(unittest.TestCase):
         from windhover.ui.pages import reads
         screen = next(text for _part, rows in reads.READS for title, _v, _a, text in rows
                       if title == "Screen")
-        self.assertIn("where the Runeshape panel is", screen)
+        self.assertIn("where the Ritual window and the Runeshape panel are", screen)
         self.assertIn("<b>one</b> picture", screen)
         self.assertIn("paper in that same picture is checked", screen)
+        self.assertIn("an update never turns them on", screen)
+        self.assertIn("never sent anywhere", screen)
+        self.assertIn("Save panel pictures", screen)          # the box's name in Settings
 
 
 if __name__ == "__main__":

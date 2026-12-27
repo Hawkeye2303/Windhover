@@ -14,13 +14,12 @@ from unittest import mock
 
 import tests
 from windhover import APP_NAME, APP_VERSION, ed25519, updater
-from windhover.pricing.http import (ALLOWED_HOSTS, NAME_SOURCE_HOSTS, PICTURE_HOSTS,
+from windhover.pricing.http import (project_agent, ALLOWED_HOSTS, NAME_SOURCE_HOSTS, PICTURE_HOSTS,
                                     UPDATE_HOSTS, HttpError, HttpResponse, check_request)
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "windhover"
 SEED = bytes(range(32))                      # a test key, never the release key
 PUBLIC = ed25519.public_key(SEED).hex()
-CONTACT = "someone@example.com"
 SLUG = "owner/app"
 NEXT = "9.8.7"
 
@@ -200,7 +199,7 @@ class VersionTests(unittest.TestCase):
 class LatestReleaseTests(unittest.TestCase):
     def check(self, routes):
         via = FakeGitHub(routes)
-        return updater.latest_release(SLUG, CONTACT, via), via
+        return updater.latest_release(SLUG, via), via
 
     def test_one_request_with_the_honest_user_agent(self):
         release, via = self.check(routes_for())
@@ -211,14 +210,10 @@ class LatestReleaseTests(unittest.TestCase):
         url, headers = via.requests[0]
         self.assertEqual(url, f"https://api.github.com/repos/{SLUG}/releases/latest")
         self.assertIn(APP_VERSION, headers["User-Agent"])
-        self.assertIn(CONTACT, headers["User-Agent"])
+        # 1.0.16.43: the project's page, never the contact set in Settings
+        self.assertEqual(headers["User-Agent"], project_agent())
         self.assertNotIn("Mozilla", headers["User-Agent"])
         self.assertNotIn("Cookie", headers)
-
-    def test_without_a_contact_the_tool_and_version_are_sent(self):
-        via = FakeGitHub(routes_for())
-        updater.latest_release(SLUG, "", via)
-        self.assertIn(APP_VERSION, via.requests[0][1]["User-Agent"])
 
     def test_private_or_missing_repository(self):
         api = updater.API.format(slug=SLUG)
@@ -270,8 +265,8 @@ class DownloadTests(unittest.TestCase):
 
     def get(self, routes, **kw):
         via = FakeGitHub(routes)
-        release = updater.latest_release(SLUG, CONTACT, via)
-        return updater.download(release, self.folder, CONTACT, via, **kw), via
+        release = updater.latest_release(SLUG, via)
+        return updater.download(release, self.folder, via, **kw), via
 
     def test_checked_download_through_redirects(self):
         seen = []
@@ -459,19 +454,19 @@ class PeriodicCheckTests(unittest.TestCase):
     def test_the_etag_makes_an_unchanged_answer_a_304(self):
         first = answer(200, github_release(), {"ETag": 'W/"abc123"'})
         via = FakeGitHub({self.API: first})
-        got = updater.check_latest(SLUG, CONTACT, via)
+        got = updater.check_latest(SLUG, via)
         self.assertEqual((got.release.version, got.etag, got.not_modified),
                          (NEXT, 'W/"abc123"', False))
         self.assertNotIn("If-None-Match", via.requests[0][1])   # nothing to compare yet
         via.routes[self.API] = answer(304)
-        again = updater.check_latest(SLUG, CONTACT, via, got.etag)
+        again = updater.check_latest(SLUG, via, got.etag)
         self.assertEqual(via.requests[1][1]["If-None-Match"], 'W/"abc123"')
         self.assertEqual((again.release, again.etag, again.not_modified),
                          (None, 'W/"abc123"', True))
 
     def test_an_odd_etag_is_never_sent(self):
         via = FakeGitHub({self.API: answer(200, github_release(), {"ETag": "no quotes\r\n"})})
-        got = updater.check_latest(SLUG, CONTACT, via, 'bad\r\nX-Evil: 1')
+        got = updater.check_latest(SLUG, via, 'bad\r\nX-Evil: 1')
         self.assertNotIn("If-None-Match", via.requests[0][1])
         self.assertEqual(got.etag, "")
 
@@ -485,12 +480,12 @@ class PeriodicCheckTests(unittest.TestCase):
             with self.subTest(response.status):
                 via = FakeGitHub({self.API: response})
                 with self.assertRaises(updater.UpdateError) as caught:
-                    updater.check_latest(SLUG, CONTACT, via, now=now)
+                    updater.check_latest(SLUG, via, now=now)
                 self.assertEqual(caught.exception.retry_at, retry_at)
                 self.assertEqual(len(via.requests), 1)   # never retried here
         via = FakeGitHub({self.API: HttpError("network error: offline")})
         with self.assertRaises(updater.UpdateError) as caught:
-            updater.check_latest(SLUG, CONTACT, via)
+            updater.check_latest(SLUG, via)
         self.assertIsNone(caught.exception.retry_at)   # the next turn, no wait of its own
 
 

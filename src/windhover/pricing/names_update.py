@@ -28,7 +28,8 @@ Steps, as the tool always did them:
 Existing names are kept, except an id that never traded whose name RePoE gives to an id
 that does (the wiki still lists some old ids).
 
-Network rules: every request carries the tool's User-Agent with the contact from Settings,
+Network rules: every request carries the tool's User-Agent (the contact from Settings for GGG's
+exchange hours only, the project's page for the wiki and RePoE),
 goes through pricing/http.py with the extra hosts NAME_SOURCE_HOSTS (only this module
 builds such a transport), is paced by a rate limiter and never retried.
 """
@@ -45,7 +46,7 @@ from urllib.parse import urlencode
 
 from .exchange_ids import ExchangeIds
 from .http import (ALLOWED_HOSTS, NAME_SOURCE_HOSTS, PICTURE_HOSTS, TIMEOUT_SECONDS,
-                   HttpError, Transport, UrllibTransport)
+                   HttpError, Transport, UrllibTransport, agent_for)
 from .ratelimit import RateLimited, RateLimiter, parse_limit_text
 
 EXCHANGE_FOLDERS = ("Metadata/Items/Currency/", "Metadata/Items/SoulCores/",
@@ -78,6 +79,7 @@ PACE = "1:1:0"
 """One request every 2 s per host (with the limiter's margin), like the tool's pace."""
 MAX_WAIT = 8.0
 NAMES_TIMEOUT = 60.0
+ITEM_DATA_BYTES = 12_000_000
 """RePoE's list is ~8 MB: a longer timeout than the price requests' 15 s."""
 
 
@@ -98,6 +100,12 @@ def pictures_transport() -> UrllibTransport:
     """The only transport that may fetch RePoE's pictures (PICTURE_HOSTS): the icon loader's,
     used for the Build page's "Load pictures" click only (tests/test_pricing_rules.py)."""
     return UrllibTransport(TIMEOUT_SECONDS, PICTURE_HOSTS)
+
+
+def item_data_transport() -> UrllibTransport:
+    """The only transport of "Update item data" (ritual/item_data.py): RePoE's list of uniques
+    and its pictures, nothing larger than ITEM_DATA_BYTES."""
+    return UrllibTransport(NAMES_TIMEOUT, PICTURE_HOSTS, ITEM_DATA_BYTES)
 
 
 def picture_url(art_path: object) -> str:
@@ -306,6 +314,10 @@ class UpdateResult:
         """Names of ids that had none before (or a different one), sorted."""
         return sorted({n for i, n in self.data["names"].items() if self.before.get(i) != n})
 
+    def brief(self) -> str:
+        """For a player: what is new, and what went wrong."""
+        return "\n".join([self.summary().split("\n")[0], *self.problems])
+
     def summary(self) -> str:
         """A few lines for the user (Settings, the price window)."""
         names, new = self.data["names"], self.new_names
@@ -372,7 +384,7 @@ class NameUpdate:
             self.limiter.acquire(kind, MAX_WAIT, sleep=self.sleep)
         except RateLimited as exc:
             raise HttpError(f"{kind}: {exc}") from exc
-        resp = self.transport.send("GET", url, {"User-Agent": self.user_agent(),
+        resp = self.transport.send("GET", url, {"User-Agent": agent_for(url, self.user_agent),
                                                 "Accept": "application/json"}, None)
         self.limiter.update(kind, resp.status, resp.headers)
         if resp.status != 200:

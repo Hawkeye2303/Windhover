@@ -332,7 +332,10 @@ class SettingsTests(unittest.TestCase):
     def test_broken_file_falls_back_to_defaults(self):
         self.path.parent.mkdir(parents=True)
         self.path.write_text("{not json")
-        self.assertEqual(Settings.load(self.path), Settings())
+        self.assertEqual(Settings.load(self.path), self.DEFAULTS)
+
+    DEFAULTS = Settings(runeshape_read=False, ritual_read=False)
+    """Of settings that were there but can't be read: the screen reading stays off."""
 
     def user_settings(self):
         s = Settings(trade_contact="me@example.com", league="Conquerors of Wraeclast",
@@ -381,7 +384,7 @@ class SettingsTests(unittest.TestCase):
         self.path.write_text("{not json")
         side.write_text("[]")
         loaded = Settings.load(self.path)
-        self.assertEqual(loaded, Settings())
+        self.assertEqual(loaded, self.DEFAULTS)
         loaded.save(self.path)        # the defaults are saved, but neither damaged file is lost
         names = sorted(p.name for p in self.path.parent.iterdir())
         self.assertTrue(any(n.startswith("settings.json.broken-") for n in names), names)

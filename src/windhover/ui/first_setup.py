@@ -1,9 +1,11 @@
 """The first-start setup (v0.79.20, the first-install test; replaces the first-start notice of
-v0.74.0): seven steps in one window, each skippable, and the whole setup too.
+v0.74.0): nine steps in one window, each skippable, and the whole setup too.
 
   a. Welcome: what this tool is, and the rules in two sentences.
-  b. Game data: "Download trade data and item names" with progress; nothing is downloaded
-     without that click (the app's own Update trade data, then Update item names).
+  b. Game data: "Update everything" with progress; nothing is downloaded without that click
+     (Settings → Game data's own button, ui/update_everything.py).
+  b2. Prices in Ritual and Runeshape (1.0.16.26): the two screen settings, on in a new install,
+     and what they do, in plain words.
   c. League: picked from the list the download brought (before it: the leagues the app
      knows).
   d. Character names: suggested from Client.txt's level-up lines (kept in memory only: they
@@ -43,9 +45,9 @@ from .hotkey_lines import TOOL_LINES
 from .pages.reads import TRADE_SITE_NOTE
 from .widgets import DropDown, restore
 
-STEPS = ("Welcome", "Game data", "League", "The game's log", "Character names",
-         "Path of Building", "Your tools", "Done")
-WELCOME, GAME_DATA, LEAGUE, CLIENT_TXT, CHARACTERS, POB, TOOLS, DONE = range(len(STEPS))
+STEPS = ("Welcome", "Game data", "Ritual and Runeshape", "League", "The game's log",
+         "Character names", "Path of Building", "Your tools", "Done")
+WELCOME, GAME_DATA, SCREEN, LEAGUE, CLIENT_TXT, CHARACTERS, POB, TOOLS, DONE = range(len(STEPS))
 """The game's log (Client.txt) step: 1.0.0.1, a player's log wasn't found."""
 SIZE = (760, 580)
 MIN_SIZE = (660, 480)
@@ -56,20 +58,25 @@ WHAT = ("{app} runs beside Path of Exile 2: it tracks your maps and sessions fro
         "log, checks prices on the trade site, compares items with your Path of Building "
         "build, keeps search regexes for the game's search boxes and shows currency "
         "exchange rates.").format(app=APP_NAME)
-RULES = ("{app} never reads the game's memory or its network traffic, nor your screen unless "
-         "you turn on the Runeshape option (Settings → Hotkeys). It reads the game's log file, "
-         "reads the clipboard only right after your own key press, contacts websites when you "
+RULES = ("{app} never reads the game's memory or its network traffic. It reads the game's log "
+         "file, reads the clipboard only right after your own key press, takes one picture of "
+         "the game window on a press of the price key with no item under the mouse (the step "
+         "after next turns that off), contacts websites when you "
          "ask it to and looks for a new version on GitHub by itself (About turns that off); "
          "the page "
          "“What this tool reads” lists every file, key and website.").format(app=APP_NAME)
-DOWNLOAD = "Download trade data and item names"
-DOWNLOAD_LINE = ("Downloads the trade site's lists and the item names, waiting for the sites' "
-                 "limits: about a minute.")
-DOWNLOAD_HOSTS = ("From www.pathofexile.com (the trade site's five public lists), "
-                  "web.poecdn.com (GGG's recent exchange hours), www.poe2wiki.net and "
-                  "repoe-fork.github.io (item names). Each request names this tool and its "
-                  "contact. What this tool reads lists every host.")
+DOWNLOAD = "Update everything"
+DOWNLOAD_LINE = "About a minute. Later: Settings → Game data."
+DOWNLOAD_HOSTS = ("From www.pathofexile.com (the trade site's public lists), web.poecdn.com "
+                  "(GGG's recent exchange hours), www.poe2wiki.net and repoe-fork.github.io "
+                  "(names, and pictures of new items). Each request names this tool and a "
+                  "contact: the one in Settings for GGG, the project's page for the others. "
+                  "What this tool reads lists every host.")
 """Step 2's one grey line and its tooltip (v0.79.24, the maintainer's retest)."""
+SCREEN_HOW = ("When you press the price key with no item under the mouse, {app} takes one picture "
+              "of the game window. It stays in memory and is never sent anywhere.").format(
+                  app=APP_NAME)
+"""The same words in the setup and in the note to players from before (ui/screen_note.py)."""
 WAITING = "Waiting for the trade data…"
 READY_TITLE = f"{APP_NAME} is ready"
 READY_TEXT = "Click here to set it up."
@@ -124,8 +131,6 @@ class SetupWindow(QWidget):
         self.app = app
         theme.apply_app(QApplication.instance())
         self.setObjectName("mainRoot")
-        self._mine = False          # this window started the download now running
-        self._names_seen = False    # ... and its item names ran
         self._trade_running = app.trade_data_task.running
         self.window_theme = themes.get(app.settings.theme_main, themes.DEFAULT_MAIN)
         t = self.window_theme
@@ -149,7 +154,8 @@ class SetupWindow(QWidget):
         self.back.clicked.connect(lambda: self.go(self.stack.currentIndex() - 1))
         self.next.clicked.connect(self._next)
 
-        for build in (self._welcome, self._game_data, self._league, self._client_txt,
+        for build in (self._welcome, self._game_data, self._screen, self._league,
+                      self._client_txt,
                       self._characters, self._pob, self._tools, self._done):
             self.stack.addWidget(self._page(build()))
 
@@ -169,8 +175,7 @@ class SetupWindow(QWidget):
         layout.addWidget(kit.divider())
         layout.addLayout(foot)
 
-        for task in (app.trade_data_task, app.names_task):
-            task.changed.connect(self._download_changed)
+        app.update_everything.changed.connect(self._download_changed)
         self.go(WELCOME)
 
     # ---- the frame ----
@@ -215,7 +220,7 @@ class SetupWindow(QWidget):
         self.title.setText(STEPS[index])
         self.back.setEnabled(index > 0)
         self.later.setVisible(index != DONE)
-        {LEAGUE: self._enter_league, CLIENT_TXT: self._enter_client_txt,
+        {SCREEN: self._enter_screen, LEAGUE: self._enter_league, CLIENT_TXT: self._enter_client_txt,
          CHARACTERS: self._enter_characters,
          POB: self._enter_pob, TOOLS: self._enter_tools, DONE: self._enter_done,
          GAME_DATA: self._download_changed}.get(index, lambda: None)()
@@ -225,8 +230,8 @@ class SetupWindow(QWidget):
         """Whether a step has what it is for: then the main button reads Next (and applies
         it), else Skip (and changes nothing)."""
         if index == GAME_DATA:
-            trade, names = self.app.trade_data_task, self.app.names_task
-            return bool(trade.running or names.running or trade.ok or names.ok
+            run = self.app.update_everything
+            return bool(run.running or run.ok or self.app.trade_data_task.ok
                         or self.app.site_leagues() is not None)
         if index == LEAGUE:
             return bool(self.league.currentText())
@@ -238,7 +243,7 @@ class SetupWindow(QWidget):
         if index == POB:
             folder = self.app.settings.resolve_pob_folder()
             return folder is not None and folder.is_dir()
-        return True   # Welcome and Your tools: nothing to fill in
+        return True   # Welcome, the two boxes and Your tools: nothing to fill in
 
     def update_main_button(self) -> None:
         index = self.stack.currentIndex()
@@ -247,7 +252,7 @@ class SetupWindow(QWidget):
     def _next(self) -> None:
         index = self.stack.currentIndex()
         if self.next.text() == NEXT:   # Skip goes on without changing anything
-            {LEAGUE: self._apply_league, CHARACTERS: self._apply_characters,
+            {SCREEN: self._apply_screen, LEAGUE: self._apply_league, CHARACTERS: self._apply_characters,
              TOOLS: self._apply_tools}.get(index, lambda: None)()
         if index == DONE:
             self.close()
@@ -311,7 +316,7 @@ class SetupWindow(QWidget):
         self.download.clicked.connect(self._start_download)
         self.download_progress = QProgressBar(minimum=0, maximum=1000, textVisible=False)
         self.download_cancel = kit.button("Cancel")
-        self.download_cancel.clicked.connect(self.app.cancel_game_data_download)
+        self.download_cancel.clicked.connect(self.app.update_everything.cancel)
         self.download_status = kit.text("", "muted", "small", wrap=True)
         row = kit.hbox(self.download, spacing=10)
         row.addWidget(self.download_progress, 1)
@@ -319,53 +324,74 @@ class SetupWindow(QWidget):
         where = self._words(DOWNLOAD_LINE, "help", "small")
         where.setToolTip(DOWNLOAD_HOSTS)
         return self._column(
-            self._words("Price checks need the trade site's lists (stats, item types, "
-                        "leagues) and the names of the exchange's items. Nothing is "
-                        "downloaded until you click; you can go on to the next steps while "
-                        "it runs."),
+            self._words("Price checks need the current mods, item types, leagues and item names. "
+                        "Nothing is downloaded until you click, and you can go on while it "
+                        "runs."),
             where, row, self.download_status)
 
     def _start_download(self) -> None:
-        problem = self.app.start_game_data_download()
+        problem = self.app.update_everything.start()
         if problem:
             self._status(problem, False)
-            return
-        self._mine, self._names_seen = True, False
-        self._download_changed()
 
     def _download_changed(self) -> None:
-        """The app's download (v0.79.24) changed: progress, the result once both ended, and
-        the League step's list when the trade data has arrived."""
-        trade, names = self.app.trade_data_task, self.app.names_task
-        running = self.app.game_data_running
-        if names.running:
-            self._names_seen = True
+        """Update everything changed: progress, its result, and the League step's list when the
+        trade data has arrived."""
+        run, trade = self.app.update_everything, self.app.trade_data_task
         if self._trade_running and not trade.running:
             self._fill_league()   # the trade site's list arrived (or the update ended)
         self._trade_running = trade.running
-        if self._mine and not running:
-            self._mine = False
-            texts = [trade.text] + ([names.text] if self._names_seen else [])
-            problem = self.app.game_data_problem
-            ok = bool(trade.ok) and self._names_seen and bool(names.ok)
-            text = " ".join(t for t in [*texts, problem] if t)
-            self._status(f"Done: {text}" if ok else text, ok)
-        self.download.setEnabled(not (trade.running or names.running))
-        self.download_progress.setVisible(running)
-        self.download_cancel.setVisible(running)
-        fraction = (trade.fraction * 0.5 if trade.running
-                    else 0.5 + names.fraction * 0.5 if running else 1.0)
-        self.download_progress.setValue(int(fraction * 1000))
-        if running:
-            busy = trade if trade.running else names
-            step = "Trade data" if trade.running else "Item names"
-            self._status(f"{step}: {busy.text or 'starting…'}", None)
+        self.download.setEnabled(not run.running)
+        self.download_progress.setVisible(run.running)
+        self.download_cancel.setVisible(run.running)
+        self.download_progress.setValue(int(run.fraction * 1000))
+        self._status(run.text, None if run.running else run.ok)
         self.update_main_button()
 
     def _status(self, text: str, ok: bool | None) -> None:
         kit.set_prop(self.download_status, "role",
                      {True: "ok", False: "error", None: "muted"}[ok])
         self.download_status.setText(text)
+
+    # ---- b2. prices in Ritual and Runeshape ----
+
+    def _screen(self) -> QWidget:
+        self.ritual_read = QCheckBox("Read the Ritual window")
+        self.runeshape_read = QCheckBox("Read the Runeshape panel")
+        for box in (self.ritual_read, self.runeshape_read):
+            kit.font_role(box, "body")
+        self.runeshape_problem = self._words("", "warn", "small")
+        self.screen_intro, self.screen_how = self._words(""), self._words(SCREEN_HOW)
+        return self._column(
+            self.screen_intro,
+            self.screen_how,
+            kit.vbox(self.ritual_read, self._words(
+                "Prices on the items in Ritual's Favours window. Uniques are estimates from "
+                "poe.ninja.", "help", "small"), spacing=2),
+            kit.vbox(self.runeshape_read, self._words(
+                "Prices beside the rewards of a Runeshape remnant.", "help", "small"),
+                self.runeshape_problem, spacing=2),
+            self._words("Only on that key press, and only while the game is in front. Settings → "
+                        "Hotkeys has both boxes. Only “Save panel pictures” there, off unless "
+                        "you tick it, keeps pictures on this PC.", "muted", "small"))
+
+    def _enter_screen(self) -> None:
+        from ..screen import ocr
+        self.ritual_read.setChecked(self.app.settings.ritual_read)
+        self.runeshape_read.setChecked(self.app.settings.runeshape_read)
+        both = self.app.settings.ritual_read and self.app.settings.runeshape_read
+        self.screen_intro.setText("The price key also shows prices on the items Ritual offers and "
+                                  "on Expedition's Runeshape rewards."
+                                  + (" Both are on." if both else ""))
+        self.runeshape_problem.setText("" if ocr.english_available() else ocr.NOT_INSTALLED)
+        self.runeshape_problem.setVisible(bool(self.runeshape_problem.text()))
+
+    def _apply_screen(self) -> None:
+        s = self.app.settings
+        if self.ritual_read.isChecked() != s.ritual_read:
+            self._change(lambda: self.app.set_ritual_read(self.ritual_read.isChecked()))
+        if self.runeshape_read.isChecked() != s.runeshape_read:
+            self._change(lambda: self.app.set_runeshape_read(self.runeshape_read.isChecked()))
 
     # ---- c. league ----
 

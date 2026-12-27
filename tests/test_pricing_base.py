@@ -7,7 +7,9 @@ import unittest
 import tests  # noqa: F401  (adds src/ to sys.path)
 from windhover.pricing.cache import TTLCache
 from windhover.pricing.http import (
-    ContactMissing, HttpResponse, _response, check_request, tool_token, user_agent,
+    ALLOWED_HOSTS, NAME_SOURCE_HOSTS, PICTURE_HOSTS, UNIQUE_PRICE_HOSTS, UPDATE_HOSTS,
+    ContactMissing, HttpResponse, _response, agent_for, check_request, project_agent, tool_token,
+    user_agent,
 )
 from windhover.pricing.ratelimit import (
     Limit, RateLimited, RateLimiter, parse_headers, parse_limit_text, parse_retry_after,
@@ -59,6 +61,20 @@ class HttpGuardTests(unittest.TestCase):
         self.assertRegex(ua, r"^Windhover/\S+ \(contact: someone@example\.com\)$")
         self.assertNotIn("Mozilla", ua)
         self.assertEqual(tool_token(), "Windhover")
+
+    def test_the_contact_from_settings_goes_to_ggg_only(self):   # 1.0.16.43
+        mine = user_agent("someone@example.com")
+        for host in ALLOWED_HOSTS:
+            self.assertEqual(agent_for(f"https://{host}/x", lambda: mine), mine)
+            check_request(f"https://{host}/x", {"User-Agent": mine})
+        others = NAME_SOURCE_HOSTS | PICTURE_HOSTS | UPDATE_HOSTS | UNIQUE_PRICE_HOSTS
+        self.assertFalse(others & ALLOWED_HOSTS)
+        for host in others:
+            url = f"https://{host}/x"
+            self.assertEqual(agent_for(url, lambda: mine), project_agent())
+            check_request(url, {"User-Agent": project_agent()}, others)
+            with self.assertRaisesRegex(ValueError, "only GGG"):
+                check_request(url, {"User-Agent": mine}, others)
 
     def test_user_agent_needs_contact(self):
         with self.assertRaises(ContactMissing):

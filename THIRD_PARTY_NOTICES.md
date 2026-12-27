@@ -28,12 +28,30 @@ It includes or uses the following.
   hand, which lists the addresses and asks first. Research: `docs/research/own-regex-data.md`.
 - The Regex builders (our own engine, `src/windhover/regex_engine/`) read only this data.
 
+## Item fingerprints (`data/item_fingerprints.json`, `data/item_marks.json`)
+
+- `item_fingerprints.json` is made by `tools/ritual_fingerprints.py` (our own code) from item
+  pictures of **RePoE-fork**'s PoE2 export (https://repoe-fork.github.io/poe2/, source
+  https://github.com/repoe-fork/repoe). It holds no picture: only where each one is lighter or
+  darker than its surroundings, in steps, and a coarse map of its colours. Settings -> "Update
+  item data" makes more of them on the user's PC, from the same source, and keeps no picture.
+- The pictures and the item names belong to Grinding Gear Games. RePoE-fork's MIT licence
+  covers its code; for its generated data its LICENSE.md refers to Grinding Gear Games' terms of
+  use, and it names no licence for the pictures (read 2026-12-26). So no picture is shipped or
+  committed; none of RePoE-fork's code is used.
+- `item_marks.json` (the corner ornaments of uniques and the digits of the stack numbers, as
+  small grey grids) is made from the maintainer's own screenshots.
+- Prices of uniques in the Ritual window: **poe.ninja** (https://poe.ninja), asked by the app
+  itself under the rules in `src/windhover/ritual/unique_prices.py`; nothing of it is shipped.
+
 ## Path of Building Community (PoE2) (code, MIT)
 
 - Source: https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2, tag `v0.23.1`
   (commit `7d6f530cbdab20389ff8bc6ba97a37ac27f74e41`, 2026-07-28), the version the user has
   installed.
 - Licence: MIT, "Copyright (c) 2016 David Gowor" (the repository's `LICENSE.md`, text below).
+- `data/fixed_unique_lines.json` (2026-12-27): 12 lines of 11 uniques, picked from the item data
+  of PoB 0.26.0 (`Data/Uniques`) by `tools/fixed_unique_lines.py`.
 - Nothing else from PoB is bundled: the comparison runs the user's own installed PoB, whose
   folder is only read (`src/windhover/pob/`, CLAUDE.md section 5).
 

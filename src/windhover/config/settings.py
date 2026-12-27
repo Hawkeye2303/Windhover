@@ -163,7 +163,9 @@ NEWER_FORMATS = (("v0.47.0", NEW_FORMAT_KEYS), ("v0.59.0", ("regex_layouts",)),
                  ("1.0.8.3", DISCORD_AREA_KEYS),
                  ("1.0.9.5", ("reduce_motion",)),
                  ("1.0.15.16", ("update_retry_at",)),
-                 ("1.0.15.41", ("runeshape_close_seconds",)))
+                 ("1.0.15.41", ("runeshape_close_seconds",)),
+                 ("1.0.16.20", ("ritual_read",)),
+                 ("1.0.16.26", ("screen_note_shown",)))
 """Each settings format that added keys, with its keys: before the first save that adds
 them the settings files are copied to userdata/backups/ once (`backup_before_new_format`).
 v0.59.0: `regex_layouts`; v0.64.0: `upgrade_show_worse`; main (v0.56.x) ignores both keys
@@ -200,7 +202,13 @@ keeps it, and animates as before; a saved "breach" theme falls back to Gold ther
 kept in the file only until main saves the settings). 1.0.15.16: `update_retry_at`
 (GitHub's wait over a restart; main 1.0.15 ignores and keeps it). 1.0.15.41:
 `runeshape_close_seconds` (the Runeshape prices' time limit; main 1.0.15 ignores and keeps
-it, and closes them after 60 s)."""
+it, and closes them after 60 s). 1.0.16.20 (`feature/ritual-prices`): `ritual_read` (the
+Ritual window's prices, docs/ritual-prices.md; main 1.0.16 ignores and keeps it). 1.0.16.26:
+`screen_note_shown` (the note to players from before the two screen settings were on by default;
+main 1.0.16 ignores and keeps it)."""
+SCREEN_KEYS = ("runeshape_read", "ritual_read")
+"""On by default for a new install only (1.0.16.26): settings that are there but don't hold them,
+or can't be read, take them as off, so an update never turns the screen reading on."""
 
 
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
@@ -460,9 +468,16 @@ class Settings:
     price_req_level_ticked: bool = False
     """Settings → League and price checks: the price window's Required Level chip starts
     ticked (1.0.2.15; off by default)."""
-    runeshape_read: bool = False
+    runeshape_read: bool = True
     """Settings → Hotkeys, under the price key → "Read the Runeshape panel" (1.0.1.22; there since
-    1.0.1.53, before under League, contact, price window; off by default; docs/remnant-ocr.md, CLAUDE.md section 1 "Screen")."""
+    1.0.1.53, before under League, contact, price window; docs/remnant-ocr.md, CLAUDE.md section 1 "Screen").
+    On by default in a new install since 1.0.16.26 (`SCREEN_KEYS`; the setup says so)."""
+    ritual_read: bool = True
+    """Under it → "Read the Ritual window" (1.0.16.20, docs/ritual-prices.md): the same one
+    picture; on by default as above."""
+    screen_note_shown: bool = True
+    """The main window's note that both can be turned on was shown (ui/screen_note.py). A new
+    install needs none: its setup has both boxes."""
     runeshape_close_seconds: int = 20
     """Under it: the prices close by themselves this long after they are in (1.0.15.41)."""
     runeshape_save_crops: bool = False
@@ -664,10 +679,15 @@ class Settings:
         a value of the wrong type takes its default, with a line in error.log beside the file.
         A setting the file lacks but the side copy has (an older version of this tool saved
         the file and dropped what it didn't know) comes from the side copy."""
+        # (a broken one is moved aside, and is still there at the next start)
+        there = path.is_file() or full_copy_path(path).is_file() or any(
+            path.parent.glob(f"{path.stem}*.broken-*"))
         data = _main_or_side_copy(path)
         if data is None:
             settings = cls()
             settings._unread = path.is_file() or full_copy_path(path).is_file()
+            if there:   # not a new install: nobody was asked
+                settings.runeshape_read = settings.ritual_read = False
             return settings
         known = {f.name for f in fields(cls)}
         for key, value in _read_json(full_copy_path(path)).items():
@@ -687,6 +707,8 @@ class Settings:
             from ..errorlog import note
             note(path.parent, f"settings: wrong type in {path.name}, using the default for: "
                               + "; ".join(dropped))
+        for key in (*SCREEN_KEYS, "screen_note_shown"):   # settings from before 1.0.16.26
+            data.setdefault(key, False)
         moved = "price_key_moved" not in data   # a file from before 1.0.0.41
         if moved:
             data.setdefault("hotkey_price_check", PRICE_KEY_OLD)   # its default then

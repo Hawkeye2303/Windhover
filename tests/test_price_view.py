@@ -264,7 +264,7 @@ class EquipmentDefaultTests(unittest.TestCase):
         self.assertFalse(any(r.enabled for r in v.rows if r.section == "Augments"))
         rarity = rows(view("rare_helmet"))["18% increased Rarity of Items found"]
         self.assertEqual((rarity.searchable, rarity.enabled, rarity.note, len(rarity.stat_ids)),
-                         (True, True, "any of 3 stats, unverified", 3))   # a count group
+                         (True, True, "", 3))   # a count group
         # on rings saved listings (prefix and suffix alike) show the one stat (v0.24.4)
         ring = rows(view("rare_ring"))["16% increased Rarity of Items found"]
         self.assertEqual((ring.stat_id, ring.stat_ids, ring.note),

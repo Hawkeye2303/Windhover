@@ -48,6 +48,8 @@ LOADING_S = 60.0
 limit of the settings counts (`runeshape_close_seconds`, 1.0.15.41)."""
 TICK_MS = 250
 NO_PANEL = "No Runeshape panel was found on screen."
+NO_RITUAL = "No Ritual window was found on screen."
+NO_PANEL_OR_RITUAL = "No Runeshape panel or Ritual window was found on screen."
 
 
 # ---- placing the labels: the picture's physical pixels -> Qt's logical coordinates ----
@@ -423,13 +425,15 @@ class _RowTip(Label):
                            f"border: 1px solid {theme.edge}; padding: 6px 8px; }}")
 
     def show_for(self, value: RowValue, tab: QRectF, screen: QRectF | None) -> None:
+        r = value.reading
+        first = (f"{r.quantity}x {r.name}" + (f" (Level {r.level})" if r.level else "")
+                 if r is not None else "Not read")
+        self.show_lines([first, *value.hover_lines()], tab, screen)
+
+    def show_lines(self, lines: list[str], tab: QRectF, screen: QRectF | None) -> None:
         """Right of the tab, or, without room there, under it; never on the panel."""
         room = screen.right() - tab.left() if screen is not None else self.WIDTH
         self.setMaximumWidth(int(max(160, min(self.WIDTH, room))))
-        r = value.reading
-        lines = [f"{r.quantity}x {r.name}" + (f" (Level {r.level})" if r.level else "")
-                 if r is not None else "Not read"]
-        lines += value.hover_lines()
         self.setText("\n".join(lines))
         self.adjustSize()
         x, y = tab.right() + 6, tab.top()
@@ -464,6 +468,7 @@ class RuneshapeCheck(QObject):
         """Prices were showing when the price key was pressed: a press that then finds no
         panel only closes them (1.0.15.41)."""
         self._area: int | None = None
+        self.ritual = None
 
     # the parts the tests replace
 
@@ -472,7 +477,22 @@ class RuneshapeCheck(QObject):
             return self._capture()
         from ..screen.capture import capture_game_left
         c = self.settings.capture
-        return capture_game_left(self.is_game, c["width"], c["height"])
+        return capture_game_left(self.is_game, c["width"], c["height"], self._ritual_reach())
+
+    def _ritual_reach(self):
+        """The picture must reach over the whole Ritual window, when that is read too."""
+        if not self.app.settings.ritual_read:
+            return None
+        from .ritual import picture_width
+        return picture_width
+
+    def ritual_prices(self):
+        """The Ritual window's prices (docs/ritual-prices.md), built on the first press with
+        their setting on."""
+        if self.ritual is None:
+            from .ritual import RitualPrices
+            self.ritual = RitualPrices(self)
+        return self.ritual
 
     def recognise(self, data: bytes, width: int, height: int, scale: float = 1.0):
         if self._recognise is not None:
@@ -506,14 +526,20 @@ class RuneshapeCheck(QObject):
     # the flow
 
     def close(self, why: str = "closed") -> None:
-        if self.labels is not None:
-            self.labels.close_labels(why)
+        for labels in self._all_labels():
+            labels.close_labels(why)
+        if self.ritual is not None:
+            self.ritual.forget()
+
+    def _all_labels(self) -> list[RuneshapeLabels]:
+        shown = (self.labels, self.ritual.labels if self.ritual is not None else None)
+        return [labels for labels in shown if labels is not None]
 
     def hotkey_pressed(self, action: str) -> None:
         """The price key closes the labels (before a picture is taken, so they are never in
         it) and then reads the panel anew (`press`); this tool's other keys leave them."""
         if action == "price_check":
-            self._was_shown = self.labels is not None and self.labels.isVisible()
+            self._was_shown = any(labels.isVisible() for labels in self._all_labels())
             self.close("hotkey")
 
     def _area_now(self) -> int | None:
@@ -531,26 +557,38 @@ class RuneshapeCheck(QObject):
 
     def press(self, reason: str) -> None:
         """A price-check press that copied nothing and read nothing: one picture, read on a
-        worker thread. `reason` is the copy's (shown when no panel is found)."""
+        worker thread: the Ritual window's items, else the Runeshape panel, each only with
+        its setting on. `reason` is the copy's (shown when neither is found)."""
         from ..screen.capture import CaptureError
         self.close("press")
         self._reason = reason
         self._area = self._area_now()
-        if not self.english():   # no picture it couldn't read; one clear line instead
-            self._not_installed()
+        settings = self.app.settings
+        runes = bool(settings.runeshape_read) and self.english()
+        if not runes and not settings.ritual_read:
+            self._not_installed()   # no picture it couldn't read; one clear line instead
             return
+        files = self.ritual_prices().files if settings.ritual_read else None
         self.captures += 1
         try:
             frame = self.capture()
         except CaptureError as exc:
             self._no_panel(str(exc))
             return
-        catalogue = self.catalogue()
+        catalogue = self.catalogue() if runes else None
         save_to = (Path(self.app.settings_path).parent / DEBUG_FOLDER
                    if self.app.settings.runeshape_save_crops else None)
 
         def work(report):
-            return read_frame(frame, catalogue, self.settings, self.recognise, save_to)
+            if files is not None:
+                from .ritual import read_ritual
+                ritual = read_ritual(frame, files, save_to)
+                if ritual is not None:
+                    return frame, ritual
+            if not runes:
+                return frame, None
+            return read_frame(_left_part(frame, self.settings.capture["width"]), catalogue,
+                              self.settings, self.recognise, save_to)
 
         self.app._run_job(work, lambda gen, text: None, self._read_done, self._read_failed)
 
@@ -587,13 +625,16 @@ class RuneshapeCheck(QObject):
             return
         if panel is None:
             if not self._was_shown:   # else: the panel is closed, and so are its prices
-                self._no_panel(NO_PANEL)
+                self._no_panel(self._nothing_found())
+            return
+        if not isinstance(panel, Panel):
+            self._close_price_window()   # this press has no item to show
+            self.ritual_prices().show(frame, panel)
             return
         self.panel = panel
         log.debug("runeshape: %d rows: %s", len(panel.rows),
                   ", ".join(r.reading.name if r.reading else "?" for r in panel.rows))
-        if self.app.price_window is not None:
-            self.app.price_window.close_window()   # this press has no item to show
+        self._close_price_window()   # this press has no item to show
         placement = place(panel, self.settings.layout, frame.left, frame.top)
         placement = replace(placement, screen=screen_at(placement.label_x,
                                                         placement.rows[0].center().y()))
@@ -606,23 +647,38 @@ class RuneshapeCheck(QObject):
         if needs_price:
             self._start_prices(panel)
 
+    def _close_price_window(self) -> None:
+        if self.app.price_window is not None:
+            self.app.price_window.close_window()
+
+    def _nothing_found(self) -> str:
+        settings = self.app.settings
+        if not settings.ritual_read:
+            return NO_PANEL
+        return NO_PANEL_OR_RITUAL if settings.runeshape_read else NO_RITUAL
+
     def labels_window(self) -> RuneshapeLabels:
-        if self.labels is None:
+        self.labels = self.make_labels(self.labels, RuneshapeLabels)
+        return self.labels
+
+    def make_labels(self, labels, kind):
+        """`labels`, built on the first use, with the theme, keys and time limit of now."""
+        if labels is None:
             backend = self.app._backend() if hasattr(self.app, "_backend") else None
             make = getattr(backend, "press_watch", None)
             watch = make() if make is not None else None
-            self.labels = RuneshapeLabels(self.app.settings.theme_ingame, presses=watch,
-                                          game_in_front=self._game_in_front)
+            labels = kind(self.app.settings.theme_ingame, presses=watch,
+                          game_in_front=self._game_in_front)
             if watch is not None:
-                watch.pressed.connect(self.labels.press_seen)
+                watch.pressed.connect(labels.press_seen)
         else:
-            self.labels.set_theme(self.app.settings.theme_ingame)
-        if self.app.hotkeys is not None and hasattr(self.labels.presses, "own_shortcut"):
+            labels.set_theme(self.app.settings.theme_ingame)
+        if self.app.hotkeys is not None and hasattr(labels.presses, "own_shortcut"):
             manager = self.app.hotkeys.manager   # another one after a key was changed
-            manager.on_own_press = self.labels.presses.own_shortcut
-            self.labels.presses.own_keys = lambda: [vk for _, vk in manager.hook_keys().values()]
-        self.labels.close_after = float(self.app.settings.runeshape_close_seconds)
-        return self.labels
+            manager.on_own_press = labels.presses.own_shortcut
+            labels.presses.own_keys = lambda: [vk for _, vk in manager.hook_keys().values()]
+        labels.close_after = float(self.app.settings.runeshape_close_seconds)
+        return labels
 
     def _game_in_front(self) -> bool:
         hotkeys = self.app.hotkeys
@@ -689,6 +745,16 @@ class RuneshapeCheck(QObject):
             return
         values = [self._without_price(row, exc) for row in self.panel.rows]
         self.labels.set_values(values, "No exchange prices: hover a label for why.")
+
+
+def _left_part(frame, width_part: float):
+    """The picture as the Runeshape check takes it alone: no wider for the Ritual window."""
+    width = int(frame.window[2] * width_part) if frame.window[2] else frame.width
+    if width >= frame.width:
+        return frame
+    rows = (frame.bgra[at:at + width * 4]
+            for at in range(0, frame.width * frame.height * 4, frame.width * 4))
+    return replace(frame, width=width, bgra=b"".join(rows))
 
 
 def read_frame(frame, catalogue: Catalogue, settings: Settings, recognise,
@@ -776,7 +842,7 @@ def save_crop(frame, panel: Panel, layout: dict, folder: Path) -> Path:
 
 
 def price_rows(panel: Panel, cache, ids, league: str, latest, stale: bool = False,
-               progress=None) -> tuple[dict, dict]:
+               progress=None, offline: str = "") -> tuple[dict, dict]:
     """On the worker thread: ({row index: [Quote, ...]}, {row index: why it has no price}).
     A row with its item known: that item's price (the last full hour, else the look-back, as
     a price check); a levelled row without its level: every level that traded in the latest
@@ -785,12 +851,14 @@ def price_rows(panel: Panel, cache, ids, league: str, latest, stale: bool = Fals
     One row's failed look-back leaves the others alone (1.0.15.43, review finding PB-1): the
     row takes the last good price among the hours already saved, with its age, else it has a
     reason. After one failed download (stale: the latest hour's failed too) this press asks
-    for nothing more; the other rows use what is saved."""
+    for nothing more; the other rows use what is saved. `offline`: nothing is asked for at
+    all, for this reason."""
     from ..pricing.prices import ExchangeGap, NoExchangeData, PriceError, PriceResult
     out: dict[int, list[Quote]] = {}
     problems: dict[int, Exception] = {}
     now = cache.clock()
-    failure: Exception | None = PriceError("the latest prices couldn't be loaded") if stale else None
+    failure: Exception | None = PriceError("the latest prices couldn't be loaded") if stale else (
+        PriceError(offline) if offline else None)
 
     def result_for(item_id: str) -> PriceResult | None:
         nonlocal failure

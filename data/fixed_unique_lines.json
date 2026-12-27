@@ -1,0 +1,39 @@
+{
+ "_comment": "Per unique, the lines every copy has, always the same, that the trade site has no stat for: from Path of Building's unique items and the trade site's stat list, by tools/fixed_unique_lines.py (1.0.16.45). Never edited by hand.",
+ "uniques": {
+  "Arvil's Wheel": [
+   "Lose 1% of maximum Life on Kill",
+   "Lose 1% of maximum Mana on Kill"
+  ],
+  "Collapsing Horizon": [
+   "Trigger skills refund half of Energy spent"
+  ],
+  "Liminal Coil": [
+   "Magnitudes of Curses you inflict are zero"
+  ],
+  "Rondel de Ezo": [
+   "Curse Enemies with Enfeeble on Block"
+  ],
+  "Serpent's Egg": [
+   "Gain an additional Charge when you gain a Charge"
+  ],
+  "Silks of Veneration": [
+   "Current Energy Shield also grants Elemental Damage reduction"
+  ],
+  "Skysliver": [
+   "No Physical Damage"
+  ],
+  "Splinter of Lorrata": [
+   "Always Poison on Hit with this weapon"
+  ],
+  "The Black Cat": [
+   "Lightning Damage of Enemies Hitting you is Unlucky during effect"
+  ],
+  "The Burden of Shadows": [
+   "Skill Mana Costs Converted to Life Costs"
+  ],
+  "The Burrower": [
+   "Lightning Damage of Enemies Hitting you is Unlucky"
+  ]
+ }
+}

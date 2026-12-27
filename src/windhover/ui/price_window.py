@@ -40,7 +40,7 @@ from PySide6.QtWidgets import (
 from .. import APP_NAME
 from . import breach, ingame, kit, theme, themes, voice
 from .number_field import NumberField, parse_number
-from .price_view import NOT_RECOGNISED, Chip, PriceView, StatRow
+from .price_view import CANT_SEARCH, NOT_RECOGNISED, Chip, PriceView, StatRow
 from .fresh_show import show_fresh
 from .outside_click import OutsideClicks
 from .unique_picker import PictureBox, UniquePicker
@@ -334,17 +334,15 @@ class RowWidget(QWidget):
         if row.value_text and row.value_text != _fmt(row.value):
             tips.append(f"Rolled {row.value_text}")
         if row.count_group and row.family:
-            tips.append("The trade site lists this count as separate stats, worded for one "
-                        "(“an additional …”) and for more (“# additional …”), and either "
-                        "can have any count. Searched as “at least 1 of these”, each with "
-                        "this row's min/max:")
-            tips += [f"  • “{t}”" for t in row.stat_texts]
-            tips.append("Unverified: check with Trade ↗ that the results have this line.")
-        elif row.count_group:
-            tips.append("The trade site lists this text as several stats. Searched as "
-                        "“at least 1 of these”, each with this row's min/max:")
-            tips += [f"  • “{t}”" for t in row.stat_texts]
-            tips.append("Unverified: check with Trade ↗ that the results have this line.")
+            tips.append("The trade site has separate entries for one (“an additional …”) and "
+                        "for more (“# additional …”), and an item can be under either. The "
+                        "search finds items with any of these, each with this row's min/max:")
+            tips += [f"  • “{t}”" for t in dict.fromkeys(row.stat_texts)]
+        elif row.count_group and row.unverified:
+            tips.append("The trade site has several similar entries for this line. The search "
+                        "finds items with any of these, each with this row's min/max:")
+            tips += [f"  • “{t}”" for t in dict.fromkeys(row.stat_texts)]
+            tips.append("So a few results may have a slightly different line.")
         elif row.stat_text and row.rule == "evidence":
             tips.append(f"Trade site: “{row.stat_text}” (the stat saved trade listings "
                         "showed for this line)")
@@ -368,6 +366,8 @@ class RowWidget(QWidget):
         elif row.not_on_site:
             tips.append("A saved trade listing shows this line without a stat: the trade "
                         "site doesn't search it.")
+        elif row.note == CANT_SEARCH:
+            tips.append("The trade site has no stat for this line, so it can't be searched.")
         elif row.fixed_unique:
             tips.append("The trade site has no stat for this line, so it can't be searched. "
                         "It comes with this unique: the search by its name already covers it.")
@@ -651,7 +651,7 @@ class StatPicker(QFrame):
         if row.manual:
             title = f"Your match: “{row.stat_text}”"
         elif row.searchable and row.stat_text:   # right-click on an automatically matched row
-            now = (" or ".join(f"“{t}”" for t in row.stat_texts) if row.count_group
+            now = (" or ".join(f"“{t}”" for t in dict.fromkeys(row.stat_texts)) if row.count_group
                    else f"“{row.stat_text}”")
             title = (f"Choose another stat for this line (saved for every roll of it; your "
                      f"choice wins over the automatic match). Now: {now}")
@@ -886,6 +886,8 @@ class ItemTooltip(QWidget):
             text += " · just now" if row.age == "now" else f" · {row.age} ago"
         if row.with_rune:
             text += f"\nOnly with its rune, so not in the estimate:\n{row.with_rune}"
+        if row.other_enchant:
+            text += f"\nAnother enchant, so not in the estimate:\n{row.other_enchant}"
         return text
 
     # ---- pictures ----
@@ -976,7 +978,7 @@ class ResultRowWidget(QFrame):
                  on_open: Callable | None = None):
         super().__init__(parent, objectName="resultRow")
         self.row, self.tooltip = row, tooltip
-        self.setProperty("withRune", bool(row.with_rune))   # dimmed (1.0.15.36, ingame.py)
+        self.setProperty("withRune", row.left_out)   # dimmed (1.0.15.36, ingame.py)
         self._on_menu = on_menu
         """(this row, the global position) on a right-click; None = no menu."""
         self._on_open = on_open
@@ -1087,7 +1089,7 @@ class ResultRowWidget(QFrame):
     def retheme(self) -> None:
         """The texts in the window's theme (its quiet colour is part of them)."""
         row, t = self.row, _t(self)
-        faint = "<span>" if row.with_rune else f'<span style="color:{t.muted}">'
+        faint = "<span>" if row.left_out else f'<span style="color:{t.muted}">'
         main, asked = row.shown   # the asking price beside it only in another currency
         if asked:
             price = f"{escape(main)} {faint}({escape(asked)})</span>"
@@ -1101,6 +1103,8 @@ class ResultRowWidget(QFrame):
             price += f" {faint}· in person</span>"
         if row.with_rune:   # 1.0.15.36: passes only with its runes, not in the estimate
             price += " · with rune"
+        if row.other_enchant:   # 1.0.16.45: not the item's own, not in the estimate
+            price += " · other enchant"
         line = QFontMetrics(t.font("figure")).height()
         for label, text in zip(self.labels, (price, escape(row.ilvl), escape(row.age))):
             label.setText(text)
@@ -1286,7 +1290,7 @@ class EstimatePanel(kit.Themed, QFrame):
         self.estimate.setText(text[len("Estimate "):] if match else text)
         self.estimate.setVisible(bool(text) and bool(rows))
         priced = sorted((r.primary, r.value) for r in rows
-                        if r.primary and r.value and not r.with_rune)
+                        if r.primary and r.value and not r.left_out)
         if match and len(priced) >= 2:
             values = [v for v, _ in priced]
             kept, lower, higher = money.split_far(values)   # far ones off the scale
@@ -2105,7 +2109,7 @@ class PriceWindow(QWidget):
             for i in range(results.rows.count()):
                 row = results.rows.itemAt(i).widget()
                 if (isinstance(row, ResultRowWidget) and row.isVisible() and row.row.high_value
-                        and not row.row.with_rune):
+                        and not row.row.left_out):
                     box = QRectF(row.rect().translated(row.mapTo(self, QPoint(0, 0))))
                     if box.intersects(clip):
                         marks.append(box)
@@ -2137,7 +2141,8 @@ class PriceWindow(QWidget):
         self.notes.setVisible(bool(view.notes))
         self.saved_label.setText("")
         self.save_text_button.setEnabled(True)
-        self.unrecognised_box.setVisible(bool(view.unrecognised and view.exchange is None))
+        self.unrecognised_box.setVisible(
+            bool((view.unrecognised or view.unread) and view.exchange is None))
         self._fill_chips(view)
         self._show_runes_switch()
         if view.picking:   # an unidentified unique: which one is it? (1.0.1.7)

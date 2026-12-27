@@ -30,6 +30,8 @@ samples/items/ and every saved fetch in samples/trade_fetch/, tests/test_from_li
   without tier data under a header without one. Values as the site shows them, without
   roll ranges: a typed quality ("Quality (Caster Modifiers)") is already in them (checked
   2026-12-22, `_properties`), so that line is left out and nothing counts it again;
+- after them its unrevealed (desecrated) mods as the game copies them, "{ Prefix Modifier
+  "" }" over "Desecrated Prefix" (the listing's `veiledMods`);
 - the flags: Mirrored, Sanctified, Corrupted or Twice Corrupted, Fractured Item.
 
 Not written: the seller (never kept), the note, the flavour and usage texts, prices.
@@ -42,7 +44,7 @@ from collections.abc import Mapping
 from functools import lru_cache
 
 from ..config.paths import DATA_DIR
-from .parser import drop_invisible
+from .parser import default_rules, drop_invisible
 
 SEPARATOR = "--------"
 _TAG = re.compile(r"\[([^\]|]*)\|([^\]]*)\]")
@@ -215,6 +217,23 @@ def _explicit(item: Mapping, unique: bool) -> list[str]:
     return out
 
 
+def unrevealed_mods(item: Mapping) -> list[tuple[str, str]]:
+    """(header, line) of each mod that isn't revealed yet, as the game's copy has them:
+    ('{ Prefix Modifier "" }', 'Desecrated Prefix'). The site lists them apart from the item's
+    other mods, `veiledMods`: {"description": 'Prefix Modifier ""', "image": "Prefix02",
+    "flags": {"veiled": true}} (a real search of 2026-12-27). [] without the field; an entry
+    that names neither a prefix nor a suffix is left out."""
+    words = {kind: line for line, kind in default_rules().unrevealed.items()}
+    mods = item.get("veiledMods")
+    out = []
+    for mod in mods if isinstance(mods, list) else ():
+        header = " ".join(_lines(mod))
+        line = words.get(header.partition(" ")[0].lower())
+        if line:
+            out.append(("{ " + header + " }", line))
+    return out
+
+
 def listing_text(item: Mapping) -> str:
     """The listing's item as advanced copy text (see the module doc)."""
     if not item or not (item.get("baseType") or item.get("typeLine")):
@@ -259,7 +278,8 @@ def listing_text(item: Mapping) -> str:
     granted = granted_skills(item)
     if granted:
         sections.append(granted)
-    explicit = _explicit(item, unique)
+    explicit = _explicit(item, unique) + [
+        line for mod in unrevealed_mods(item) for line in mod]
     if explicit:
         sections.append(explicit)
     flags = []

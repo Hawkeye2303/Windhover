@@ -26,7 +26,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from ..config.paths import DATA_DIR
-from .http import HttpError, Transport
+from .http import HttpError, Transport, agent_for
 from .ratelimit import Limit, RateLimited, RateLimiter, parse_limit_text
 
 PRICING_FILE = DATA_DIR / "pricing.json"
@@ -601,6 +601,15 @@ class PriceCache:
         with self._lock:
             return self._tables.get(key) or self._load_saved(key)
 
+    def needs_download(self, league: str) -> bool:
+        """Whether `table` would ask the exchange host now: the last full hour isn't here yet."""
+        table = self.cached_table(league)
+        if table is None:
+            return True
+        hour = math.floor(self.clock() / 3600) * 3600 - 3600
+        return (self.clock() - table.fetched_at >= self.config.refresh_minutes * 60
+                and table.etag != str(hour))
+
     def saved_hours(self, league: str) -> list[PriceTable]:
         """Past hours already in memory or on disk (from earlier look-backs), newest first;
         never downloads. Hours older than keep_stale_hours are left out."""
@@ -738,7 +747,7 @@ class PriceCache:
                 old.fetched_at = self.clock()
                 return old
             url = f"{self.config.cx_url}/{hour}"
-        headers = {"User-Agent": self.user_agent(), "Accept": "application/json"}
+        headers = {"User-Agent": agent_for(url, self.user_agent), "Accept": "application/json"}
         if old is not None and old.etag:
             headers["If-None-Match"] = old.etag
         try:

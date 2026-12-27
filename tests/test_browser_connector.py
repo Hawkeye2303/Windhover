@@ -72,7 +72,10 @@ def replies(stdout: io.BytesIO) -> list[dict]:
 class FormatTests(unittest.TestCase):
     def test_the_same_format_as_the_extension(self):
         self.assertEqual(format_spec(), messages.FORMAT)
-        self.assertEqual(messages.ITEM_KEYS, set(trade.ITEM_KEYS) | {"pseudoMods"})
+        # 1.0.16.40: a listing's unrevealed mods (veiledMods) are kept from the app's own
+        # searches only; the extension's format is unchanged and doesn't pass them on
+        self.assertEqual(messages.ITEM_KEYS,
+                         set(trade.ITEM_KEYS) - {"veiledMods"} | {"pseudoMods"})
         self.assertEqual(messages.GRANTED_KEYS, trade.GRANTED_KEYS)
 
     def test_the_id_is_the_one_the_manifest_key_gives(self):

@@ -41,8 +41,11 @@ class PriceJob(QThread):
 
     def run(self) -> None:
         self.setPriority(QThread.Priority.LowPriority)
+        # not kept after the run: it may hold the game's picture (ui/runeshape.py), and an
+        # ended job is only let go when the next one starts (ui/jobs.py)
+        work, self.work = self.work, None
         try:
-            result = self.work(self._report)
+            result = work(self._report)
         except Exception as exc:   # shown to the user as text
             self.failed.emit(exc)
         else:

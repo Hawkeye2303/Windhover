@@ -8,6 +8,8 @@
   tablets with lines the price window couldn't search (2026-12-06, from
   `samples/items/NotFoundLines/`). `seven_league_step.txt`: the maintainer's copy of
   2026-12-26, a unique whose flavour text ends in "- Name, …, Item 202".
+  `heart_of_the_well_unrevealed.txt`: the maintainer's copy of 2026-12-27, four desecrated
+  mods that aren't revealed yet.
 - `from_tooltip/`: **not a game copy** (1.0.2.15). Rebuilt line by line from what the game
   shows, for the price window's Area Level and Skill Level filters, until real copies
   replace them (`docs/pending-tests.md` 1.0.2.15). `djinn_barya.txt`: the Djinn Barya's
@@ -29,6 +31,10 @@
   advanced copy writes a unique's rolled line) and "Corrupted"; its base (Viper Cap, from the
   trade site's item list), Item Level and modifier header are **assumed**, its other lines left
   out. No seller or player names.
+  `heart_of_the_well_revealed.txt`, `rare_gloves_one_unrevealed.txt` (1.0.16.40): **built, not
+  real copies**: the unrevealed Heart of the Well with four revealed mods in its place (lines
+  from the trade site's stat list, affix names and rolls invented), and
+  `advanced/rare_gloves.txt` with its desecrated prefix put back to the unrevealed line.
 - `trade_export_unverified/`: **not game output.** Items exported from the trade site by
   a browser extension, i.e. reconstructed text. They look like a plain copy (Ctrl+C: no
   `{ … }` headers, `(implicit)` after lines), but no real plain copy exists to compare

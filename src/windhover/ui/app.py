@@ -181,6 +181,7 @@ class OverlayApp:
         self.character_scan_new: tuple[str, ...] = ()   # names its first pass reads whole
         self.name_scans: dict = {}   # casefolded name → CharacterScanThread("Show again")
         self.character_hint_name: str | None = None   # the main window's hint shown now
+        self.screen_note_open = False   # the main window's one-time note stands there now
         self._catch_up_pending = False   # the saved point is kept until the catch-up is done
         self._catch_up_started = False
         self._point_clock = time.monotonic
@@ -254,6 +255,7 @@ class OverlayApp:
         # fix/unknown-stat: every 4xx counts toward GGG's invalid-request threshold, so a
         # query the site refused is never sent again from that window (its price check)
         self._search_key = None   # (league, query key) of the running Search
+        self._own_enchants = ()   # its enchants the site can't name (1.0.16.45)
         self._rune_limits = ()   # its limits a listing must reach without runes (1.0.15.36)
         self._refused_until: dict[tuple, float] = {}   # such keys -> monotonic end of hold
         self._stat_first_refused: dict[str, float] = {}   # stat id -> monotonic time
@@ -269,12 +271,13 @@ class OverlayApp:
         from .update_job import UpdateTask
         self.names_task = UpdateTask()       # Settings → Update item names (only on a click)
         self.trade_data_task = UpdateTask()  # Settings → Update trade data (only on a click)
+        self.item_data_task = UpdateTask()   # Settings → Update item data (only on a click)
+        self._item_data = None               # the Ritual window's fingerprints, on first use
+        self._item_data_transport = None     # tests: a fake one
+        self._item_data_asks = False         # its request to the trade site is still to come
         self.names_task.changed.connect(self._names_task_changed)
-        # the setup's "Download trade data and item names" (v0.79.24): the item names follow
-        # the trade data here in the app, so the download goes on whatever the setup does
-        self._names_after_trade = False
-        self.game_data_problem = ""   # why the item names couldn't follow, or ""
-        self.trade_data_task.changed.connect(self._game_data_step)
+        from .update_everything import UpdateEverything
+        self.update_everything = UpdateEverything(self)   # the three, one after the other
         self.trade_data_task.changed.connect(self._trade_update_shown)
         self._cx_limiter = None   # the exchange host's pace, kept when the names reload
         self._regex_store = None  # saved regexes (Regex page, picker), loaded on first use
@@ -430,8 +433,7 @@ class OverlayApp:
         # Every job is cancelled (it stops at its next step) and its handler dropped: it
         # never runs again, nothing more is written by it, no new job starts.
         self.threads.close()
-        self._names_after_trade = False   # the item names never follow a cancelled download
-        for task in (self.names_task, self.trade_data_task):
+        for task in (self.names_task, self.trade_data_task, self.item_data_task):
             task.close()
         # Saved before any wait (v1.0.0.8, review T-2): no worker thread can write the
         # database (its connection belongs to this thread) or the settings, and no handler
@@ -446,7 +448,7 @@ class OverlayApp:
         # after that ends with the process (main()).
         until = time.monotonic() + QUIT_WAIT_S
         left = self.threads.wait_closed(until)
-        for task in (self.names_task, self.trade_data_task):
+        for task in (self.names_task, self.trade_data_task, self.item_data_task):
             left += task.wait_closed(until)
         self.jobs_left_running = getattr(self, "jobs_left_running", 0) + len(left)
         self._pob_job = self._search_job = self._icon_job = None
@@ -1405,6 +1407,8 @@ class OverlayApp:
         wait = "try again when it has finished."
         if self.trade_data_task.running:
             return f"The trade data update is running: {wait}"
+        if self.item_data_task.running and self._item_data_asks:   # its one request there
+            return f"The item data update is running: {wait}"
         if self._search_job is not None:
             return f"A price check search is running: {wait}"
         if self._upgrade is not None and self._upgrade.search_job is not None:
@@ -1601,6 +1605,7 @@ class OverlayApp:
         import math
         import time
         from ..pricing.prices import CX_TABLE, PriceError
+        from .enchant_listings import own_enchants
         from .rune_listings import limits as rune_limits
         window, item = self.price_window, self.price_item
         busy = self.trade_busy_reason()
@@ -1642,6 +1647,7 @@ class OverlayApp:
             return
         self._search_key = key
         self._rune_limits = rune_limits(window.view)
+        self._own_enchants = own_enchants(window.view)
         trade, cache = self.trade_client(), self.price_cache()
         by = "price check: picker" if self._pick_search else "price check: Search"
 
@@ -1762,7 +1768,8 @@ class OverlayApp:
         catalogue = self.exchange_catalogue()
         names = catalogue.currencies if catalogue is not None else {}
         rows = result_rows(check.listings, datetime.now(timezone.utc),
-                           converter(rates, config, names), self._rune_check())
+                           converter(rates, config, names), self._rune_check(),
+                           self._enchant_check())
         self.price_window.results.show_results(check.search.total, rows,
                                                estimate_text(rows, rates, config),
                                                cached=check.from_cache)
@@ -1776,6 +1783,13 @@ class OverlayApp:
         from .rune_listings import only_with_runes
         limits, stats = self._rune_limits, self.trade_stats()
         return (lambda listing: only_with_runes(listing.item, limits, stats)) if limits else None
+
+    def _enchant_check(self):
+        """Another enchant a found listing has, when the site can't search the item's own by
+        its name (1.0.16.45, ui/enchant_listings.py); None for every other search."""
+        from .enchant_listings import other_enchant
+        own = self._own_enchants
+        return (lambda listing: other_enchant(listing.item, own)) if own else None
 
     # ---- more listings of the shown search (v0.77.0) ----
 
@@ -1875,7 +1889,7 @@ class OverlayApp:
             names = catalogue.currencies if catalogue is not None else {}
             rows = result_rows(new, datetime.now(timezone.utc),
                                converter(self._price_rates, config, names),
-                               self._rune_check())
+                               self._rune_check(), self._enchant_check())
             results = self.price_window.results
             everything = results.result_rows + rows
             results.append_results(rows, estimate_text(everything, self._price_rates, config))
@@ -2147,15 +2161,16 @@ class OverlayApp:
                                                 note=self.price_key_note())
 
     def runeshape_wanted(self, reason: str) -> bool:
-        """The Runeshape check's one condition (1.0.1.22, CLAUDE.md section 1 "Screen"): the
-        setting is on, PoE2 is in front (1.0.1.32; the capture checks it again), and this
+        """The Runeshape check's one condition (1.0.1.22, CLAUDE.md section 1 "Screen"; the
+        Ritual window's prices are part of it, docs/ritual-prices.md): a setting is on, PoE2 is in front (1.0.1.32; the capture checks it again), and this
         press of the price key, whatever it is set to, copied nothing and read nothing (the
         clipboard's change counter never moved), so a press reads the clipboard or the
         screen, never both. Otherwise the usual "nothing copied" message shows."""
         from ..hotkeys.clipboard import NOTHING_COPIED
         hotkeys = self.hotkeys
         in_front = hotkeys is not None and bool(hotkeys.manager.game_focused)
-        return (bool(self.settings.runeshape_read) and reason == NOTHING_COPIED and in_front
+        return ((bool(self.settings.runeshape_read) or bool(self.settings.ritual_read))
+                and reason == NOTHING_COPIED and in_front
                 and self._copy_waiter is not None and self._copy_waiter.last_reads == 0)
 
     def runeshape(self):
@@ -2813,7 +2828,7 @@ class OverlayApp:
         from .update_jobs import UpdateCheckJob
         repository = self.update_repository()
         etag = self._update_etag[1] if periodic and self._update_etag[0] == repository else ""
-        job = UpdateCheckJob(repository, self.settings.trade_contact,
+        job = UpdateCheckJob(repository,
                              self.update_transport, self.updates_folder(), etag=etag,
                              now=self._update_clock())
         self._update_job = job
@@ -2937,8 +2952,7 @@ class OverlayApp:
         if release is None or self._update_download is not None:
             return False
         from .update_jobs import UpdateDownloadJob
-        job = UpdateDownloadJob(release, self.updates_folder(), self.settings.trade_contact,
-                                self.update_transport)
+        job = UpdateDownloadJob(release, self.updates_folder(), self.update_transport)
         if progress is not None:
             job.progress.connect(progress, Qt.ConnectionType.QueuedConnection)
         self._update_download = job
@@ -3593,7 +3607,7 @@ class OverlayApp:
         try:
             user_agent(self.settings.trade_contact)
         except ContactMissing:
-            return "Set a contact in Settings first: it's sent with every request."
+            return "Set a contact in Settings first: it's sent to GGG with every price request."
         except ValueError as exc:
             return f"The contact can't be used: {exc}."
         return None
@@ -3620,6 +3634,72 @@ class OverlayApp:
                               self._names_done, "Starting…")
         return None
 
+    # Update item data (the Ritual window's items; docs/ritual-prices.md)
+
+    def item_data(self):
+        """The fingerprints of the items a Ritual offers: the shipped ones and what Update item
+        data added (userdata/item_data.json)."""
+        if self._item_data is None:
+            from ..ritual.item_data import ItemData
+            self._item_data = ItemData(Path(self.settings_path).parent / "item_data.json")
+        return self._item_data
+
+    def start_item_data_update(self) -> str | None:
+        """Two lists (the trade site's exchange items, RePoE's uniques), then the pictures of
+        new items, one at a time, on a worker thread. Returns why it couldn't start, or
+        None."""
+        if self.item_data_task.running:
+            return "The item data update is already running."
+        busy = self.trade_busy_reason()
+        if busy:
+            return busy
+        problem = self._contact_problem()
+        if problem:
+            return problem
+        import json
+        from ..pricing.names_update import item_data_transport
+        from ..ritual.item_data import ItemDataUpdate
+        client = self.trade_client()
+        prices = self.runeshape().ritual_prices().prices.load(self.pricing_league())
+        run = self.update_everything
+        fresh = self.trade_data_dir / "static.json" if (
+            run.running and run.results[:1] and run.results[0][1]) else None
+
+        def static():
+            """Update everything has just downloaded this very list: not asked for twice."""
+            if fresh is not None:
+                return json.loads(fresh.read_text(encoding="utf-8"))
+            try:
+                return client.download_data("static", by="Update item data")
+            finally:
+                self._item_data_asks = False
+        self._item_data_asks = fresh is None
+        update = ItemDataUpdate(self.item_data(), static,
+                                self._item_data_transport or item_data_transport(),
+                                variants=prices.pictures if prices is not None else None)
+        self.item_data_task.start(lambda report, cancelled: update.run(report, cancelled),
+                                  self._item_data_done, "Starting…")
+        return None
+
+    def _item_data_done(self, job) -> tuple[bool, str]:
+        from ..pricing.names_update import UpdateCancelled
+        if isinstance(job.error, UpdateCancelled):
+            return False, "Cancelled. The item data wasn't changed."
+        if job.error is not None:
+            return False, f"The update failed, the item data wasn't changed: {job.error}"
+        return True, job.result.summary()
+
+    def use_shipped_item_data(self) -> str:
+        """Settings: back to the item data this version came with. Returns a problem or ""."""
+        if self.item_data_task.running:
+            return "The item data update is running."
+        try:
+            self.item_data().use_shipped()
+        except OSError as exc:
+            return f"The new items couldn't be removed: {exc}"
+        self.item_data_task.forget()   # "13 new …" isn't true any more
+        return ""
+
     def _user_agent(self) -> str:
         from ..pricing.http import user_agent
         return user_agent(self.settings.trade_contact)
@@ -3640,6 +3720,7 @@ class OverlayApp:
             return False, f"Couldn't save the names: {exc}"
         self._exchange_ids = None   # the next price check uses the new names
         self._prices = None         # (the exchange host's pace is kept: _cx_limiter)
+        self.names_task.brief = job.result.brief()
         return True, job.result.summary()
 
     def _names_task_changed(self) -> None:
@@ -3666,41 +3747,6 @@ class OverlayApp:
             self._trade_data_done, "Starting…")
         return None
 
-    # ---- the setup's game data download: trade data, then item names (v0.79.24) ----
-
-    def start_game_data_download(self) -> str | None:
-        """The first-start setup's "Download trade data and item names" (only on its click):
-        Update trade data, and when it has ended (whatever its result, unless cancelled)
-        Update item names. Owned by the app, so it goes on in the background while the
-        setup shows other steps, is closed or finished; quitting cancels both cleanly (every
-        file is written whole or not at all). Returns why it couldn't start, or None."""
-        self.game_data_problem = ""
-        problem = self.start_trade_data_update()
-        if problem:
-            return problem
-        self._names_after_trade = True
-        return None
-
-    @property
-    def game_data_running(self) -> bool:
-        """The setup's download is on: one of its two updates runs, or the names follow."""
-        return (self.trade_data_task.running or self._names_after_trade
-                or self.names_task.running)
-
-    def cancel_game_data_download(self) -> None:
-        self._names_after_trade = False
-        for task in (self.trade_data_task, self.names_task):
-            if task.running:
-                task.cancel()
-
-    def _game_data_step(self) -> None:
-        if not self._names_after_trade or self.trade_data_task.running:
-            return
-        self._names_after_trade = False   # first: the names task tells its start at once
-        if self._quitting or self.trade_data_task.text.startswith("Cancelled"):
-            return
-        self.game_data_problem = self.start_names_update() or ""
-
     def _trade_data_done(self, job) -> tuple[bool, str]:
         from ..pricing.trade_data import DataCancelled
         result = job.result
@@ -3712,6 +3758,7 @@ class OverlayApp:
             return False, "Cancelled. The lists downloaded before were saved."
         if job.error is not None:
             return False, f"The update failed: {job.error}"
+        self.trade_data_task.brief = result.brief()
         return not result.error, result.summary()
 
     # ---- league ----
@@ -4517,6 +4564,45 @@ class OverlayApp:
         if not on and self._runeshape is not None:
             self._runeshape.close("setting")
         return ""
+
+    def set_ritual_read(self, on: bool) -> None:
+        """Settings: read the Ritual window when nothing is copied (docs/ritual-prices.md)."""
+        self.settings.ritual_read = bool(on)
+        self.settings.save(self.settings_path)
+        if not on and self._runeshape is not None:
+            self._runeshape.close("setting")
+
+    def screen_note_wanted(self) -> str:
+        """The main window's one-time note to players from before the two screen settings were on
+        by default: "both", the one that is off ("ritual", "runeshape"), or "" (none)."""
+        s = self.settings
+        if s.screen_note_shown and not self.screen_note_open:
+            return ""
+        off = [name for name, on in (("ritual", s.ritual_read), ("runeshape", s.runeshape_read))
+               if not on]
+        return "" if not off else "both" if len(off) == 2 else off[0]
+
+    def screen_note_seen(self) -> None:
+        """It stood in the visible main window: never at another start."""
+        self.screen_note_open = True
+        if not self.settings.screen_note_shown:
+            self.settings.screen_note_shown = True
+            self.settings.save(self.settings_path)
+
+    def close_screen_note(self, turn_on: bool) -> str:
+        """Its button (both on) or "Not now". Returns why something couldn't be turned on."""
+        problem = ""
+        if turn_on:
+            self.set_ritual_read(True)
+            if not self.settings.runeshape_read:
+                problem = self.set_runeshape_read(True)
+        if not problem:
+            self.screen_note_open = False
+        window = self.main_window
+        if window is not None:
+            window.settings_page.sync_immediate()
+            window.refresh_screen_note()
+        return problem
 
     def set_runeshape_close_seconds(self, seconds: int) -> None:
         """Settings: the Runeshape prices' time limit (1.0.15.41; from the next press on)."""

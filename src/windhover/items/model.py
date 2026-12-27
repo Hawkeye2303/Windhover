@@ -22,11 +22,19 @@ class StatLine:
     """1.0.8.2: the advanced copy marked rolled words, not a number, with "(…)"
     (data/item_text.json "rolled_choice"; Pale Sovereign's Demand's affinities): the marker
     is taken off `raw`, `text` and `template`, and the line is rolled like one with a range."""
+    unread: bool = False
+    """1.0.17: a number of the line has a bracket with numbers that isn't a roll range as the
+    parser knows them; it is left out of `text` and `template`."""
     rolled_values: tuple[float, ...] = ()
     """1.0.12.2: the numbers as the copy gives them, before the mod's quality raise, when
     `text` and `values` hold the raised ones ('+4 to Level of all Spell Skills' from a roll
     of 3 with '35% Increased'); () when nothing raised the line. `raw` and `ranges` stay as
     copied."""
+
+    @property
+    def either_sign(self) -> bool:
+        """A value that can roll negative or positive ('+12(-40-+40)% to Fire Resistance')."""
+        return any(r is not None and min(r) < 0 < max(r) for r in self.ranges)
 
 
 @dataclass(frozen=True)
@@ -51,6 +59,9 @@ class Mod:
     raised values into the lines (`StatLine.rolled_values`)."""
     header: str | None = None
     """The raw '{ … }' header (advanced copy), kept for debugging and unknown kinds."""
+    unrevealed: str | None = None
+    """'prefix' or 'suffix' for a desecrated mod that isn't revealed yet: its one line only
+    says so ('Desecrated Prefix', data/item_text.json "unrevealed"). None for every other mod."""
 
 
 @dataclass(frozen=True)
@@ -126,6 +137,10 @@ class Item:
 
     def mods_of(self, *kinds: str) -> list[Mod]:
         return [m for m in self.mods if m.kind in kinds]
+
+    def unrevealed_count(self, kind: str | None = None) -> int:
+        """How many mods aren't revealed yet: all, or only the 'prefix' / 'suffix' ones."""
+        return sum(m.unrevealed is not None and kind in (None, m.unrevealed) for m in self.mods)
 
     def property(self, name: str) -> Property | None:
         return next((p for p in self.properties if p.name == name), None)

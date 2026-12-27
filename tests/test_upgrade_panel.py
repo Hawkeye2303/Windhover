@@ -2733,26 +2733,10 @@ class WeaponTotalsTests(PanelBase):
     PHYS = "keep1|#% increased Physical Damage"
     LIGHTNING = "keep2|Adds # to # Lightning Damage"
 
-    def spear(self, settled=False):
-        if settled:
-            self.settle_crit()
+    def spear(self):
         app, panel = self.open(mode="keep", slot="Weapon 1")         # the Hunting Spear
         self.ranked(app, panel)
         return app, panel
-
-    def settle_crit(self):
-        """1.0's open question (docs/pending-tests.md "Weapon crit", v0.79.6) answered as the
-        user's "match…" in the price window answers it: the spear's "#% increased Critical
-        Hit Chance" is the site's `explicit.stat_2375316951` (userdata/stat_matches.json).
-        The tests of Find upgrades' crit logic (merged in 1.0.0.30, written for 0.5's
-        searchable "+#% to Critical Hit Chance") use it; unsettled, the line has no stat."""
-        from windhover.pricing.manual_matches import ManualChoice, ManualMatches
-        from windhover.pricing.stat_match import TradeStats
-        stats = TradeStats.from_file(tests.FIXTURES / "pricing" / "trade_stats_subset.json")
-        key = stats.manual_key("#% increased Critical Hit Chance", "suffix", "Spears")
-        self.assertIsNotNone(key)
-        ManualMatches(self.settings_path.parent / "stat_matches.json").set(
-            *key, ManualChoice("explicit.stat_2375316951", "#% increased Critical Hit Chance"))
 
     def test_the_spears_lines_are_weighted_and_one_dps_floor_is_its_minimum(self):
         """v0.74.7 (the maintainer's point 4): the site ranks a Best mix only by its weighted sum
@@ -2774,19 +2758,14 @@ class WeaponTotalsTests(PanelBase):
         self.assertIn("physical + elemental DPS", tip)
         self.assertEqual(panel.floor_boxes["DPS"][1].toolTip(), tip)
         lines = {}
-        # 1.0 (v0.79.6): the site lists "#% increased Critical Hit Chance" under two ids and
-        # nothing tells the weapon's local one apart yet, so the crit line has no stat to
-        # weigh: it is left to its total, which covers it (one real search will settle it)
-        # Since 1.0.0.30 (the merge) only the DPS total is ticked at first, so the line is
-        # in no search until the user ticks Critical Chance, as its reason says
-        crit_line = panel.keep_lines[self.CRIT]
-        self.assertEqual(crit_line.result.candidate.problem, "its text fits several trade stats")
-        self.assertFalse(crit_line.tick.isChecked())
-        self.assertEqual(crit_line.reason,
-                         "left to the item's total: tick Critical Chance under Floors")
+        # the site lists "#% increased Critical Hit Chance" under two ids; since 1.0.16.42 the
+        # weapon's own is known (data/trade_matching.json "same_text"), so the crit line is
+        # weighed like the others (before: no stat, left to the Critical Chance total)
+        self.assertEqual(panel.keep_lines[self.CRIT].result.candidate.stat_id,
+                         "explicit.stat_2375316951")
         self.assertFalse(panel.floor_boxes["CritChance"][0].isChecked())
-        for key, total in ((self.PHYS, "DPS ≥ 499"),
-                           (self.LIGHTNING, "DPS ≥ 499")):
+        for key, total in ((self.PHYS, "DPS ≥ 499"), (self.LIGHTNING, "DPS ≥ 499"),
+                           (self.CRIT, "tick Critical Chance under Floors")):
             line = panel.keep_lines[key]
             self.assertLess(float(line.gain.text().replace("−", "-")), -2, key)   # a large loss
             self.assertTrue(line.tick.isChecked(), key)
@@ -2798,14 +2777,13 @@ class WeaponTotalsTests(PanelBase):
         bonus = panel.keep_lines["keep3|+#% to Critical Damage Bonus"]
         self.assertTrue(bonus.tick.isChecked() and bonus.must.isChecked())   # not a total
         # a suggested local line with a gain competes for the ticks like any other (before:
-        # left to Critical Chance, so Best mix weighed only the crit bonus and skill levels);
-        # the 1.0 crit line isn't offered until its stat is known (above)
-        self.assertNotIn("suffix|#% increased Critical Hit Chance", panel.stat_lines)
+        # left to Critical Chance, so Best mix weighed only the crit bonus and skill levels)
         # a suggestion of the same trade stat as one of the spear's own lines: since 1.0.0.26
         # (v0.80.4 on the branch) the spear's line stands for it (searched once, as Keep's), the
         # suggestion is neither shown nor ticked (v0.74.7 ticked it beside the kept line)
         phys = panel.stat_lines["prefix|#% increased Physical Damage"]
         self.assertEqual(panel.twins.get("prefix|#% increased Physical Damage"), self.PHYS)
+        self.assertEqual(panel.twins.get("suffix|#% increased Critical Hit Chance"), self.CRIT)
         self.assertFalse(phys.tick.isChecked())
         self.assertFalse(panel._stat_shown("prefix|#% increased Physical Damage"))
         self.assertFalse(panel.stat_lines["suffix|#% increased Attack Speed"].tick.isChecked())
@@ -2830,9 +2808,7 @@ class WeaponTotalsTests(PanelBase):
 
     # ---- v1.0.0.16: measured on the item as worn; a line at its cap is a floor ----------------
 
-    def worn_spear(self, settled=True):
-        if settled:
-            self.settle_crit()
+    def worn_spear(self):
         app, panel = self.open(mode="worn", slot="Weapon 1")
         self.ranked(app, panel)
         return app, panel
@@ -2853,7 +2829,7 @@ class WeaponTotalsTests(PanelBase):
         self.assertTrue(speed.tick.isChecked())
         self.assertIn("put on top of your item as it is", speed.tick.toolTip())
         self.assertNotIn("plain copy", speed.tick.toolTip())
-        more = panel.stat_lines["suffix|#% increased Critical Hit Chance"]   # 1.0, settled
+        more = panel.stat_lines["suffix|#% increased Critical Hit Chance"]   # 1.0's wording
         self.assertEqual(more.result.score, 0.0)
         self.assertEqual(more.gain.text(), "±0")
         self.assertFalse(more.tick.isChecked())
@@ -2941,15 +2917,15 @@ class WeaponTotalsTests(PanelBase):
 
     def test_without_the_worn_measurement_the_plain_copy_is_used(self):
         """The fake's "keep" mode answers like an older worker: no "worn"."""
-        app, panel = self.spear(settled=True)
+        app, panel = self.spear()
         crit = panel.stat_lines["suffix|#% increased Critical Hit Chance"]
         self.assertFalse(crit.result.on_worn)
         self.assertIn("on a plain copy of the slot's item", crit.tick.toolTip())
         self.assertFalse(any(l.result.capped for l in panel.keep_lines.values()))
 
     def test_a_line_at_its_cap_is_a_floor_not_a_weight(self):
-        """The spear's "62% increased Critical Hit Chance" (1.0's wording, its stat settled:
-        settle_crit) loses 97 % when taken away and more of it adds nothing; the fake's cap
+        """The spear's "62% increased Critical Hit Chance" (1.0's wording:
+        its trade stat known) loses 97 % when taken away and more of it adds nothing; the fake's cap
         is at 61 % (0.5's "+7.14% to Critical Hit Chance" had it at +7.05 %). It is required
         at 61 in both kinds of search, never weighted, and Normal never sorts by it."""
         from windhover.pricing import upgrade_query as uq
@@ -3099,7 +3075,7 @@ class WeaponTotalsTests(PanelBase):
         """v1.0.0.10: ticked by hand, Physical DPS and Critical Chance are sent beside DPS at
         the weapon's own numbers; a mix copied back restores them."""
         from windhover.pricing import upgrade_query as uq
-        app, panel = self.spear(settled=True)
+        app, panel = self.spear()
         crit = panel.keep_lines[self.CRIT]
         self.assertTrue(crit.tick.isChecked())                      # a weighted line
         self.assertFalse(panel.floor_boxes["CritChance"][0].isChecked())

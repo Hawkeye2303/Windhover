@@ -1,0 +1,38 @@
+Item Class: Body Armours
+Rarity: Unique
+The Fallen Formation
+Lamellar Mail
+--------
+Quality: +20% (augmented)
+Armour: 599 (augmented)
+Evasion Rating: 542 (augmented)
+--------
+Requires: Level 54, 48 Str, 48 Dex
+--------
+Sockets: S S 
+--------
+Item Level: 82
+--------
+{ Implicit Modifier }
+16(15-20)% increased Cooldown Recovery Rate
+--------
+Grants Skill: Level 18 Enduring Legacy
+--------
+{ Unique Modifier — Armour, Evasion }
+117(90-125)% increased Armour and Evasion
+{ Unique Modifier }
++52(60) to Spirit
+{ Unique Modifier — Attribute }
++12(10-20) to Strength and Dexterity
+{ Unique Modifier — Life }
+9.7(8-12) Life Regeneration per second
+{ Unique Modifier — Attack, Aura }
+Allies in your Presence gain added Attack Damage equal
+to 18(10-15)% of your main hand Weapon's damage
+--------
+"Forgive me, brothers. I could not carry you all.
+I shall bear the imperial blades that took your lives,
+until the Empire has paid for every one of them!"
+- Artair, Commander of the Ogham Rebellion
+--------
+Corrupted

@@ -80,11 +80,18 @@ class SpaceTests(unittest.TestCase):
                      "+13% to Chaos Resistance"):
             self.assertEqual(plain_spaces(line), line)
 
-    def test_a_real_line_break_is_not_joined(self):   # never seen: nothing is guessed
-        rows = [r for r in build_price_view(tablet(
-            "25(15-25)% increased Quantity of Expedition Logbooks\n"
-            "dropped by Runic Monsters in Map"), None, STATS).rows if r.section == "Mods"]
-        self.assertEqual([(r.note, r.enabled) for r in rows], [(NO_MATCH, False)] * 2)
+    def test_a_real_line_break_is_joined_only_to_a_stat_of_the_site(self):
+        """Not joined before 1.0.16.44: now the mod's lines are one row when the site has
+        them as one stat (the maintainer's rule), and rows of their own otherwise."""
+        def found(*lines):
+            return [r for r in build_price_view(tablet("\n".join(lines)), None, STATS).rows
+                    if r.section == "Mods"]
+        row, = found("25(15-25)% increased Quantity of Expedition Logbooks",
+                     "dropped by Runic Monsters in Map")
+        self.assertEqual((row.stat_id, row.value, row.enabled), (LOGBOOK_ID, 25, True))
+        self.assertEqual([(r.note, r.enabled) for r in found(
+            "25(15-25)% increased Quantity of Expedition Logbooks",
+            "dropped by Somebody Else in Map")], [(NO_MATCH, False)] * 2)
 
 
 class NotInTheListTests(unittest.TestCase):

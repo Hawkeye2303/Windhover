@@ -22,8 +22,8 @@ from Grinding Gear Games' Terms of Use and third-party policy, among them:
 - every input to the game comes from the player's own key press or click, and each hotkey
   does one fixed thing with at most one game action;
 - no automation of any kind: nothing sent to the game from a timer, the log or the screen;
-- the clipboard (and the screen, only with the Runeshape option) is read at most once per
-  key press; no game memory, files or network traffic, ever;
+- the clipboard (and the screen, only for the Ritual and Runeshape prices) is read at most
+  once per key press; no game memory, files or network traffic, ever;
 - network requests only to the hosts the app names, with an honest User-Agent, obeying
   rate limits, and only when the player asks.
 

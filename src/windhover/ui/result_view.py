@@ -68,6 +68,16 @@ class ResultRow:
     ui/rune_listings.py); its numbers without them, said on hover. Dimmed and left out of the
     estimate."""
 
+    other_enchant: str = ""
+    """Not '': found by a search that can't name the item's own enchant (1.0.16.45,
+    ui/enchant_listings.py), and this listing has another: what it has. Dimmed and left out of
+    the estimate too."""
+
+    @property
+    def left_out(self) -> bool:
+        """Not a listing like the item: dimmed, not in the estimate."""
+        return bool(self.with_rune or self.other_enchant)
+
     @property
     def shown(self) -> tuple[str, str]:
         """(the price, the asking price in brackets or ''): the converted value, with the
@@ -161,9 +171,10 @@ def missing_note(missing: int) -> str:
 
 def result_rows(listings: Iterable[Listing], now: datetime,
                 convert: Converter | None = None,
-                with_rune: Callable[[Listing], str] | None = None) -> list[ResultRow]:
+                with_rune: Callable[[Listing], str] | None = None,
+                other_enchant: Callable[[Listing], str] | None = None) -> list[ResultRow]:
     """`with_rune`: what a listing has without its runes, '' for a normal one
-    (ResultRow.with_rune)."""
+    (ResultRow.with_rune); `other_enchant`: another enchant than the item's, '' for the same."""
     rows = []
     for l in listings:
         primary, value = convert(l) if convert else (None, "")
@@ -171,7 +182,8 @@ def result_rows(listings: Iterable[Listing], now: datetime,
                               age_text(l.indexed, now), l, value, primary,
                               no_rate=convert is not None and l.amount is not None
                               and primary is None, in_person=not l.instant,
-                              with_rune=with_rune(l) if with_rune else ""))
+                              with_rune=with_rune(l) if with_rune else "",
+                              other_enchant=other_enchant(l) if other_enchant else ""))
     return rows
 
 
@@ -238,24 +250,28 @@ def estimate_text(rows: list[ResultRow], table: PriceTable | None,
                   config: PricingConfig) -> str:
     """'Estimate 12–15 ex · median 13 ex · 9 listings' from the converted prices (a range,
     never one exact price); listings without an exchange rate are left out and counted, and so
-    are those that pass only with their rune: '7 of 10 listings, 3 only with their rune'."""
+    are those that pass only with their rune: '7 of 10 listings, 3 only with their rune', and
+    those with another enchant than the item's (1.0.16.45)."""
     if table is None:
         return "No exchange rates available: prices not converted, no estimate."
-    normal = [r for r in rows if not r.with_rune]
-    runes = len(rows) - len(normal)   # 1.0.15.36
-    only = f"{runes} only with {'its' if runes == 1 else 'their'} rune"
+    normal = [r for r in rows if not r.left_out]
+    apart = len(rows) - len(normal)
+    enchants = sum(bool(r.other_enchant) for r in rows)
+    runes = apart - enchants   # 1.0.15.36
+    only = ", ".join(([f"{runes} only with {'its' if runes == 1 else 'their'} rune"] if runes else [])
+                     + ([f"{enchants} with another enchant"] if enchants else []))
     est = money.estimate([r.primary for r in normal if r.listing.amount is not None],
                          table, config)
-    if est is None and runes and not normal:
-        return f"No estimate: 0 of {runes} listing{'s' if runes != 1 else ''}, {only} · {FEW_LISTINGS}"
+    if est is None and apart and not normal:
+        return f"No estimate: 0 of {apart} listing{'s' if apart != 1 else ''}, {only} · {FEW_LISTINGS}"
     if est is None:
         return ("No estimate: no listing has a price with a known exchange rate"
-                + (f", {only}." if runes else "."))
+                + (f", {only}." if apart else "."))
     low, high = est.low, est.high
     if low.rsplit(" ", 1)[-1] == high.rsplit(" ", 1)[-1]:
         low = low.rsplit(" ", 1)[0]   # '5–10 c', not '5 c–10 c'
     text = (f"Estimate {low}–{high} · median {est.median} · "
-            + (f"{est.count} of {est.count + runes} listings, {only}" if runes
+            + (f"{est.count} of {est.count + apart} listings, {only}" if apart
                else f"{est.count} listing{'s' if est.count != 1 else ''}"))
     if est.left_out:
         text += f" ({est.left_out} without an exchange rate left out)"

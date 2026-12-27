@@ -178,7 +178,7 @@ class SetupWindowTests(UiTestCase):
         words = self.texts(window.stack.currentWidget())
         self.assertIn(f"Welcome to {APP_NAME}.", words)
         self.assertIn("never reads the game's memory", words)
-        self.assertEqual(window.step_label.text(), "Step 1 of 8")
+        self.assertEqual(window.step_label.text(), "Step 1 of 9")
         self.assertFalse(window.back.isEnabled())
 
     def test_one_main_button_skip_next_finish_and_set_up_later(self):
@@ -229,7 +229,7 @@ class SetupWindowTests(UiTestCase):
             if index == first_setup.LEAGUE:
                 window.league.clear()                           # nothing to pick: Skip
                 window.update_main_button()
-            if index != first_setup.TOOLS:
+            if index not in (first_setup.SCREEN, first_setup.TOOLS):
                 self.assertEqual(window.next.text(), "Skip", first_setup.STEPS[index])
             window.next.click()
         self.assertEqual(window.stack.currentIndex(), first_setup.DONE)
@@ -307,23 +307,30 @@ class SetupWindowTests(UiTestCase):
             app.names_task.start(lambda report, cancelled: None,
                                  lambda job: (True, "Item names updated."), "Starting…")
 
-        patch = mock.patch.object(app, "start_names_update", start_names)
-        patch.start()
-        self.addCleanup(patch.stop)
+        def start_items():
+            names.append("items")
+            app.item_data_task.start(lambda report, cancelled: None,
+                                     lambda job: (True, "1 new omen."), "Starting…")
+
+        for name, start in (("start_names_update", start_names),
+                            ("start_item_data_update", start_items)):
+            patch = mock.patch.object(app, name, start)
+            patch.start()
+            self.addCleanup(patch.stop)
         self.addCleanup(gate.set)
         window.go(first_setup.GAME_DATA)
         return app, window, gate, names
 
     def finish(self, app):
-        _wait_for(lambda: not app.game_data_running, 20)
+        _wait_for(lambda: not app.update_everything.running, 20)
         QApplication.processEvents()
-        self.assertFalse(app.game_data_running)
+        self.assertFalse(app.update_everything.running)
 
-    def test_nothing_downloads_without_the_click_and_the_click_downloads_both(self):
+    def test_nothing_downloads_without_the_click_and_the_click_downloads_all(self):
         from windhover.ui import first_setup
         app, window, gate, names = self.download_app()
         self.assertEqual(window.download.text(), first_setup.DOWNLOAD)
-        self.assertFalse(app.game_data_running)
+        self.assertFalse(app.update_everything.running)
         self.assertEqual(app._http.requests, [])
         self.assertTrue(window.download_progress.isHidden())
         self.assertEqual(window.next.text(), "Skip")
@@ -335,13 +342,12 @@ class SetupWindowTests(UiTestCase):
         gate.set()
         self.finish(app)
         self.assertTrue(app.trade_data_task.ok, app.trade_data_task.text)
-        self.assertEqual(names, [False])                          # once, after the trade data
+        self.assertEqual(names, [False, "items"])                 # once, one after the other
         self.assertTrue(app.names_task.ok)
         self.assertEqual(len(app._http.requests), 5)
         self.assertTrue(window.download.isEnabled())
         self.assertTrue(window.download_progress.isHidden())
-        self.assertIn("Trade site leagues", window.download_status.text())
-        self.assertIn("Item names updated.", window.download_status.text())
+        self.assertEqual(window.download_status.text(), "Everything is up to date.")
         self.assertEqual(window.download_status.property("role"), "ok")
         window.go(first_setup.LEAGUE)
         leagues = [window.league.itemText(i) for i in range(window.league.count())]
@@ -354,6 +360,8 @@ class SetupWindowTests(UiTestCase):
         app, window, gate, names = self.download_app()
         window.download.click()
         window.next.click()                                       # on, while it runs
+        self.assertEqual(window.stack.currentIndex(), first_setup.SCREEN)
+        window.next.click()
         self.assertEqual(window.stack.currentIndex(), first_setup.LEAGUE)
         self.assertTrue(app.trade_data_task.running)
         self.assertEqual(window.league_note.text(), first_setup.WAITING)
@@ -386,7 +394,7 @@ class SetupWindowTests(UiTestCase):
         window.next.click()
         self.assertEqual(self.saved().league, "Standard")
         self.finish(app)
-        self.assertEqual(names, [False])
+        self.assertEqual(names, [False, "items"])
 
     def test_back_shows_the_progress_again(self):
         from windhover.ui import first_setup
@@ -398,11 +406,11 @@ class SetupWindowTests(UiTestCase):
         self.assertEqual(window.stack.currentIndex(), first_setup.GAME_DATA)
         self.assertFalse(window.download_progress.isHidden())
         self.assertFalse(window.download_cancel.isHidden())
-        self.assertTrue(window.download_status.text().startswith("Trade data:"))
+        self.assertTrue(window.download_status.text().startswith("1 of 3, trade data:"))
         gate.set()
         self.finish(app)
         self.assertTrue(window.download_progress.isHidden())
-        self.assertIn("Item names updated.", window.download_status.text())
+        self.assertEqual(window.download_status.text(), "Everything is up to date.")
 
     def close_while_downloading(self, close: str):
         from windhover.ui import first_setup
@@ -419,7 +427,7 @@ class SetupWindowTests(UiTestCase):
         gate.set()
         self.finish(app)
         self.assertTrue(app.trade_data_task.ok, app.trade_data_task.text)
-        self.assertEqual(names, [False])                      # the names followed
+        self.assertEqual(names, [False, "items"])             # the others followed
         self.assertTrue(app.names_task.ok)
         self.assertTrue((self.settings_path.parent / "trade_data" / "leagues.json").is_file())
 
@@ -438,7 +446,6 @@ class SetupWindowTests(UiTestCase):
         app.quit()                                                # cancels and waits
         self.assertTrue(job.isFinished())
         self.assertTrue(job.cancelled)
-        self.assertFalse(app._names_after_trade)
         self.assertEqual(names, [])                               # nothing followed
         folder = self.settings_path.parent / "trade_data"
         self.assertEqual(list(folder.glob("*.tmp")) if folder.is_dir() else [], [])
@@ -466,6 +473,33 @@ class SetupWindowTests(UiTestCase):
                      "repoe-fork.github.io"):
             self.assertIn(host, line.toolTip())
 
+    def test_the_two_screen_settings(self):
+        """1.0.16.26: on in a new install; the setup says so, with both boxes, and what a
+        press does; unticking one and Next turns it off."""
+        from windhover.ui import first_setup
+        app, window = self.open()
+        self.assertTrue(app.settings.ritual_read and app.settings.runeshape_read)
+        self.assertFalse(app.settings.runeshape_save_crops)
+        window.go(first_setup.SCREEN)
+        words = self.texts(window.stack.currentWidget())
+        for part in ("Both are on.", "with no item under the mouse", "one picture of the game "
+                     "window", "stays in memory and is never sent anywhere", "Save panel pictures",
+                     "poe.ninja"):
+            self.assertIn(part, words)
+        self.assertTrue(window.ritual_read.isChecked() and window.runeshape_read.isChecked())
+        window.runeshape_read.setChecked(False)
+        window.later.click()                                      # closed: nothing changed
+        self.assertTrue(app.settings.runeshape_read)
+        window.go(first_setup.SCREEN)
+        window.runeshape_read.setChecked(False)
+        window.next.click()
+        self.assertEqual((self.saved().ritual_read, self.saved().runeshape_read), (True, False))
+        window.go(first_setup.SCREEN)
+        self.assertNotIn("Both are on.", self.texts(window.stack.currentWidget()))
+        with mock.patch("windhover.screen.ocr.english_available", return_value=False):
+            window.go(first_setup.SCREEN)
+            self.assertIn("English text recognition", window.runeshape_problem.text())
+
     def test_a_download_that_cant_start_says_why(self):
         from dataclasses import replace
         from windhover.ui import first_setup
@@ -474,7 +508,7 @@ class SetupWindowTests(UiTestCase):
         window.go(first_setup.GAME_DATA)
         window.download.click()
         self.assertIn("Set a contact", window.download_status.text())
-        self.assertFalse(app.game_data_running)
+        self.assertFalse(app.update_everything.running)
         self.assertEqual(window.next.text(), "Skip")
 
     def test_the_league_is_applied_on_next(self):

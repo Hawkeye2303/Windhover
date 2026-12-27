@@ -6,7 +6,8 @@ Rules from CLAUDE.md section 1, enforced here so no caller can get them wrong:
 - only the hosts in ALLOWED_HOSTS can be contacted; NAME_SOURCE_HOSTS too, but only by the
   transport pricing/names_update.py builds for the "Update item names" button, and
   PICTURE_HOSTS only by the one it builds for the Build page's "Load pictures" button, and
-  UPDATE_HOSTS only by the updater's (updater.py: About's "Check for updates").
+  UPDATE_HOSTS only by the updater's (updater.py: About's "Check for updates"), and
+  UNIQUE_PRICE_HOSTS only by the one ritual/unique_prices.py builds.
 Nothing here retries: a failed or rate-limited request is reported to the caller.
 
 Every HTTPS connection uses one TLS context, `tls_context()` (1.0.0.2): the certificate is
@@ -22,19 +23,19 @@ import ssl
 import urllib.error
 import urllib.request
 import zlib
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
 import truststore
 
-from .. import APP_NAME, APP_VERSION
+from .. import APP_NAME, APP_VERSION, REPOSITORY_URL
 
 ALLOWED_HOSTS = frozenset({"www.pathofexile.com", "web.poecdn.com"})
 """Hosts this tool may contact. Shown on the "What this tool reads" page; keep both in sync.
-poe.ninja is deliberately absent: it asks desktop apps to go through their own backend, and
-this project runs only on the laptop, so it is disabled."""
+poe.ninja is deliberately absent: no price check asks it (its exchange prices stay
+disabled); only the Ritual window's unique prices do, see UNIQUE_PRICE_HOSTS."""
 
 NAME_SOURCE_HOSTS = frozenset({"www.poe2wiki.net", "repoe-fork.github.io"})
 """The community data sources of item names (the wiki's Cargo API, RePoE-fork's PoE2
@@ -58,6 +59,12 @@ is switched on), and the release's three files (signed manifest, signature, inst
 the click that installs it; a download link leads to GitHub's file host, so each redirect
 is checked against this list too. Only updater.py builds the transport that allows them
 (tests/test_updater.py); the price and trade clients never can."""
+
+UNIQUE_PRICE_HOSTS = frozenset({"poe.ninja"})
+"""poe.ninja's published prices of uniques, for the Ritual window only (decided by the maintainer
+2026-12-26; docs/ritual-prices.md "Prices of uniques"): asked only when a key press found a
+Ritual window with a unique in it and the saved prices are over an hour old. Only
+ritual/unique_prices.py builds the transport that allows it (tests/test_unique_prices.py)."""
 
 TIMEOUT_SECONDS = 15.0
 
@@ -112,6 +119,18 @@ def user_agent(contact: str) -> str:
     return f"{tool_token()}/{APP_VERSION} (contact: {contact})"
 
 
+def project_agent() -> str:
+    """The User-Agent with the project's own page as the contact, never what a player typed in
+    Settings: for every site that isn't GGG's (poe.ninja, the wiki, RePoE-fork, GitHub)."""
+    return user_agent(REPOSITORY_URL.removeprefix("https://"))
+
+
+def agent_for(url: str, settings_agent: Callable[[], str]) -> str:
+    """The User-Agent for this address: GGG's hosts get the contact from Settings
+    (`settings_agent`), every other one the project's page (1.0.16.43)."""
+    return settings_agent() if urlsplit(url).hostname in ALLOWED_HOSTS else project_agent()
+
+
 def check_request(url: str, headers: Mapping[str, str],
                   allowed: frozenset[str] = ALLOWED_HOSTS) -> None:
     """Refuse anything that would break the hard rules, before it leaves the machine."""
@@ -125,8 +144,11 @@ def check_request(url: str, headers: Mapping[str, str],
             raise ValueError("POESESSID is never sent")
     if "poesessid" in url.lower():
         raise ValueError("POESESSID is never sent")
-    if "user-agent" not in {n.lower() for n in headers}:
+    agent = next((v for n, v in headers.items() if n.lower() == "user-agent"), None)
+    if agent is None:
         raise ValueError("every request needs the tool's User-Agent")
+    if parts.hostname not in ALLOWED_HOSTS and agent != project_agent():
+        raise ValueError("only GGG gets the contact from Settings")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -177,7 +199,8 @@ def tls_context() -> ssl.SSLContext:
     return context
 
 
-HANDSHAKE_HOSTS = ALLOWED_HOSTS | NAME_SOURCE_HOSTS | PICTURE_HOSTS | UPDATE_HOSTS | {"localhost"}
+HANDSHAKE_HOSTS = (ALLOWED_HOSTS | NAME_SOURCE_HOSTS | PICTURE_HOSTS | UPDATE_HOSTS
+                   | UNIQUE_PRICE_HOSTS | {"localhost"})
 """The hosts `tls_handshake` may reach: the app's own, and localhost for tests."""
 
 
@@ -238,9 +261,11 @@ class UrllibTransport:
     """Real network transport. No cookie handling exists in this opener."""
 
     def __init__(self, timeout: float = TIMEOUT_SECONDS,
-                 allowed: frozenset[str] = ALLOWED_HOSTS):
-        """allowed: ALLOWED_HOSTS, plus NAME_SOURCE_HOSTS for the names update only."""
+                 allowed: frozenset[str] = ALLOWED_HOSTS, max_bytes: int | None = None):
+        """allowed: ALLOWED_HOSTS, plus NAME_SOURCE_HOSTS for the names update only.
+        max_bytes: a longer answer, also once unpacked, is refused (HttpError)."""
         self.timeout = timeout
+        self.max_bytes = max_bytes
         self.allowed = allowed
         self._opener = urllib.request.build_opener(_NoRedirect(), _Https())
 
@@ -252,12 +277,24 @@ class UrllibTransport:
                                          headers={**headers, "Accept-Encoding": "gzip"})
         try:
             with self._opener.open(request, timeout=self.timeout) as resp:
-                return _response(resp.status, resp.headers, resp.read(), _ip_version(resp))
+                return _response(resp.status, resp.headers, self._read(resp), _ip_version(resp),
+                                 self.max_bytes)
         except urllib.error.HTTPError as exc:   # 4xx/5xx still carry rate-limit headers
             with exc:
-                return _response(exc.code, exc.headers, exc.read(), _ip_version(exc.fp))
+                return _response(exc.code, exc.headers, self._read(exc), _ip_version(exc.fp),
+                                 self.max_bytes)
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise HttpError(f"network error: {_reason(exc)}") from exc
+
+    def _read(self, resp) -> bytes:
+        if self.max_bytes is None:
+            return resp.read()
+        body = resp.read(self.max_bytes + 1)
+        if len(body) > self.max_bytes:
+            raise HttpError("the answer is larger than expected")
+        if getattr(resp, "length", None):      # read(n) doesn't complain by itself
+            raise http.client.IncompleteRead(b"")
+        return body
 
     @_cut_is_a_network_error
     def download(self, url: str, headers: Mapping[str, str], dest, max_bytes: int,
@@ -307,9 +344,22 @@ def _ip_version(response) -> str:
     return str(getattr(response, "ip_version", "") or "")
 
 
-def _response(status: int, headers, body: bytes, ip_version: str = "") -> HttpResponse:
+def _unpacked(body: bytes, max_bytes: int | None) -> bytes:
+    if max_bytes is None:
+        return gzip.decompress(body)
+    unpack = zlib.decompressobj(wbits=31)
+    out = unpack.decompress(body, max_bytes + 1)
+    if len(out) > max_bytes:
+        raise HttpError("the answer is larger than expected")
+    if not unpack.eof:
+        raise EOFError("the gzip body ends early")
+    return out
+
+
+def _response(status: int, headers, body: bytes, ip_version: str = "",
+              max_bytes: int | None = None) -> HttpResponse:
     lowered = {k.lower(): v for k, v in headers.items()
                if k.lower() not in DROPPED_RESPONSE_HEADERS} if headers else {}
     if lowered.get("content-encoding") == "gzip" and body:
-        body = gzip.decompress(body)
+        body = _unpacked(body, max_bytes)
     return HttpResponse(status, lowered, body, ip_version)

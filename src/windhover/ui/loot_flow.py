@@ -31,6 +31,7 @@ from datetime import datetime
 from .. import loot
 from ..loot import DIVINE, Rates
 
+ENCHANT_KINDS = ("enchant", "enhancement", "corruption_enhancement")
 UNIQUE_TTL = 3600.0
 """A unique's price found by a loot search is used again for the same name and league for
 an hour (the maintainer's rule): no second search."""
@@ -425,7 +426,9 @@ class LootFlow:
     def _add_unique(self, item, text: str, run, later=None) -> None:
         app = self.app
         league = app.pricing_league()
-        key = (league, item.name)
+        # copies with unrevealed mods have a price of their own (a Heart of the Well)
+        # and so does each enchant (a corrupted Headhunter's, 1.0.16.45)
+        key = (league, item.name, item.unrevealed_count(), enchants(item))
         found = self.unique_prices.get(key) if league else None
         row = dict(kind="unique", name=item.name, base_type=item.base_type,
                    rarity=item.rarity, item_text=text, amount=1.0)
@@ -459,7 +462,8 @@ class LootFlow:
 
     def _unique_priced(self, item_id: int, key, name: str, run, found: FoundPrice | None):
         if found is None:
-            self._added_unpriced(name, run, "no listing with a price")
+            self._added_unpriced(name, run, "no listing like it with a price"
+                                 if key[-1] else "no listing with a price")
             return
         self.unique_prices.put(key, found)
         if self.app.store.loot_item(item_id) is not None:   # not removed meanwhile
@@ -498,24 +502,29 @@ class LootFlow:
             return "no contact set in Settings"
         return ""
 
-    def _query(self, item):
-        from ..pricing.query_builder import build_query
-        from ..pricing.stat_match import MatchingRules
+    def _view(self, item):
         from .price_view import build_price_view
         app = self.app
-        stats = app.trade_stats()
-        view = build_price_view(item, None, stats, mods_ticked=app.settings.price_mods_ticked,
+        return build_price_view(item, None, app.trade_stats(),
+                                mods_ticked=app.settings.price_mods_ticked,
                                 site=app.site_lists(),
                                 req_level_ticked=app.settings.price_req_level_ticked)
+
+    def _query(self, item, view=None):
+        from ..pricing.query_builder import build_query
+        from ..pricing.stat_match import MatchingRules
+        stats = self.app.trade_stats()
         rules = stats.rules if stats else MatchingRules.from_file()
-        return build_query(item, view, rules)
+        return build_query(item, view or self._view(item), rules)
 
     def _start_search(self, item, league: str, on_found, on_failed) -> None:
         """One trade search (search + one fetch of the cheapest listings) on a worker
         thread, through the trade client's limiter and pacing. Converted with the exchange
         hours on hand (worked out here, before the thread starts: never a download)."""
         app = self.app
-        query = self._query(item)
+        from .enchant_listings import other_enchant, own_enchants
+        view = self._view(item)
+        query, own = self._query(item, view), own_enchants(view)
         if query is None:
             on_failed(ValueError("this item can't be searched"))
             return
@@ -528,7 +537,8 @@ class LootFlow:
             def wait(seconds):
                 report(f"Waiting {math.ceil(seconds)} s for the trade site's limit…")
             check = trade.price_check(query, league, on_wait=wait, by="loot mode")
-            return price_from_listings(check.listings, tables, config, names)
+            like_it = [l for l in check.listings if not other_enchant(l.item, own)]
+            return price_from_listings(like_it, tables, config, names)
 
         def progress(_gen, text):
             if self.window is not None and self.window.isVisible():
@@ -690,6 +700,11 @@ class LootFlow:
         for window in (self.window, self.costs_window):
             if window is not None:
                 window.set_theme(key)
+
+
+def enchants(item) -> tuple[str, ...]:
+    """The item's enchant lines, as part of the key its price is kept under (1.0.16.45)."""
+    return tuple(sorted(s.text for m in item.mods if m.kind in ENCHANT_KINDS for s in m.stats))
 
 
 def price_from_listings(listings, tables, config, names) -> FoundPrice | None:

@@ -1,0 +1,32 @@
+Item Class: Belts
+Rarity: Unique
+Headhunter
+Heavy Belt
+--------
+Requires: Level 50
+--------
+Item Level: 80
+--------
+{ Enhancement }
+When stealing Trail of Lightning, instead gain a random Shrine buff for 20 seconds
+--------
+{ Implicit Modifier }
+22(20-30)% increased Stun Threshold
+{ Implicit Modifier — Charm }
+Has 1(1-2) Charm Slot
+--------
+{ Unique Modifier — Life }
++52(40-60) to maximum Life
+{ Unique Modifier — Attribute }
++15(10-20) to Strength
+{ Unique Modifier — Attribute }
++14(10-20) to Dexterity
+{ Unique Modifier }
+When you kill a Rare monster, you gain its Modifiers for 60 seconds
+--------
+"A man's soul rules from a cavern of bone, learns and
+judges through flesh-born windows. The heart is meat.
+The head is where the Man is."
+- Lavianga, Advisor to Kaom
+--------
+Corrupted

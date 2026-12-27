@@ -40,7 +40,7 @@ SECTIONS = (   # name, what is in it, how it applies
     (POB, "PoB folder, builds, best slot, keep loaded", "Applies at once"),
     (TRACKING, "Client.txt, characters, start-up, history",
      "Fields apply with Save; Start with Windows and Import at once"),
-    (GAME_DATA, "Trade data and item names", "Updates only when you click"),
+    (GAME_DATA, "New items, mods and leagues", "Updates only when you click"),
     (BROWSER, "Trade listings from Chrome, Edge or Brave", "Install and Remove apply at once"),
     (DISCORD, "Your game in your Discord status", "Applies at once"),
     (DIAGNOSTICS, "Format check, unknown areas", "Applies at once"),
@@ -49,6 +49,9 @@ SAVE_SECTIONS = (HOTKEYS, TRACKING)
 UNSAVED = "Unsaved changes"
 TEXT_WIDTH = 880
 """The widest a section's text runs (longer lines are hard to read on a wide window)."""
+GAME_DATA_HINT = ("Press this after a game patch or when a league starts. It takes about a minute, "
+                  "and nothing is downloaded until you click. \"What this tool reads\" lists the "
+                  "websites.")
 WIDE_KEYS = 700
 """From this width the hotkey hints stand beside their fields; below it, under them."""
 NO_LEAGUE_ENTRY = "No league chosen"
@@ -347,6 +350,7 @@ class SettingsPage(QWidget):
         self.app = app
         self.write = None   # the clipboard write (tests replace it)
         self._loaded = False
+        self.item_data_removed = False   # "Remove the new items" was the last thing done
         self.sections: dict[str, _Section] = {}
 
         # ---- the section list on the left ----
@@ -615,11 +619,22 @@ class SettingsPage(QWidget):
             "of the price key that copies nothing takes one picture of the game window's left "
             "part, reads its text on this PC with Windows' own text recognition, and shows an "
             "exchange price beside each reward, the best one marked. Only on that press, "
-            "only while the game is in front; the picture is dropped after the read. The "
-            "prices close with any key or click (the game still gets it), another area, another "
+            "only while the game is in front; the picture is dropped after the read (unless Save "
+            "panel pictures is on). The prices close with any key or click (the game still gets it), another area, another "
             "window in front, or by themselves after the time below. English game text only; not in exclusive "
             "fullscreen. Applies at once.")
         self.runeshape_read.toggled.connect(self._runeshape_toggled)
+        self.ritual_read = QCheckBox("Read the Ritual window")
+        kit.font_role(self.ritual_read, "body")
+        self.ritual_read.setToolTip(
+            "With this on, a press of the price key that copies nothing (the mouse isn't on an "
+            "item) takes one picture of the game window's left part and recognises the "
+            "items Ritual offers by their pictures, on this PC. Each gets a price, and a list "
+            "beside the window sorts them; \"?\" is an item it isn't sure of. With the "
+            "Runeshape panel on too it is the same one picture. Only on that press, only "
+            "while the game is in front; the picture is dropped after the read (unless Save "
+            "panel pictures is on). Applies at once.")
+        self.ritual_read.toggled.connect(self.app.set_ritual_read)
         low, high = RUNESHAPE_CLOSE_RANGE
         self.runeshape_close = Spin(low, high, self.app.settings.runeshape_close_seconds, " s",
                                     width=80)
@@ -640,14 +655,18 @@ class SettingsPage(QWidget):
         column.addSpacing(6)
         for w in (self.runeshape_read,
                   _hint("When the price key copies nothing, read the Expedition Runeshape "
-                        "panel instead (reads the game window once per press). Off by "
-                        "default."),
+                        "panel instead (reads the game window once per press)."),
                   self.runeshape_problem,
+                  self.ritual_read,
+                  _hint("When the price key copies nothing, show prices over the items in "
+                        "Ritual's Favours window (reads the game window once per press). "
+                        "Prices of uniques are estimates from poe.ninja, asked at most once an "
+                        "hour, and ignore rolls."),
                   kit.wrap(kit.hbox(kit.text("Close the prices after", "text", "body"),
                                     self.runeshape_close, None, spacing=8)),
                   self.runeshape_crops,
-                  _hint("For troubleshooting: each press that finds the panel saves only the "
-                        "panel's part of the "
+                  _hint("For troubleshooting: each press that finds the panel or the Ritual "
+                        "window saves only that part of the "
                         "picture to userdata\\ocr_debug (the last 20), so a misread row can "
                         "be checked. Off by default.")):
             column.addWidget(w)
@@ -694,10 +713,10 @@ class SettingsPage(QWidget):
                        "trade data every league the trade site lists is offered."),
                  self.league_problem)
         form.add("Contact", self.contact,
-                 _hint("Sent with every price request (trade site, GGG's price data) so they "
-                       "can reach the tool's owner, as GGG asks. Nothing else about you is "
-                       "sent. Empty = no price requests are made. Saved when you leave the "
-                       "field."),
+                 _hint("Sent only to GGG (the trade site and its price data), who ask for a "
+                       "way to reach whoever runs a tool. Every other site gets the project's "
+                       "page instead. Nothing else about you is sent. Empty = no price requests "
+                       "are made. Saved when you leave the field."),
                  self.contact_message)
         form.add("Trade pacing", self.trade_pacing, _hint(TRADE_PACING_NOTE))
         form.add("Price window", self.mods_ticked,
@@ -884,31 +903,69 @@ class SettingsPage(QWidget):
 
     def _build_game_data(self) -> None:
         s = self.sections[GAME_DATA] = _Section()
+        everything = self.app.update_everything
+        self.everything_update = _UpdateRow("Update everything", everything,
+                                            self.app.update_everything.start, role="primary")
         self.trade_data_update = _UpdateRow(
             "Update trade data", self.app.trade_data_task, self.app.start_trade_data_update,
-            voice_key="remembers")
+            voice_key="remembers", run=everything)
         self.names_update = _UpdateRow(
-            "Update item names", self.app.names_task, self.app.start_names_update)
-        s.add(_hint("Only when you click. After a patch or a new league (1.0: see the "
-                    "launch-day checklist), update both. Each request names this tool and "
-                    "your contact."))
+            "Update item names", self.app.names_task, self.app.start_names_update,
+            run=everything)
+        s.add(_hint(GAME_DATA_HINT), self.everything_update)
         s.part("Trade data")
-        s.add(_hint("Downloads the trade site's five public lists (filters, stats, item "
-                    "types, exchange items, leagues) from www.pathofexile.com, at its rate "
-                    "limit, into userdata/trade_data, and says what changed. The price checker "
-                    "uses them to match an item's lines; the leagues list shows whether the "
-                    "site knows the leagues in data/leagues.json."), self.trade_data_update)
+        s.add(_hint("Mods, item types and leagues, for price checks."), self.trade_data_update)
         s.part("Item names")
-        s.add(_hint("Finds names for Currency Exchange items: downloads the exchange hours of "
-                    "the last 7 days it hasn't seen yet (web.poecdn.com, one every 2 s), then "
-                    "asks the community wiki (www.poe2wiki.net) and RePoE-fork "
-                    "(repoe-fork.github.io, one ~8 MB list and its uniques). About a minute. "
-                    "Saved to userdata/currency_names.json; the price checker uses it from the "
-                    "next price check. Also learns the items' picture paths for the Build "
-                    "page (userdata/item_pictures.json; its Load pictures downloads them). New "
-                    "items can take a few days to appear on the wiki and RePoE."),
-              self.names_update)
+        s.add(_hint("Names of currency and other items the Currency Exchange trades, and where "
+                    "to find pictures for the Build page. New items can take a few days to "
+                    "appear here."), self.names_update)
+        s.part("Item data")
+        self.item_data_update = _UpdateRow(
+            "Update item data", self.app.item_data_task, self.app.start_item_data_update,
+            run=everything)
+        self.item_data_state = _status()
+        self.item_data_shipped = kit.button(
+            "Remove the new items", "link",
+            "Goes back to the items this version came with. Update item data brings the new "
+            "ones again.")
+        self.item_data_shipped.clicked.connect(self._use_shipped_item_data)
+        self.app.item_data_task.changed.connect(self.sync_item_data)
+        self.app.update_everything.changed.connect(self.sync_item_data)
+        s.add(_hint("The items Ritual prices can recognise. Update it when a new item shows "
+                    "\"?\"."),
+              self.item_data_update, self.item_data_state,
+              kit.BaselineRow(self.item_data_shipped, spacing=12, stretch_at=1),
+              _hint("Item lists and pictures: "
+                    '<a href="https://github.com/repoe-fork/repoe">RePoE-fork</a>; the pictures '
+                    "belong to Grinding Gear Games. Prices of uniques: "
+                    '<a href="https://poe.ninja">poe.ninja</a>.', rich=True))
+        self.sync_item_data()
         s.finish()
+
+    def sync_item_data(self) -> None:
+        """What can be recognised now, how much of it the button added, and the way back while
+        there is something to take back."""
+        data, busy = self.app.item_data(), (self.app.item_data_task.running
+                                            or self.app.update_everything.running)
+        if not self.app.item_data_task.running:
+            self.item_data_removed = False if data.own.exists() else self.item_data_removed
+            total, new, when = data.state()
+            text = f"{total:,} items ready" + (f", {new:,} new." if new else ".")
+            if when is not None:
+                text += f" Last updated {when.astimezone():%d %B %Y, %H:%M}."
+            elif self.item_data_removed:
+                text = f"New items removed. {text}"
+            _set_status(self.item_data_state, data.problem or text,
+                        False if data.problem else None)
+        self.item_data_shipped.setVisible(data.own.exists())
+        self.item_data_shipped.setEnabled(not busy)
+
+    def _use_shipped_item_data(self) -> None:
+        problem = self.app.use_shipped_item_data()
+        self.item_data_removed = not problem
+        self.sync_item_data()
+        if problem:
+            _set_status(self.item_data_state, problem, False)
 
     def _build_browser(self) -> None:
         """Settings → Browser extension (v0.74.0, browser/): Install / Remove the native
@@ -1321,6 +1378,7 @@ class SettingsPage(QWidget):
                            (self.req_level_ticked, self.app.settings.price_req_level_ticked),
                            (self.collapse_accounts, self.app.settings.price_collapse_accounts),
                            (self.runeshape_read, self.app.settings.runeshape_read),
+                           (self.ritual_read, self.app.settings.ritual_read),
                            (self.runeshape_crops, self.app.settings.runeshape_save_crops),
                            (self.save_samples, self.app.settings.save_trade_samples)):
             box.blockSignals(True)
@@ -1428,13 +1486,14 @@ class _UpdateRow(QWidget):
     """A game data update: its button, progress bar, Cancel, and the last result. The run
     itself lives in the app (UpdateTask), so it carries on when this page is hidden."""
 
-    def __init__(self, title: str, task, start, voice_key: str = ""):
+    def __init__(self, title: str, task, start, voice_key: str = "", role: str = "", run=None):
+        """`run`: Update everything; the button waits while it runs."""
         super().__init__()
-        self.task, self.start = task, start
+        self.task, self.start, self.run = task, start, run
         self.voice_key = voice_key
         """The voice line above its message while it runs (Breach only: ui/voice.py)."""
         self.voice = VoiceLine()
-        self.button = kit.button(title)
+        self.button = kit.button(title, role)
         self.button.clicked.connect(self._start)
         self.progress = QProgressBar(minimum=0, maximum=1000, textVisible=False)
         self.cancel = kit.button("Cancel")
@@ -1453,7 +1512,13 @@ class _UpdateRow(QWidget):
         col.addWidget(self.voice)
         col.addWidget(self.message)
         task.changed.connect(self.sync)
+        if run is not None:
+            run.changed.connect(self._wait)
         self.sync()
+
+    def _wait(self) -> None:
+        self.button.setEnabled(not self.task.running and not (
+            self.run is not None and self.run.running))
 
     def _start(self) -> None:
         problem = self.start()
@@ -1462,11 +1527,13 @@ class _UpdateRow(QWidget):
 
     def sync(self) -> None:
         running = self.task.running
-        self.button.setEnabled(not running)
+        self._wait()
         self.progress.setVisible(running)
         self.cancel.setVisible(running)
         self.progress.setValue(int(self.task.fraction * 1000))
-        self._message(self.task.text, ok=None if running else self.task.ok)
+        brief = getattr(self.task, "brief", "") if self.task.ok and not running else ""
+        self._message(brief or self.task.text, ok=None if running else self.task.ok)
+        self.message.setToolTip(self.task.text if brief else "")
         self.voice.say(self.voice_key if running else "", themes.theme_of(self))
 
     def _message(self, text: str, ok: bool | None) -> None:

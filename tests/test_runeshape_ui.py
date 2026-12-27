@@ -91,7 +91,7 @@ class RuneshapeAppTests(UiTestCase):
     def ready(self, on=True, eye=None, hovered=None):
         from tests.test_hotkeys import GAME
         app = self.make_app()
-        app.settings.runeshape_read = on
+        app.settings.runeshape_read, app.settings.ritual_read = on, False
         waiter = app.copy_waiter()
         waiter._clock = lambda: self.now
         app.hotkeys.manager._clock = lambda: self.now
@@ -116,9 +116,10 @@ class RuneshapeAppTests(UiTestCase):
         app.copy_waiter().check()
         return result
 
-    def test_off_by_default(self):
+    def test_on_in_a_new_install_but_never_the_saved_pictures(self):
+        """1.0.16.26 (the maintainer); older settings: tests/test_game_data.py."""
         from windhover.config.settings import Settings
-        self.assertFalse(Settings().runeshape_read)
+        self.assertTrue(Settings().runeshape_read)
         self.assertFalse(Settings().runeshape_save_crops)
 
     def test_off_a_press_that_copied_nothing_shows_no_item_and_takes_no_picture(self):
@@ -482,6 +483,7 @@ class RuneshapeAppTests(UiTestCase):
 
     def test_the_settings_page(self):
         app = self.ready(on=False)
+        app.settings.save(app.settings_path)
         app.open_main_window()
         app.main_window.show_page("Settings")
         page = app.main_window.settings_page

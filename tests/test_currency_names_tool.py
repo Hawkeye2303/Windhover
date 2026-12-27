@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from windhover.pricing.http import project_agent
 from windhover.pricing import names_update as nu
 from windhover.pricing.exchange_ids import ExchangeIds
 from windhover.pricing.http import ALLOWED_HOSTS, NAME_SOURCE_HOSTS, HttpError, check_request
@@ -224,7 +225,8 @@ class NameUpdateTests(unittest.TestCase):
         self.assertEqual(result.hours_downloaded, 28)
         self.assertIn("3 new names (Catalogue Orb, Orb of Launch, Wiki Orb)", result.summary())
         # every request named the tool; progress went up to the end
-        self.assertTrue(all(h["User-Agent"] == UA for _, h in router.requests))
+        for url, h in router.requests:     # the contact from Settings only for GGG (1.0.16.43)
+            self.assertEqual(h["User-Agent"], UA if url.startswith(CX_URL) else project_agent(), url)
         self.assertEqual(steps[-1][0], 1.0)
         self.assertEqual([f for f, _ in steps], sorted(f for f, _ in steps))
 
@@ -296,7 +298,7 @@ class NameUpdateTests(unittest.TestCase):
         """Only the names transport allows the wiki and RePoE; the normal one refuses them."""
         router = NamesRouter(allowed=ALLOWED_HOSTS)
         with self.assertRaises(ValueError):
-            router.send("GET", nu.REPOE_URL, {"User-Agent": UA}, None)
+            router.send("GET", nu.REPOE_URL, {"User-Agent": project_agent()}, None)
         self.assertEqual(nu.names_transport().allowed, ALLOWED_HOSTS | NAME_SOURCE_HOSTS)
 
     def test_the_newer_names_file_is_used(self):

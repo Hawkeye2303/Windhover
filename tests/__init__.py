@@ -154,3 +154,17 @@ needs_regex_data = unittest.skipUnless(HAVE_REGEX_DATA, NO_REGEX_DATA)
 needs_item_names = unittest.skipUnless(HAVE_ITEM_NAMES, NO_ITEM_NAMES)
 needs_game_data = unittest.skipUnless(HAVE_REGEX_DATA and HAVE_ITEM_NAMES, NO_GAME_DATA)
 """Decorators for a test class or method that needs the generated data."""
+
+
+# --- No test takes a picture of the real screen (1.0.17) ---------------------------------
+# Both screen readers are on in a new install (1.0.16.26), so a test's price key press that
+# copies nothing goes on to the picture; with the player's game in front it would be a real
+# one. The one function that copies pixels is replaced for the whole suite.
+def _no_picture(*_args):
+    from windhover.screen.capture import CaptureError
+    raise CaptureError("tests never take a picture of the screen (tests/__init__.py)")
+
+
+import windhover.screen.capture as _capture  # noqa: E402
+
+_capture._copy_screen = _no_picture

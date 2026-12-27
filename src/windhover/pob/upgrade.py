@@ -280,9 +280,13 @@ def candidates(item_cls: str, defences: frozenset[str], stats,
         if not template or cand.key in seen:
             continue
         seen.add(cand.key)
-        if "|" in template:
-            continue   # a hybrid: two lines, its parts are mods of their own
         tier_names = [a.get("name") or "" for a in mod.get("affixes") or []]
+        if "|" in template:
+            joined = template.replace("|", " ")
+            if stats is None or stats.match(joined, affix, item_cls) is None:
+                continue   # a hybrid: two lines, its parts are mods of their own
+            template = cand.template = joined   # one stat over two lines (1.0.16.44)
+            tier_names = [name.replace("|", " ") for name in tier_names]
         if item_cls == "Jewels":
             rolls = None if jewel_rolls is None else jewel_rolls.get((affix, template))
             if rolls is not None and not rolls:
@@ -749,6 +753,11 @@ def grouped_value(value: float) -> str:
 # trade stat id): then its minimum is a share of its value now (`keep.minimum_share`).
 
 
+def _positive(template: str) -> str:
+    """'-#% to Fire Resistance' -> '+#% to Fire Resistance', '#% reduced …' -> '#% increased …'."""
+    return re.sub(r"\breduced\b", "increased", re.sub(r"^-#", "+#", template))
+
+
 def keep_results(probe: dict, cands: list[Candidate]) -> list[StatResult]:
     """The current item's lines as StatResults, measured as "without it → with it" (so the
     gain is what the line gives), each with the slot's own candidate's trade stat when
@@ -775,6 +784,8 @@ def keep_results(probe: dict, cands: list[Candidate]) -> list[StatResult]:
         found = by_template.get(line.template) if kind == "explicit" else None
         if kind == "rune":
             cand.problem = "a rune: it goes with “Use my runes”, not into the search"
+        elif found is None and _positive(line.template) in by_template:   # 1.0.17
+            cand.problem = "a negative roll: nothing to keep"
         elif found is None:
             cand.problem = ("not one of the slot's own stats (a hybrid, special or "
                             "unknown mod): can't be searched safely")

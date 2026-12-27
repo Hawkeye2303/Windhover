@@ -24,9 +24,19 @@ ITEM_TEXT_FILE = DATA_DIR / "item_text.json"
 # A number with an optional roll range: 15(10-20), 9.09(9-9.9), 29(30-25), -1; or with its
 # one fixed value in brackets (1.0.4.3): a corrupted unique's "Gain 13(12)% ..." and "every
 # 1.2(1) seconds" are the value now (13, 1.2) and the unique's normal value (12, 1), read as
-# the range 12-12. Not part of a word ('Tier1') or of a longer number.
+# the range 12-12. Not part of a word ('Tier1') or of a longer number. Either end may have its
+# own sign (1.0.17, Ventor's Gamble: "+12(-40-+40)% to Fire Resistance"), the dash may be any
+# dash. Last group: a bracket with numbers that is none of these; it belongs to the number too,
+# and the line is `StatLine.unread`.
+_DASH = "\u2010-\u2015\u2212-"   # inside [...]: the plain hyphen last
+_RANGE_END = rf"\s*([+{_DASH}]?\d+(?:\.\d+)?)\s*%?\s*"
+_ROLL = rf"\({_RANGE_END}(?:(?:[{_DASH}]|to\b){_RANGE_END})?\)"
 _NUMBER = re.compile(r"(?<![\w.])([+-]?)(\d+(?:\.\d+)?)"
-                     r"(?:\((-?\d+(?:\.\d+)?)(?:-(-?\d+(?:\.\d+)?))?\))?")
+                     rf"(?:{_ROLL}|(\((?=[^()]*\d)[^()]*\)))?")
+_ROLLED = re.compile(rf"(\d)(?:{_ROLL}|(\((?=[^()]*\d)[^()]*\)))")
+ROLL_RANGE = re.compile(rf"(?<=\d){_ROLL}")
+"""A roll range right after its value, as the advanced copy writes it: '35(31-40)'."""
+_FIRST_DASH = re.compile(rf"^[{_DASH}](?=\d)")
 _PLAIN_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _ANNOTATION = re.compile(r" \(([a-z]+)\)$")
 _KEY_VALUE = re.compile(r"^([^:]+): (.+)$")
@@ -85,6 +95,8 @@ class ItemText:
     """1.0.12.2: 'Defence Modifiers' -> the header tags that quality raises."""
     constant_after: frozenset[str] = frozenset()
     """1.0.12.2: words whose next number is wording, not a roll ('per 10 Dexterity')."""
+    unrevealed: Mapping[str, str] = field(default_factory=dict)
+    """The line shown for a mod that isn't revealed yet -> 'prefix' / 'suffix'."""
     bonus_socket_prefixes: frozenset[str] = frozenset()
     """1.0.11.1: those words whose base may carry a bonus socket ('Exceptional'): the price
     window's Sockets chip starts ticked on such an item, not corrupted."""
@@ -119,6 +131,7 @@ class ItemText:
             quality_tags={k: tuple(v) for k, v in
                           raw.get("typed_quality", {}).get("tags", {}).items()},
             constant_after=frozenset(raw.get("typed_quality", {}).get("constant_after", ())),
+            unrevealed=raw.get("unrevealed", {}).get("lines", {}),
             bonus_socket_prefixes=frozenset(
                 raw.get("unidentified_base_prefixes", {}).get("bonus_socket", ())),
         )
@@ -132,17 +145,42 @@ def default_rules() -> ItemText:
 # ---- lines ----
 
 def _number(text: str) -> float:
-    value = float(text)
+    value = float("-" + text[1:] if re.match(f"[{_DASH}]", text) else text)
     return int(value) if value.is_integer() else value
+
+
+def _minus(line: str) -> str:
+    """A real minus sign, or any dash before the line's first number, as '-'."""
+    return _FIRST_DASH.sub("-", line.replace("\u2212", "-"))
+
+
+def without_ranges(line: str) -> str:
+    """'+12(-40-+40)% to Fire Resistance' -> '+12% to Fire Resistance'."""
+    return _ROLLED.sub(r"\1", line)
+
+
+def plain_ranges(line: str) -> str:
+    """Every roll range written '(low-high)' without a plus sign or another dash, as Path of
+    Building reads it (1.0.17: it knows '(-40-40)', not the game's '(-40-+40)'); a bracket
+    that can't be read is left out."""
+    def one(m: re.Match) -> str:
+        low, high = m.group(2), m.group(3)
+        if low is None:
+            return m.group(1)
+        ends = [re.sub(f"^[{_DASH}]", "-", end).lstrip("+")
+                for end in (low, high) if end is not None]
+        return f"{m.group(1)}({'-'.join(ends)})"
+    return _ROLLED.sub(one, _minus(line))
 
 
 def parse_stat_line(line: str, rules: ItemText | None = None) -> StatLine:
     """'+113(100-119) to maximum Life — Unscalable Value' -> StatLine."""
     rules = rules or default_rules()
+    line = _minus(line)
     unscalable = line.endswith(rules.unscalable_suffix)
     if unscalable:
         line = line[:-len(rules.unscalable_suffix)]
-    rolled_choice = False
+    rolled_choice = unread = False
     for marker in rules.rolled_choice_markers:   # 1.0.8.2: 'Grants Lesser Impact Affinity(…)'
         if marker in line:
             line = " ".join(line.replace(marker, " ").split())
@@ -153,8 +191,13 @@ def parse_stat_line(line: str, rules: ItemText | None = None) -> StatLine:
         return m.group(1) + m.group(2)
 
     def template_part(m: re.Match) -> str:
-        sign, number, low, high = m.groups()
+        nonlocal unread
+        sign, number, low, high, odd = m.groups()
         values.append(-_number(number) if sign == "-" else _number(number))
+        if odd is not None:   # rolled, but between what isn't known
+            unread = True
+            ranges.append((values[-1], values[-1]))
+            return sign + "#"
         if low is not None and high is None:   # '13(12)': the one fixed value
             high = low
         ranges.append((_number(low), _number(high)) if low is not None else None)
@@ -163,7 +206,7 @@ def parse_stat_line(line: str, rules: ItemText | None = None) -> StatLine:
     template = _NUMBER.sub(template_part, line)
     return StatLine(raw=line, text=_NUMBER.sub(text_part, line), template=template,
                     values=tuple(values), ranges=tuple(ranges), unscalable=unscalable,
-                    rolled_choice=rolled_choice)
+                    rolled_choice=rolled_choice, unread=unread)
 
 
 def _annotation(line: str, known: Collection[str]) -> tuple[str, str | None]:
@@ -561,6 +604,15 @@ def _apply_quality(item: Item, rules: ItemText) -> None:
                                                     for s in mod.stats))
 
 
+def _mark_unrevealed(item: Item, rules: ItemText) -> None:
+    """Which mods aren't revealed yet, by their line alone (`Mod.unrevealed`). The line stays
+    the mod's only one, so an item's card shows it as the game does."""
+    for i, mod in enumerate(item.mods):
+        kind = rules.unrevealed.get(mod.stats[0].raw) if len(mod.stats) == 1 else None
+        if kind:
+            item.mods[i] = replace(mod, unrevealed=kind)
+
+
 def _derive(item: Item, base_types: Collection[str] | None, rules: ItemText) -> None:
     """Fields computed from what was parsed: base type, quality, tier, uses, gem level."""
     if "twice_corrupted" in item.flags:   # the copy shows only 'Twice Corrupted'
@@ -598,6 +650,7 @@ def _derive(item: Item, base_types: Collection[str] | None, rules: ItemText) -> 
         elif prop.name + ": " == rules.labels["gem_level"] and prop.values:
             item.gem_level = int(prop.values[0])
     _apply_quality(item, rules)
+    _mark_unrevealed(item, rules)
     if tier := rules.waystone_tier.search(item.base_type):
         item.waystone_tier = int(tier.group(1))
     if item.gem_level is None and (level := rules.level_in_name.search(item.base_type)):

@@ -32,8 +32,8 @@ import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 
-from ..items.from_listing import granted_skills
-from ..items.parser import drop_invisible
+from ..items.from_listing import granted_skills, unrevealed_mods
+from ..items.parser import ROLL_RANGE, drop_invisible
 
 LINE_KINDS = ("enchant", "corruption", "rune", "implicit", "granted", "fractured", "explicit",
               "desecrated", "crafted")
@@ -52,8 +52,6 @@ VALUE_TONES = {0: "value", 1: "augmented", 2: "bad", 3: "value", 4: "fire", 5: "
 BONDED_PREFIX = "Bonded: "
 _TAG = re.compile(r"\[([^\]|]*)\|([^\]]*)\]")
 _BARE_TAG = re.compile(r"\[([^\]|]*)\]")
-_RANGE = re.compile(r"(?<=\d)\((-?\d+(?:\.\d+)?-\d+(?:\.\d+)?)\)")
-"""A roll range right after its value, as the advanced copy writes it: '35(31-40)'."""
 
 
 def clean_markup(text: str) -> str:
@@ -86,7 +84,7 @@ class TooltipLine:
     def parts(self) -> list[tuple[str, bool]]:
         """The text split into (piece, is a roll range): ranges are dimmed."""
         out, at = [], 0
-        for m in _RANGE.finditer(self.text):
+        for m in ROLL_RANGE.finditer(self.text):
             if m.start() > at:
                 out.append((self.text[at:m.start()], False))
             out.append((m.group(0), True))
@@ -298,7 +296,8 @@ def from_trade(item: Mapping) -> ItemView:
             if text:
                 lines.append(TooltipLine(text, kind, _tier(m), KIND_WORDS.get(kind, "")))
         if default == "explicit":
-            lines = prefixes_first(lines)
+            lines = prefixes_first(lines) + [
+                TooltipLine(line, default) for _, line in unrevealed_mods(item)]
             # above the mods, where the game has them (1.0.12.3)
             granted = [TooltipLine(text, "granted") for text in granted_skills(item)]
             if granted:

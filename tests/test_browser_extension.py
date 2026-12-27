@@ -376,7 +376,9 @@ class NarrowRuleTests(unittest.TestCase):
 
 class FormatTests(unittest.TestCase):
     def test_item_keys_are_the_apps_plus_the_weighted_sum(self):
-        self.assertEqual(set(format_spec()["item_keys"]), set(trade.ITEM_KEYS) | {"pseudoMods"})
+        # veiledMods: only from the app's own searches (1.0.16.40)
+        self.assertEqual(set(format_spec()["item_keys"]),
+                         set(trade.ITEM_KEYS) - {"veiledMods"} | {"pseudoMods"})
 
     def test_socketed_keys_are_the_apps(self):
         self.assertEqual(set(format_spec()["socketed_keys"]), set(trade.SOCKETED_KEYS))

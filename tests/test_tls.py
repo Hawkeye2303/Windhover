@@ -14,6 +14,7 @@ from unittest import mock
 import tests  # noqa: F401  (adds src/ to sys.path)
 import truststore
 from tests.tls_server import LoopbackServer, root_certificate
+from windhover.pricing.http import project_agent
 from windhover import tls_check, updater
 from windhover.pricing import http, names_update
 
@@ -87,7 +88,7 @@ class LoopbackTests(unittest.TestCase):
         self.transport = http.UrllibTransport(allowed=frozenset({"localhost"}))
 
     def get(self):
-        return self.transport.send("GET", self.url, {"User-Agent": "tls test"}, None)
+        return self.transport.send("GET", self.url, {"User-Agent": project_agent()}, None)
 
     def test_a_root_windows_does_not_trust_is_refused(self):
         with self.assertRaises(ssl.SSLCertVerificationError):

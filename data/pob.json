@@ -10,6 +10,8 @@
     "drop_lines": [
       "^You cannot use this item\\. Its stats will be ignored$"
     ],
+    "_continued_line": "A line that goes on with the line above it, 'to 18(10-15)% of your main hand Weapon's damage' (1.0.16.44): PoB joins the two and read '1813%', the roll and the range's number, so its range is taken off; checked with PoB 0.26.0 on every mod over several lines in its data (2026-12-27): only such lines came out wrong.",
+    "continued_line": "^[a-z]",
     "help_text": [
       "^Right click to ",
       "^Used automatically when ",

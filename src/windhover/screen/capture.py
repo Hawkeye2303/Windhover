@@ -50,9 +50,11 @@ class Frame:
 
 
 def capture_game_left(is_game: Callable[[tuple[str, str] | None], bool], width_part: float,
-                      height_part: float) -> Frame:
+                      height_part: float,
+                      reach: Callable[[int, int], int] | None = None) -> Frame:
     """One picture of the PoE2 window's client area, its left `width_part` and top
-    `height_part`. `is_game` gets (title, class) of the window in front (the hotkeys'
+    `height_part`; at least `reach(width, height)` pixels wide (for the Ritual window).
+    `is_game` gets (title, class) of the window in front (the hotkeys'
     GameWindowMatcher.matches). Raises CaptureError with the reason."""
     if sys.platform != "win32":
         raise CaptureError(FAILED)
@@ -66,6 +68,8 @@ def capture_game_left(is_game: Callable[[tuple[str, str] | None], bool], width_p
         raise CaptureError(FAILED)
     full_w, full_h = rect.right - rect.left, rect.bottom - rect.top
     w, h = int(full_w * width_part), int(full_h * height_part)
+    if reach is not None:
+        w = min(max(w, reach(full_w, full_h)), full_w)
     if w < 64 or h < 64:
         raise CaptureError(TOO_SMALL)
     frame = Frame(w, h, _copy_screen(origin.x, origin.y, w, h), origin.x, origin.y,

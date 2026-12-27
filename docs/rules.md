@@ -45,23 +45,29 @@ a network API (GGG rewords them from time to time):
 - **Clipboard: read at most once per manual key press**, right after the copy that key press
   made. No background clipboard monitoring, ever. The clipboard is written only on a click
   (a regex's Copy button, the regex wheel, the extension's Copy for PoB); the tool never pastes or types.
-- **Screen: never captured, with one exception: the Runeshape check** (off by default). With
-  its setting on, a press of the price key whose item copy brought nothing (so the clipboard
-  was not read) takes **one** picture of the Path of Exile 2 window, only while the game is in
-  front. The text on its left side, where the Runeshape panel is, is read with Windows' own
-  OCR on this PC, and prices are shown beside the Runeshape Combinations rows. Besides its
-  text, the brightness and tint of the panel's paper in that same picture is checked, so a
-  single reward isn't confused with an item's name on the ground. Never on a
-  timer, a log event or a window change; never a second picture for the same press; never
-  another window or the desktop. The picture stays in memory and is dropped after the read.
-  The one exception is **Save panel pictures**, a troubleshooting setting that is off by
-  default. While you have it on, Windhover saves the panel's part of the picture on your PC,
-  and keeps only the last 20. They are never sent anywhere. Nothing read ever causes input to
-  the game. GGG's overlay rule: "Reading from the screen or
+- **Screen: never captured, with one exception:** the prices of Runeshape rewards and of the
+  items in Ritual's Favours window. Both are on in a new install, whose setup says so with
+  both tick boxes; an update never turns them on. A press of the price key whose item copy
+  brought nothing (so the clipboard was not read) takes **one** picture of the left part of
+  the Path of Exile 2 window, only while the game is in front. It is looked at for:
+  - the Ritual window: the items in its grid are recognised on this PC by comparing them with
+    small fingerprints, and prices are shown over them. An item the tool isn't sure of shows
+    a question mark;
+  - the Runeshape panel: its text is read on this PC with Windows' own OCR, and prices are
+    shown beside the Runeshape Combinations rows. Besides its text, the brightness and tint of
+    the panel's paper in that same picture is checked, so a single reward isn't confused with
+    an item's name on the ground.
+
+  Never on a timer, a log event, a window change or anything but that press; never a second
+  picture for the same press; never another window or the desktop. The picture stays in memory,
+  is dropped after the read and is never sent anywhere. The one exception to "dropped" is
+  **Save panel pictures**, a troubleshooting setting that is off by default: while it is on,
+  the panel's or the grid's part of the picture is saved on the PC, only the last 20. Nothing
+  read ever causes input to the game. GGG's overlay rule: "Reading from the screen or
   clipboard may only be performed once per manual key press." No other screenshots, OCR or
   pixel reading anywhere (`tests/test_screen_capture.py`).
-- **Key and mouse presses while the Runeshape prices show:** a new press of a key or mouse
-  button closes them (Shift, Ctrl, Alt or the Windows key alone and this tool's own shortcuts
+- **Key and mouse presses while the Runeshape or Ritual prices show:** a new press of a key
+  or mouse button closes them (Shift, Ctrl, Alt or the Windows key alone and this tool's own shortcuts
   don't). For that, Windows sends the app a copy of the keyboard and mouse input (raw input,
   not a hook), only while the prices are shown. Mouse movement is thrown away at once, and
   keys are only used to tell a new press from a key that is already held. Which key it was is
@@ -92,7 +98,8 @@ and each list is used only by the code that needs it (tests check this).
   tools, the app uses the trade site's own search, the one the site's pages use (it isn't
   part of GGG's documented API).
   - Every request carries an honest User-Agent: the tool's name, version and a contact. The
-    tool never pretends to be a browser.
+    tool never pretends to be a browser. The contact set in Settings goes to GGG only; the
+    community wiki, RePoE-fork, poe.ninja and GitHub get the project's page instead.
   - `X-Rate-Limit-*` and `Retry-After` are parsed and obeyed on every answer. When limited,
     the player sees "rate limited, retry in Xs"; nothing is retried aggressively.
   - **No background polling, no automatic re-checks, no live-search monitoring.** The one
@@ -106,14 +113,26 @@ and each list is used only by the code that needs it (tests check this).
   - An official OAuth client, if one is ever needed for account data, is a public client
     with no secret embedded in the code or the program.
 - **Community item names** (`www.poe2wiki.net`, `repoe-fork.github.io`): only from the
-  "Update item names" button. One request every 2 s, no cookies, no retries. The wiki's
-  anti-bot challenge is never worked around: if its API answers with it, the wiki is skipped.
+  "Update item names" button, or as the second part of "Update everything". One request
+  every 2 s, no cookies, no retries. The wiki's anti-bot challenge is never worked around: if its API answers with it, the wiki is skipped.
 - **Game data for a source build** (`repoe-fork.github.io`, `web.poecdn.com`,
   `www.poe2wiki.net`): only from `tools/generate_game_data.py`, run by hand, after it lists
   the hosts and asks; the same pace and honest User-Agent, with the builder's own contact.
 - **Item pictures** (`repoe-fork.github.io`): only from the Build page's "Load pictures"
   button, and for the list of an unidentified unique's possible uniques while it is shown,
   one at a time with at least 0.3 s between two, stopped by a 429 or 503 answer.
+- **Update item data** (for the Ritual window; its own button, or the last part of "Update
+  everything"): the trade site's list of exchange items (`www.pathofexile.com`), RePoE-fork's
+  list of uniques, then the pictures of new or changed items (`repoe-fork.github.io`), one at a
+  time, 0.3 s apart, stopped by a 403, 429 or 503 answer. The pictures are turned into
+  fingerprints on the PC and never saved.
+- **poe.ninja:** only its published economy API, for the prices of uniques in the Ritual
+  window. Asked only when a press of the price key found that window with a unique in it and
+  the league's saved prices are over an hour old: six requests, one at a time, with the app's
+  name, version and the project's page as the contact, never a player's; no cookies; ETag and
+  Cache-Control followed; no retries, at least an hour's wait after an error. Never on a timer,
+  at start or in the background. Currency prices come from GGG's Currency Exchange data, not
+  from poe.ninja.
 - **Updates** (GitHub): one request for the latest release, on About's "Check for updates",
   at start, and every 10 minutes while the app runs (one small request to GitHub, on by
   default, can be turned off on the About page; an unchanged answer is GitHub's tiny "not
@@ -127,8 +146,6 @@ and each list is used only by the code that needs it (tests check this).
   and, optionally, the number of maps this session. Updated only on an area change, a level-up,
   a change of character or the player's own Restart session, cleared when the game or the tool
   closes.
-- poe.ninja is not used: its API asks desktop apps to go through their own backend, and this
-  tool has none.
 
 ## The optional browser extension
 

@@ -55,6 +55,20 @@ class JobsTests(unittest.TestCase):
         jobs._prune()
         self.assertEqual(jobs._ending, [])
 
+    def test_an_ended_job_lets_go_of_its_work(self):
+        """The Ritual and Runeshape read's work holds the game's picture (1.0.16.24)."""
+        import weakref
+        from windhover.ui.price_job import PriceJob
+
+        class Picture:
+            pass
+        picture = Picture()
+        gone = weakref.ref(picture)
+        job = PriceJob(lambda report, held=picture: bool(held), 1)
+        del picture
+        job.run()
+        self.assertIsNone(gone())
+
     def test_shutdown_cancels_waits_and_never_calls_back(self):
         import shiboken6
         from windhover.ui.jobs import Jobs

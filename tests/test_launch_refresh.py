@@ -15,7 +15,8 @@ from pathlib import Path
 import tests
 from windhover.config.settings import Settings
 from windhover.leagues import Leagues
-from windhover.pricing.http import ALLOWED_HOSTS, NAME_SOURCE_HOSTS, HttpResponse, check_request
+from windhover.pricing.http import (ALLOWED_HOSTS, NAME_SOURCE_HOSTS, HttpResponse, check_request,
+                                          project_agent, user_agent)
 
 ROOT = Path(tests.__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("launch_refresh", ROOT / "tools" / "launch_refresh.py")
@@ -557,10 +558,11 @@ class RefreshTests(ProjectCase):
         # asked before each step's downloads, and before the export once its version was known
         self.assertEqual(len(self.asked), 4)
         self.assertFalse(self.lock.held)
-        # every request named the tool and the contact; trade before RePoE before the names
-        self.assertTrue(all(h["User-Agent"].startswith("Windhover/")
-                            and h["User-Agent"].endswith(f"(contact: {CONTACT})")
-                            for _url, h in sites.requests))
+        # every request named the tool and a contact: the one in Settings only for GGG
+        # (1.0.16.43); trade before RePoE before the names
+        for url, h in sites.requests:
+            ggg = "pathofexile.com" in url or "poecdn.com" in url
+            self.assertEqual(h["User-Agent"], user_agent(CONTACT) if ggg else project_agent(), url)
         urls = [u for u, _h in sites.requests]
         self.assertLess(urls.index("https://www.pathofexile.com/api/trade2/data/leagues"),
                         urls.index("https://repoe-fork.github.io/poe2/"))

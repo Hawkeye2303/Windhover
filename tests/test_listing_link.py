@@ -145,10 +145,13 @@ class ListingAddressTests(unittest.TestCase):
         ]}
         self.assertEqual(certain_lines(item), [("explicit.stat_4", 20),
                                                ("desecrated.stat_4", 10),
+                                               # one stat over two lines (1.0.16.44; left out before)
+                                               ("explicit.stat_5", 5),
                                                ("explicit.stat_6", 7)])
         item["explicitMods"].append({"description": "+9 to Strength",
                                      "hash": "stat.explicit.stat_4"})   # the same stat twice
-        self.assertEqual(certain_lines(item), [("desecrated.stat_4", 10), ("explicit.stat_6", 7)])
+        self.assertEqual(certain_lines(item), [("desecrated.stat_4", 10), ("explicit.stat_5", 5),
+                                               ("explicit.stat_6", 7)])
 
     def test_items_with_no_certain_stats_and_uniques(self):
         bare = {"id": "x", "listing": {"account": {"name": SELLER}},

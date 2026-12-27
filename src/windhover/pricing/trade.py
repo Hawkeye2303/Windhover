@@ -427,10 +427,10 @@ ITEM_KEYS = frozenset({
     "identified", "corrupted", "doubleCorrupted", "mirrored", "fractured", "desecrated",
     "duplicated", "sanctified", "properties", "requirements", "implicitMods", "explicitMods",
     "runeMods", "enchantMods", "utilityMods", "sockets", "socketedItems", "stackSize",
-    "maxStackSize", "extended", "flavourText", "descrText", "grantedSkills",
+    "maxStackSize", "extended", "flavourText", "descrText", "grantedSkills", "veiledMods",
 })
 """Parts of a fetched item kept for its tooltip: what the item itself shows (since 1.0.12.3
-the skills it grants). Anything
+the skills it grants, since 1.0.16.40 its unrevealed mods). Anything
 else (notes, ids, verification flags, unknown future fields) is dropped."""
 SOCKETED_KEYS = frozenset({"socket", "name", "typeLine", "baseType", "icon", "frameType"})
 """Kept of each socketed rune / soul core: which socket, its name and its own icon (its

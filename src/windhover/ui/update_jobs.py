@@ -10,13 +10,12 @@ from .. import updater
 
 
 class UpdateCheckJob(QThread):
-    def __init__(self, repository: str, contact: str, transport=None, folder: Path | None = None,
+    def __init__(self, repository: str, transport=None, folder: Path | None = None,
                  etag: str = "", now: float | None = None):
         """etag: the last answer's (1.0.4.5, the 10-minute check): an unchanged release is
         GitHub's 304, `not_modified`."""
         super().__init__()
         self.repository = repository
-        self.contact = contact
         self.transport = transport
         self.folder = folder
         self.etag = etag
@@ -35,7 +34,7 @@ class UpdateCheckJob(QThread):
         try:
             if self.folder is not None:
                 updater.remove_old(self.folder)   # installers of this or older versions
-            answer = updater.check_latest(self.repository, self.contact, self.transport,
+            answer = updater.check_latest(self.repository, self.transport,
                                           self.etag, self.now)
             self.release, self.new_etag = answer.release, answer.etag
             self.not_modified = answer.not_modified
@@ -52,11 +51,10 @@ class UpdateDownloadJob(QThread):
     progress = Signal(int, int)
     """Bytes done, bytes in all (0: unknown)."""
 
-    def __init__(self, release: updater.Release, folder: Path, contact: str, transport=None):
+    def __init__(self, release: updater.Release, folder: Path, transport=None):
         super().__init__()
         self.release = release
         self.folder = folder
-        self.contact = contact
         self.transport = transport
         self.path: Path | None = None
         self.message = ""
@@ -67,7 +65,7 @@ class UpdateDownloadJob(QThread):
 
     def run(self) -> None:
         try:
-            self.path = updater.download(self.release, self.folder, self.contact, self.transport,
+            self.path = updater.download(self.release, self.folder, self.transport,
                                          lambda done, total: self.progress.emit(done, total),
                                          lambda: self._cancelled)
         except updater.UpdateError as exc:

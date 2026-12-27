@@ -69,6 +69,10 @@
     "Desecrated": "desecrated",
     "Crafted": "crafted"
   },
+  "unrevealed": {
+    "_comment": "The line the game shows in place of a mod that isn't revealed yet (desecrated, revealed at the Well of Souls) -> which kind it is. From a real advanced copy of an unrevealed Heart of the Well (2026-12-27): '{ Prefix Modifier \"\" }' over 'Desecrated Prefix'. The line decides, never the empty name: a real rare Diamond has '{ Crafted Prefix Modifier \"\" }' over an ordinary mod. Counted by the price window (data/trade_matching.json 'unrevealed'), never searched as a mod.",
+    "lines": {"Desecrated Prefix": "prefix", "Desecrated Suffix": "suffix"}
+  },
   "unscalable_suffix": " — Unscalable Value",
   "header_separator": " — ",
   "quality_boost": "^(\\d+)% Increased$",

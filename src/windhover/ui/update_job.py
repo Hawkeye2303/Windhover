@@ -52,6 +52,9 @@ class UpdateTask(QObject):
         self.job: UpdateJob | None = None
         self.fraction = 0.0
         self.text = ""
+        self.brief = ""
+        """The result in a few words, for Settings (`text` then in the tooltip); on_done sets
+        it."""
         self.ok: bool | None = None
         """None while running or before the first run; then whether it worked."""
         self._on_done = None
@@ -70,7 +73,7 @@ class UpdateTask(QObject):
         self._on_done = on_done
         queued = Qt.ConnectionType.QueuedConnection
         self.job.progressed.connect(self._progress, queued)
-        self.fraction, self.text, self.ok = 0.0, first_text, None
+        self.fraction, self.text, self.brief, self.ok = 0.0, first_text, "", None
         self._threads.start(self.job, self._finished, QThread.Priority.LowestPriority)
         self.changed.emit()
 
@@ -78,6 +81,12 @@ class UpdateTask(QObject):
         if self.job is not None:
             self.job.cancel()
             self.text = "Cancelling…"
+            self.changed.emit()
+
+    def forget(self) -> None:
+        """The last result is taken back (what it brought was removed)."""
+        if self.job is None:
+            self.fraction, self.text, self.brief, self.ok = 0.0, "", "", None
             self.changed.emit()
 
     def stop(self, wait_ms: int = 20000) -> None:

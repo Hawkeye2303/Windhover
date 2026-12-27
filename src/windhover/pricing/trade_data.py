@@ -143,6 +143,13 @@ class DataResult:
     def saved(self) -> list[str]:
         return [c.kind for c in self.changes]
 
+    def brief(self) -> str:
+        """For a player: whether anything is new."""
+        new = sum(len(c.added) for c in self.changes)
+        return ("Downloaded." if any(c.first for c in self.changes) else
+                f"Up to date, {new} new entr{'y' if new == 1 else 'ies'}." if new else
+                "Up to date, nothing new.")
+
     def summary(self) -> str:
         lines = [c.line() for c in self.changes] + self.league_check
         if self.error:

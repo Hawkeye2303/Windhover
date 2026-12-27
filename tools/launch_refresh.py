@@ -254,6 +254,7 @@ class Env:
         return datetime.fromtimestamp(self.clock())
 
     def user_agent(self) -> str:
+        """For GGG's hosts; every other site gets the project's page (http.project_agent)."""
         from windhover.pricing.http import user_agent
         return user_agent(self.settings.trade_contact)
 
@@ -271,10 +272,10 @@ class Env:
 
     def get(self, url: str):
         """One paced GET to a community host; a non-200 answer is a Problem."""
-        from windhover.pricing.http import HttpError
+        from windhover.pricing.http import HttpError, project_agent
         self.pace.wait(url)
         try:
-            response = self.community().send("GET", url, {"User-Agent": self.user_agent()}, None)
+            response = self.community().send("GET", url, {"User-Agent": project_agent()}, None)
         except (OSError, HttpError) as exc:
             raise Problem(f"{url}: {exc}") from exc
         if response.status != 200:
@@ -285,7 +286,8 @@ class Env:
         self.out(f"{title} will send:")
         for line in lines:
             self.out(f"    {line}")
-        self.out(f"  User-Agent: {self.user_agent()}")
+        from windhover.pricing.http import project_agent
+        self.out(f"  User-Agent: {self.user_agent()} for GGG, {project_agent()} for the others")
         if not self.ask("  Download these?"):
             raise Declined(title)
 
@@ -934,7 +936,7 @@ def dry_run(env: Env, steps: list[str]) -> int:
         agent = env.user_agent()
     except Exception as exc:   # noqa: BLE001  (no contact: say so)
         agent = f"(none: {exc})"
-    out(f"User-Agent on every request: {agent}")
+    out(f"User-Agent for GGG: {agent}; the other sites get the project's page as the contact")
     out("Before the steps:")
     out("  - checks that Windhover isn't running and holds its lock (userdata/app.lock) to the end;")
     out("  - backs up userdata/, data/ and data_raw/ (if there) into "
