@@ -89,6 +89,13 @@ def _wait_for(condition, seconds: float) -> None:
         time.sleep(0.02)
 
 
+def typed(key: str):
+    """A hotkey as Settings' key field holds it once typed (macOS: Qt's names differ)."""
+    from PySide6.QtGui import QKeySequence
+    from windhover.ui.pages.settings import key_field_text
+    return QKeySequence(key_field_text(key))
+
+
 class FakeRunKey:
     """The HKCU Run key: value name -> command (other apps' entries included)."""
 
@@ -860,6 +867,7 @@ class KeyHookStoppedTests(UiTestCase):
         self.app = None
         return len(made)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_an_offscreen_app_never_starts_a_keyboard_helper(self):
         # v0.56.3: test and picture copies run offscreen; before, such a copy built without
         # a backend started a real helper that hooked the keyboard
@@ -2424,11 +2432,10 @@ class MainWindowTests(UiTestCase):
         self.assertEqual(again.settings_page.current_section(), "Hotkeys")
 
     def test_settings_keep_unsaved_changes_when_leaving_a_section(self):
-        from PySide6.QtGui import QKeySequence
         app, w = self.open("Settings")
         page = w.settings_page
         page.show_section("Hotkeys")
-        page.price_key.setKeySequence(QKeySequence("Ctrl+Alt+K"))
+        page.price_key.setKeySequence(typed("Ctrl+Alt+K"))
         self.assertEqual(page.unsaved_sections(), ["Hotkeys"])
         self.assertEqual(page.section_buttons["Hotkeys"].note, "Unsaved changes")
         page.show_section("Appearance")                             # leave the section
@@ -2451,7 +2458,7 @@ class MainWindowTests(UiTestCase):
         page.show_section("Tracking")                               # Save saves both sections
         page.idle.setValue(45)
         page.show_section("Hotkeys")
-        page.price_key.setKeySequence(QKeySequence("Ctrl+Alt+K"))
+        page.price_key.setKeySequence(typed("Ctrl+Alt+K"))
         self.assertTrue(page.save())
         self.assertEqual((self.saved().hotkey_price_check, self.saved().idle_timeout_minutes),
                          ("Ctrl+Alt+K", 45))
@@ -2764,17 +2771,16 @@ class MainWindowTests(UiTestCase):
                                             Qt.ItemDataRole.ToolTipRole), tip)
 
     def test_settings_save_rebinds_hotkey_and_refuses_reserved_or_taken_keys(self):
-        from PySide6.QtGui import QKeySequence
         app, w = self.open("Settings")
         page = w.settings_page
         self.assertEqual(page.hotkey_text(), "F5")
-        page.hideout_key.setKeySequence(QKeySequence("Ctrl+D"))
+        page.hideout_key.setKeySequence(typed("Ctrl+D"))
         self.assertFalse(page.save())
         self.assertIn("reserved", page.message.text())
-        page.hideout_key.setKeySequence(QKeySequence("H"))
+        page.hideout_key.setKeySequence(typed("H"))
         self.assertFalse(page.save())
         self.backend.refuse = True                      # Windows says another app owns it
-        page.hideout_key.setKeySequence(QKeySequence("F6"))
+        page.hideout_key.setKeySequence(typed("F6"))
         self.assertFalse(page.save())
         self.assertIn("another app", page.message.text())
         self.backend.refuse = False
@@ -2879,7 +2885,6 @@ class MainWindowTests(UiTestCase):
         rebindable with the same checks, loot mode's Ctrl+Alt+C fixed; the section's subtitle
         counts them; the Build page pointer is gone. v0.79.22: Ctrl+Alt+V is gone (Ctrl+Alt+B's
         clipboard fallback does its work), seven keys."""
-        from PySide6.QtGui import QKeySequence
         from windhover.hotkeys.bindings import ACTION_LABELS
         from windhover.ui.pages.settings import HOTKEYS, SECTIONS
         app, w = self.open("Settings")
@@ -2898,14 +2903,13 @@ class MainWindowTests(UiTestCase):
         self.assertTrue(page.loot_key.isReadOnly())
         self.assertFalse(any(b.text() == "Open the Build page"
                              for b in page.findChildren(type(page.save_button))))
-        page.compare_key.setKeySequence(QKeySequence("F5"))   # the hideout key: refused
+        page.compare_key.setKeySequence(typed("F5"))   # the hideout key: refused
         self.assertFalse(page.save())
-        page.compare_key.setKeySequence(QKeySequence("Ctrl+Alt+N"))
+        page.compare_key.setKeySequence(typed("Ctrl+Alt+N"))
         self.assertTrue(page.save())
         self.assertEqual(app.hotkey_bindings()["build_compare"], "Ctrl+Alt+N")
 
     def test_settings_price_check_key(self):
-        from PySide6.QtGui import QKeySequence
         app, w = self.open("Settings")
         page = w.settings_page
         self.assertEqual(page.hotkey_text(page.price_key), "Ctrl+D")
@@ -2915,19 +2919,19 @@ class MainWindowTests(UiTestCase):
         self.assertIn("Alt+C", page.other_apps_note.text())
         self.assertFalse(page.other_apps_note.isHidden())
         self.assertFalse(hasattr(page, "auto_close"))       # removed (decided 2026-12-05)
-        page.price_key.setKeySequence(QKeySequence("Ctrl+Shift+D"))
+        page.price_key.setKeySequence(typed("Ctrl+Shift+D"))
         self.assertFalse(page.save())
         self.assertIn("Shift", page.message.text())
-        page.price_key.setKeySequence(QKeySequence("F5"))   # the hideout key
+        page.price_key.setKeySequence(typed("F5"))   # the hideout key
         self.assertFalse(page.save())
-        page.price_key.setKeySequence(QKeySequence("Ctrl+Alt+P"))
+        page.price_key.setKeySequence(typed("Ctrl+Alt+P"))
         # a key with Alt: the warning under the hint (1.0.0.41), but it may be saved
         self.assertFalse(page.price_key_warning.isHidden())
         self.assertIn("Inspect prompt", page.price_key_warning.text())
         self.assertTrue(page.save())
         self.assertEqual(self.saved().hotkey_price_check, "Ctrl+Alt+P")
         self.assertEqual(app.hotkey_bindings()["price_check"], "Ctrl+Alt+P")
-        page.price_key.setKeySequence(QKeySequence("Ctrl+D"))
+        page.price_key.setKeySequence(typed("Ctrl+D"))
         self.assertTrue(page.price_key_warning.isHidden())
 
     def test_the_copy_release_switch_in_diagnostics(self):
@@ -3247,6 +3251,24 @@ class MainWindowTests(UiTestCase):
         self.assertTrue(all(e.is_open() for e in page.entries if e.what in SUMMARIES))
         page.all_details.click()
         self.assertFalse(any(e.is_open() for e in page.entries))
+
+
+@unittest.skipIf(QApplication is None, "PySide6 not installed")
+class KeyFieldTextTests(unittest.TestCase):
+    """macOS: Qt's key field calls Command "Ctrl" and Control "Meta"."""
+
+    def test_ctrl_is_the_control_key_everywhere(self):
+        from PySide6.QtGui import QKeySequence
+        from windhover.hotkeys.bindings import check_binding
+        from windhover.ui.pages.settings import key_field_text
+        for key in ("Ctrl+D", "Ctrl+Alt+O", "F5", ""):
+            self.assertEqual(key_field_text(key, "win32"), key)
+            field = QKeySequence(key_field_text(key, "darwin")).toString(
+                QKeySequence.SequenceFormat.PortableText)
+            self.assertNotIn("Ctrl", field)
+            self.assertEqual(key_field_text(field, "darwin"), key)
+        command_d = key_field_text("Ctrl+D", "darwin")     # Command+D typed into the field
+        self.assertIn("can't be used", check_binding(command_d, "price_check", {}))
 
 
 @unittest.skipIf(QApplication is None, "PySide6 not installed")

@@ -10,15 +10,15 @@ license = {text = "MIT"}   # LICENSE; third-party parts: THIRD_PARTY_NOTICES.md
 requires-python = ">=3.12"
 dependencies = [
     "PySide6",
-    "truststore",   # certificates checked by Windows (1.0.0.2, pricing/http.py tls_context)
+    "truststore",   # certificates checked by the system itself (1.0.0.2, pricing/http.py tls_context)
     # Windows' own text recognition for the Runeshape check (1.0.1.22, screen/ocr.py)
-    "winrt-runtime",
-    "winrt-Windows.Foundation",
-    "winrt-Windows.Foundation.Collections",
-    "winrt-Windows.Globalization",
-    "winrt-Windows.Graphics.Imaging",
-    "winrt-Windows.Media.Ocr",
-    "winrt-Windows.Storage.Streams",
+    "winrt-runtime; sys_platform == 'win32'",
+    "winrt-Windows.Foundation; sys_platform == 'win32'",
+    "winrt-Windows.Foundation.Collections; sys_platform == 'win32'",
+    "winrt-Windows.Globalization; sys_platform == 'win32'",
+    "winrt-Windows.Graphics.Imaging; sys_platform == 'win32'",
+    "winrt-Windows.Media.Ocr; sys_platform == 'win32'",
+    "winrt-Windows.Storage.Streams; sys_platform == 'win32'",
 ]
 
 [tool.setuptools.dynamic]

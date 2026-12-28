@@ -473,9 +473,21 @@ class SetupWindowTests(UiTestCase):
                      "repoe-fork.github.io"):
             self.assertIn(host, line.toolTip())
 
+    def test_the_screen_settings_cant_be_ticked_on_macos(self):
+        from windhover.screen import capture
+        from windhover.ui import first_setup
+        with mock.patch.object(capture, "SUPPORTED", False):
+            app, window = self.open()
+            window.go(first_setup.SCREEN)
+            for box in (window.ritual_read, window.runeshape_read):
+                self.assertFalse(box.isEnabled() or box.isChecked())
+            window.next.click()
+            self.assertTrue(app.settings.ritual_read and app.settings.runeshape_read)  # untouched
+
     def test_the_two_screen_settings(self):
         """1.0.16.26: on in a new install; the setup says so, with both boxes, and what a
         press does; unticking one and Next turns it off."""
+        from windhover.screen.ocr import NOT_INSTALLED
         from windhover.ui import first_setup
         app, window = self.open()
         self.assertTrue(app.settings.ritual_read and app.settings.runeshape_read)
@@ -498,7 +510,7 @@ class SetupWindowTests(UiTestCase):
         self.assertNotIn("Both are on.", self.texts(window.stack.currentWidget()))
         with mock.patch("windhover.screen.ocr.english_available", return_value=False):
             window.go(first_setup.SCREEN)
-            self.assertIn("English text recognition", window.runeshape_problem.text())
+            self.assertIn(NOT_INSTALLED, window.runeshape_problem.text())
 
     def test_a_download_that_cant_start_says_why(self):
         from dataclasses import replace

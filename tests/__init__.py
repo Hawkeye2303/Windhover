@@ -127,6 +127,11 @@ _SRC = Path(__file__).resolve().parent.parent / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
+# The Ritual and Runeshape tests give the app made-up pictures, on any system; on macOS the app
+# itself never takes one (the tests of that set it back).
+from windhover.screen import capture as _capture  # noqa: E402
+_capture.SUPPORTED = True
+
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 GAME_DATA_CHANGED = (

@@ -5,6 +5,7 @@ import json
 import re
 import socket
 import ssl
+import sys
 import tempfile
 import unittest
 import urllib.request
@@ -21,7 +22,8 @@ from windhover.pricing import http, names_update
 ROOT = Path(tests.__file__).resolve().parents[1]
 SRC = ROOT / "src" / "windhover"
 TRUSTSTORE_API = importlib.import_module("truststore._api")     # truststore hides the names
-REAL_WINDOWS_CHECK = importlib.import_module("truststore._windows")._verify_peercerts_impl
+REAL_WINDOWS_CHECK = (importlib.import_module("truststore._windows")._verify_peercerts_impl
+                      if sys.platform == "win32" else None)
 
 
 def windows_also_trusting(root_pem: Path):
@@ -78,6 +80,7 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(found, [])
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows' own certificate check")
 class LoopbackTests(unittest.TestCase):
     """A local server whose root only the test makes Windows trust."""
 

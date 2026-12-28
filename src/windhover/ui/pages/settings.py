@@ -6,6 +6,7 @@ Hotkeys and the Tracking fields with Save, everything else at once. Typed change
 aren't saved stay in their fields when you switch section or page: their section is marked
 "Unsaved changes" and the Save bar stays in view until you Save or Revert.
 """
+import sys
 from dataclasses import replace
 
 from PySide6.QtCore import QEvent, Qt
@@ -32,6 +33,8 @@ from .common import page_column
 APPEARANCE, OVERLAY, HOTKEYS, LEAGUE, POB, TRACKING, GAME_DATA, BROWSER, DISCORD, DIAGNOSTICS = (
     "Appearance", "Overlay", "Hotkeys", "League and price checks", "Path of Building",
     "Tracking", "Game data", "Browser extension", "Discord", "Diagnostics")
+SYSTEM = "macOS" if sys.platform == "darwin" else "Windows"
+START_AT_LOGIN = "Start at login" if sys.platform == "darwin" else "Start with Windows"
 SECTIONS = (   # name, what is in it, how it applies
     (APPEARANCE, "This window and the in-game windows", "Applies at once"),
     (OVERLAY, "Show, position, opacity, picker size", "Applies at once"),
@@ -39,7 +42,7 @@ SECTIONS = (   # name, what is in it, how it applies
     (LEAGUE, "League, contact, price window", "Applies at once"),
     (POB, "PoB folder, builds, best slot, keep loaded", "Applies at once"),
     (TRACKING, "Client.txt, characters, start-up, history",
-     "Fields apply with Save; Start with Windows and Import at once"),
+     f"Fields apply with Save; {START_AT_LOGIN} and Import at once"),
     (GAME_DATA, "New items, mods and leagues", "Updates only when you click"),
     (BROWSER, "Trade listings from Chrome, Edge or Brave", "Install and Remove apply at once"),
     (DISCORD, "Your game in your Discord status", "Applies at once"),
@@ -880,8 +883,8 @@ class SettingsPage(QWidget):
             "database, as Runs → More → Rebuild does. A note says what was added, with Undo."),
             spacing=4))
 
-        s.part("Windows", "Applies at once")
-        self.start_with_windows = QCheckBox("Start with Windows")
+        s.part(SYSTEM, "Applies at once")
+        self.start_with_windows = QCheckBox(START_AT_LOGIN)
         kit.font_role(self.start_with_windows, "body")
         self.start_with_windows.toggled.connect(self._toggle_startup)
         self.startup_note = _hint("")
@@ -1281,7 +1284,7 @@ class SettingsPage(QWidget):
         self.client_txt.setText(s.client_txt)
         self.idle.setValue(s.idle_timeout_minutes)
         for edit, value in zip(self._key_edits().values(), self._saved_keys().values()):
-            edit.setKeySequence(QKeySequence(value))
+            edit.setKeySequence(QKeySequence(key_field_text(value)))
         self.copy_release.setCurrentIndex(max(0, self.copy_release.findData(s.copy_release_ms)))
         self.trade_pacing.setCurrentIndex(max(0, self.trade_pacing.findData(s.trade_pacing)))
         self._warn_price_key()
@@ -1370,6 +1373,10 @@ class SettingsPage(QWidget):
                               (self.price_opacity, self.app.settings.price_window_opacity),
                               (self.picker_size, self.app.settings.picker_size)):
             slider.show_value(value)
+        from ...screen import capture, ocr
+        reads_screen = capture.SUPPORTED   # macOS: these boxes can't be ticked
+        for box in (self.runeshape_read, self.ritual_read, self.runeshape_crops):
+            box.setEnabled(reads_screen)
         for box, value in ((self.overlay_visible, self.app.overlay_visible),
                            (self.catch_up, self.app.settings.catch_up_on_start),
                            (self.map_timer_pauses, self.app.settings.map_timer_pauses),
@@ -1377,8 +1384,8 @@ class SettingsPage(QWidget):
                            (self.mods_ticked, self.app.settings.price_mods_ticked),
                            (self.req_level_ticked, self.app.settings.price_req_level_ticked),
                            (self.collapse_accounts, self.app.settings.price_collapse_accounts),
-                           (self.runeshape_read, self.app.settings.runeshape_read),
-                           (self.ritual_read, self.app.settings.ritual_read),
+                           (self.runeshape_read, reads_screen and self.app.settings.runeshape_read),
+                           (self.ritual_read, reads_screen and self.app.settings.ritual_read),
                            (self.runeshape_crops, self.app.settings.runeshape_save_crops),
                            (self.save_samples, self.app.settings.save_trade_samples)):
             box.blockSignals(True)
@@ -1387,8 +1394,9 @@ class SettingsPage(QWidget):
         self.runeshape_close.set_value(self.app.settings.runeshape_close_seconds)
         self.startup_note.setText(self._startup_text())
         self._sync_discord()
-        if self.app.settings.runeshape_read:   # on, but English removed from Windows since
-            from ...screen import ocr
+        if not reads_screen:
+            self.runeshape_problem.setText(ocr.NOT_INSTALLED)
+        elif self.app.settings.runeshape_read:   # on, but English removed from Windows since
             self.runeshape_problem.setText("" if ocr.english_available()
                                            else ocr.NOT_INSTALLED)
         for which, key in (("main", self.app.settings.theme_main),
@@ -1402,7 +1410,7 @@ class SettingsPage(QWidget):
 
     def hotkey_text(self, edit: QKeySequenceEdit | None = None) -> str:
         edit = edit or self.hideout_key
-        return edit.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
+        return key_field_text(edit.keySequence().toString(QKeySequence.SequenceFormat.PortableText))
 
     def save(self) -> bool:
         keys = {action: self.hotkey_text(edit) for action, edit in self._key_edits().items()}
@@ -1470,16 +1478,16 @@ class SettingsPage(QWidget):
         try:
             self.app.startup.set_enabled(enabled)
         except OSError as exc:
-            self._show_message(f"Couldn't change the Windows startup entry: {exc}", ok=False)
+            self._show_message(f"Couldn't change the {SYSTEM} startup entry: {exc}", ok=False)
         self.sync_immediate()
 
     def _startup_text(self) -> str:
         startup = self.app.startup
         if not startup.enabled:
-            return "Off. When on, Windows starts the overlay when you log in."
+            return f"Off. When on, {SYSTEM} starts the overlay when you log in."
         if not startup.up_to_date:
             return "On, but the entry points to an older location. Untick and tick to fix it."
-        return f"On. Windows runs: {startup.command}"
+        return f"On. {SYSTEM} runs: {startup.command}"
 
 
 class _UpdateRow(QWidget):
@@ -1581,6 +1589,15 @@ def _fixed_key(text: str) -> QLineEdit:
     field.setFixedWidth(170)   # as wide as a key field
     kit.font_role(field, "body")
     return field
+
+
+def key_field_text(key: str, platform: str = sys.platform) -> str:
+    """A hotkey as a key field has it, and back. On macOS Qt calls the Command key "Ctrl" and
+    the Control key "Meta"; everywhere else in this tool "Ctrl" is the Control key."""
+    if platform != "darwin":
+        return key
+    names = {"Ctrl": "Meta", "Meta": "Ctrl"}
+    return "+".join(names.get(part, part) for part in key.split("+"))
 
 
 def _key_edit() -> QKeySequenceEdit:

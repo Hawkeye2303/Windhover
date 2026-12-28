@@ -272,7 +272,42 @@ Settings → Update item names.
 The tests never reach the network. Tests that need the generated game data, your own Path of
 Building, saved builds or game samples are skipped, with the reason, when those aren't there.
 
-**Build the installer:**
+### On macOS (experimental)
+
+For the native macOS client of Path of Exile 2 (Steam or standalone), from source only: there
+is no installer yet. You need **Python 3.13** (python.org or `brew install python@3.13`):
+
+```
+python3.13 -m venv .venv
+.venv/bin/python -m pip install PySide6==6.12.1 -e .
+.venv/bin/python tools/generate_game_data.py --contact "your GitHub profile or e-mail"
+.venv/bin/python -m windhover
+```
+
+Windhover sits in the menu bar, without a Dock icon; `.venv/bin/python -m tests.run_all` runs
+the tests.
+
+- **Permission to send keys:** needed to copy the hovered item and to send `/hideout`.
+  Everything else works without it. No Input Monitoring or Screen Recording permission is used.
+  It goes to the app Windhover runs from (Terminal, iTerm, …), in System Settings → Privacy &
+  Security; restart Windhover afterwards.
+  - macOS 27.3 and later: **System & App Protection Override** → **+** → your terminal →
+    **Choose Apps** → Path of Exile 2, **At Any Time**. Don't pick Override System Protections:
+    Windhover doesn't need it, and everything run in that terminal would get it.
+  - macOS 27.0 to 27.2: **Device Control and Data Access**; before: **Accessibility**.
+- **Clipboard:** if macOS asks whether Windhover may paste from Path of Exile 2, allow it.
+- **Keys:** Ctrl is the Control key (⌃) and Alt the Option key (⌥): a price check is ⌃D. For
+  F5, press fn too, or turn on "Use F1, F2, etc. keys as standard function keys".
+- **Client.txt** is found by itself in `~/Library/Application Support/Path of Exile 2/Cache/Logs`
+  or in a Steam library.
+- **Not on macOS yet:** loot mode's Ctrl+Alt+C, build comparison and Find upgrades (they run Path
+  of Building's Windows files), the Ritual and Runeshape prices, the browser extension and the
+  Discord status.
+
+When something doesn't work, `.venv/bin/python tools/show_foreground_window.py` says whether the
+permission is there, which Client.txt was found and whether the game is recognised.
+
+**Build the installer** (Windows):
 
 ```
 set WINDHOVER_CONTACT=your GitHub profile or e-mail

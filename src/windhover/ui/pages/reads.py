@@ -3,6 +3,7 @@
 Keep this text in sync with what the code actually does whenever a feature
 touches the log, clipboard, screen, network, input, the registry or files.
 """
+import sys
 from html import escape
 
 from PySide6.QtCore import QEvent, Qt
@@ -53,9 +54,38 @@ def _ul(*items: str) -> str:
     return f'<ul style="margin-top:0; margin-bottom:6px; -qt-list-indent:1">{rows}</ul>'
 
 
+ON_MACOS = ("On macOS", "What is different here", True,
+            _p(f"The other entries describe {APP_NAME} on Windows. On macOS:")
+            + _ul("<b>The game window:</b> every 0.25 s macOS is asked which app is in front, by "
+                  "its bundle id only; window titles are never read. Whether the game is open is "
+                  "asked the same way, once a second.",
+                  "<b>Keyboard:</b> there is no keyboard hook and no helper process. While the "
+                  "game is in front, this tool's hotkeys are registered with macOS, which "
+                  "reports only those and keeps them from the game; no other key is ever seen.",
+                  "<b>Input to the game:</b> the same one action per key press. macOS allows it "
+                  "only with your permission (System & App Protection Override; Accessibility before "
+                  "macOS 27), which this tool uses for nothing else. If you give it for Path of "
+                  "Exile 2 only, the keys are sent to the game's process alone.",
+                  "<b>Mouse:</b> while one of the small windows is open, macOS reports left "
+                  "clicks in other apps, only so that such a click closes the window. No "
+                  "position, movement or other button is used, and no click is blocked.",
+                  "<b>Clipboard:</b> read once per key press, as on Windows, with the same check "
+                  "of a change counter first. macOS may ask you to allow it.",
+                  "<b>Screen:</b> never read: the Ritual and Runeshape prices aren't available, "
+                  "whatever their settings say.",
+                  "<b>Client.txt:</b> looked for in your Library's <i>Application Support</i> "
+                  "folder (the game's own folder there, then Steam's libraries). There is no "
+                  "registry.",
+                  "<b>Start at login:</b> one file in <i>~/Library/LaunchAgents</i>, only while "
+                  "you have it ticked.",
+                  "<b>Not available yet:</b> loot mode's key, the browser extension's helper, the "
+                  "Discord status and the comparison with Path of Building."))
+"""The page's first entry on macOS: what the others say about Windows' ways."""
+
 # (section, [(what, verdict, active, rich text)]); active verdicts are gold, "never" ones quiet.
 READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
     ("What is read", (
+        *((ON_MACOS,) if sys.platform == "darwin" else ()),
         ("Game log (Client.txt)", "Read-only", True,
          _p("Read continuously, read-only, to track maps, time, deaths and level-ups. At start "
             "the last ~2 MB are re-read to find the current area. Your runs are read again from "

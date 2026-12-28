@@ -3,6 +3,7 @@ entries, the parts the build generates from the code, the clean close through th
 the first-start notice."""
 import importlib.util
 import re
+import sys
 import tempfile
 import unittest
 import uuid
@@ -135,6 +136,7 @@ class InstallerScriptTests(unittest.TestCase):
 
 
 class QuitRequestTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_same_program_ignores_case_and_separators(self):
         exe = r"C:\Users\Friend\AppData\Local\Programs\App\App.exe"
         self.assertTrue(app_control.same_program(exe.lower().replace("\\", "/"), exe))

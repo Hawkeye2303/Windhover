@@ -9,6 +9,7 @@ import io
 import json
 import re
 import struct
+import sys
 import tempfile
 import time
 import unittest
@@ -375,6 +376,7 @@ class HostTests(unittest.TestCase):
             self.assertEqual(lines[-1][20:], f"{host.LOG_LINES['dropped']}: "
                                              "a listing that doesn't fit")
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_no_pipe_means_the_app_isnt_running(self):
         self.assertFalse(host.send_to_app(b"x", path=r"\\.\pipe\no-such-pipe-for-tests"))
 
@@ -402,6 +404,21 @@ class FakeRegistry:
 
     def delete(self, path):
         self.values.pop(path, None)
+
+
+class NoRegistryTests(unittest.TestCase):
+    """Off Windows the helper can't be installed: said plainly, nothing written."""
+
+    def test_install_says_why_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            host = install.HostInstall(install.NoRegistry(), folder=Path(d) / "host", frozen=False)
+            state = host.state()
+            self.assertFalse(state.installed)
+            self.assertIn("Windows only", state.problem)
+            with self.assertRaises(ValueError):
+                host.install()
+            self.assertFalse((Path(d) / "host").exists())
+            self.assertFalse(host.remove().installed)
 
 
 class InstallTests(unittest.TestCase):
@@ -500,6 +517,7 @@ class InstallTests(unittest.TestCase):
                                   frozen=True)
         self.assertIn("%", odd.problem())
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_the_start_file_runs_from_a_folder_with_any_letters(self):
         """Review findings XB-1 and T: cmd.exe read the file's UTF-8 path in the console's
         code page, so in such a Windows user's folder the host never started."""
@@ -543,6 +561,7 @@ class InstallTests(unittest.TestCase):
             self.assertEqual(install.extension_folder(True, exe), Path(d) / "browser-extension")
             self.assertEqual(install.extension_folder(False, exe), BUNDLE_ROOT / "extension")
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_the_real_registry_touches_only_the_two_keys(self):
         with self.assertRaises(ValueError):
             install.WinUserRegistry().set(r"Software\Microsoft\Windows\CurrentVersion\Run",

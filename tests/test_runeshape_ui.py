@@ -128,6 +128,16 @@ class RuneshapeAppTests(UiTestCase):
         self.assertEqual(self.eye.captures, 0)
         self.assertEqual(app.price_window.title.text(), "No item")
 
+    def test_on_macos_the_settings_are_on_but_no_picture_is_taken(self):
+        """Both are on in a new install, but only Windows' calls can take the picture: a press
+        beside an item says so as if they were off."""
+        from windhover.screen import capture
+        app = self.ready()
+        with mock.patch.object(capture, "SUPPORTED", False):
+            self.press(app)
+        self.assertEqual(self.eye.captures, 0)
+        self.assertEqual(app.price_window.title.text(), "No item")
+
     @tests.needs_item_names
     def test_on_one_picture_for_a_press_that_read_nothing(self):
         app = self.ready()
@@ -770,6 +780,7 @@ class FakeWindows:
         self.queue.append(record)
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
 class PressTests(UiTestCase):
     """The maintainer's rule of 2026-12-26: any new key press or mouse button press closes the
     prices, only when it starts after they appeared. Since 1.0.15.49 seen through raw input:
@@ -1063,6 +1074,7 @@ class PressWatchRulesTests(unittest.TestCase):
         self.assertFalse(names & {"lLastX", "lLastY", "MakeCode", "GetAsyncKeyState",
                                   "SetWindowsHookExW", "SendInput", "write"})
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_the_press_check_asks_for_no_key_state(self):
         from windhover.hotkeys import win32
         text = Path(win32.__file__).read_text(encoding="utf-8")

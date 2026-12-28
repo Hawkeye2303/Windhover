@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import sys
 import tempfile
 import unittest
 from datetime import datetime
@@ -155,10 +156,12 @@ class UserdataMoveTests(unittest.TestCase):
         finally:
             con.close()
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_source_found_from_the_startup_entry(self):
         self.assertEqual(userdata_move.source_from_startup(self.values), self.source)
         self.assertIsNone(userdata_move.source_from_startup({APP_NAME: f'"{EXE}"'}))
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_first_start_copies_everything_and_changes_nothing_in_the_source(self):
         before = _digest(self.source)
         self.target.mkdir(parents=True)
@@ -232,6 +235,7 @@ class UserdataMoveTests(unittest.TestCase):
         with self.assertRaises(OSError):
             userdata_move.run_at_start(self.target, str(empty), {})
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_a_failed_copy_leaves_nothing_behind_and_retries_next_start(self):
         real = userdata_move.shutil.copy2
         calls = []
@@ -249,6 +253,7 @@ class UserdataMoveTests(unittest.TestCase):
         marker = userdata_move.run_at_start(self.target, None, self.values)
         self.assertEqual(marker["state"], "copied")
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_half_a_copy_is_copied_again_never_kept(self):
         """Review D-1 (v0.76.2): the move into place fails at the database (settings already
         there): the marker says "copying", and the next start copies again instead of taking
@@ -272,6 +277,7 @@ class UserdataMoveTests(unittest.TestCase):
         self.assertEqual(userdata_move.read_marker(self.target)["state"], "copied")
         self.assertIsNone(userdata_move.run_at_start(self.target, None, self.values))
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_an_ended_process_leaves_a_staging_folder_that_is_removed(self):
         """Review D-1: a staging folder of an ended process is removed by the next copy."""
         stale = self.target / ".move-2026-12-10-210000"
@@ -336,6 +342,7 @@ class NewPcTests(unittest.TestCase):
         self.assertFalse((self.target / "windhover.db").exists())
         self.assertFalse((self.target / "error.log").exists())       # nothing went wrong
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_without_the_variable_the_startup_entry_is_used(self):
         from windhover.ui.app import bring_userdata_over
         env = {k: v for k, v in os.environ.items() if k != userdata_move.SOURCE_ENV}

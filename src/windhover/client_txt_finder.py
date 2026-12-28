@@ -10,6 +10,9 @@ Program Files paths of before found nothing. The places looked at, in this order
 2. the Epic Games Launcher's install manifests (%ProgramData%\\Epic\\...\\Manifests\\*.item);
 3. the standalone client's and Steam's default folders under Program Files.
 
+On macOS (`mac_candidates`): the native client's own folder in the user's Library, then every
+Steam library as above, from Steam's folder in the same place.
+
 Only reads: registry values, Steam's two small text files and Epic's manifests, and whether a
 Client.txt exists (and when it was last written). No game file is opened. Works with any
 Windows language and folder names in any script: registry values come as Unicode, the files
@@ -21,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 
@@ -28,6 +32,8 @@ GAME_FOLDER = "Path of Exile 2"
 STEAM_APP_ID = "2694490"
 """Path of Exile 2's Steam app id: only used to read its app manifest's install folder name."""
 LOG_PARTS = ("logs", "Client.txt")
+MAC_LOG_PARTS = ("Cache", "Logs", "Client.txt")
+"""Where the native macOS client writes it, in its own folder."""
 EPIC_NAME = "path of exile 2"
 """An Epic manifest whose DisplayName is this (case ignored) is the game."""
 
@@ -148,6 +154,17 @@ def standard_candidates(env: Mapping[str, str] = os.environ) -> list[Path]:
               for base in (x86, x64))]
 
 
+def mac_candidates(home: Path) -> list[Path]:
+    """The native macOS client's log: in the user's Library, or in the game's folder of any
+    Steam library (with either folder layout)."""
+    support = home / "Library" / "Application Support"
+    out = [support / GAME_FOLDER / Path(*MAC_LOG_PARTS)]
+    for library in steam_libraries(support / "Steam"):
+        game = library / "steamapps" / "common" / GAME_FOLDER
+        out += [game / Path(*MAC_LOG_PARTS), game / Path(*LOG_PARTS)]
+    return out
+
+
 def candidates(read: RegistryReader = read_registry,
                env: Mapping[str, str] = os.environ) -> list[Path]:
     """Every place looked at, in order, each once (compared without case, like Windows)."""
@@ -188,4 +205,6 @@ def find(read: RegistryReader = read_registry,
     """The game's Client.txt, or None when none of the places has one."""
     if read is read_registry and env is os.environ and os.environ.get(FIND_OFF_ENV):
         return None
+    if sys.platform == "darwin" and read is read_registry:
+        return newest(mac_candidates(Path.home()))
     return newest(candidates(read, env))

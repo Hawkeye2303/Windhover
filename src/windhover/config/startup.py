@@ -15,8 +15,13 @@ The installed app (v0.73.0, docs/installer.md) writes "<install folder>\\<APP_NA
 instead, and any "…\\<APP_NAME>.exe" command is ours too. At its start it replaces an entry of
 ours that points elsewhere (a source checkout's interpreter, an older install folder) by its
 own (`StartWithWindows.adopt`), so the login starts the installed app, once.
+
+On macOS (`LaunchAgents`) the same one entry is a small file, ~/Library/LaunchAgents/<name>.plist,
+listed in System Settings → General → Login Items; unticking deletes it.
 """
+import plistlib
 import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Protocol
@@ -89,10 +94,43 @@ class WinRunKey:
             pass
 
 
+class LaunchAgents:
+    """macOS' list of programs started at login: this app's one file in the user's
+    LaunchAgents folder. Other programs' files are never opened."""
+
+    def __init__(self, folder: Path | None = None):
+        self.folder = folder or Path.home() / "Library" / "LaunchAgents"
+
+    def _file(self, name: str) -> Path:
+        return self.folder / f"{name.lower()}.plist"
+
+    def values(self) -> dict[str, str]:
+        try:
+            agent = plistlib.loads(self._file(APP_NAME).read_bytes())
+            program, *arguments = agent["ProgramArguments"]
+        except (OSError, plistlib.InvalidFileException, ValueError, KeyError, TypeError):
+            return {}
+        return {APP_NAME: " ".join([f'"{program}"', *arguments])}   # as startup_command writes it
+
+    def set(self, name: str, command: str) -> None:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        self._file(name).write_bytes(plistlib.dumps({
+            "Label": name.lower(), "ProgramArguments": shlex.split(command), "RunAtLoad": True,
+            "ProcessType": "Interactive"}))
+
+    def delete(self, name: str) -> None:
+        self._file(name).unlink(missing_ok=True)
+
+
+def login_entries() -> Registry:
+    """Where this system keeps what starts at login."""
+    return LaunchAgents() if sys.platform == "darwin" else WinRunKey()
+
+
 class StartWithWindows:
     def __init__(self, registry: Registry | None = None, command: str | None = None,
                  name: str = APP_NAME):
-        self.registry = registry if registry is not None else WinRunKey()
+        self.registry = registry if registry is not None else login_entries()
         self.command = command if command is not None else startup_command()
         self.name = name
 

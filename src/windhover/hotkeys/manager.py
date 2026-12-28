@@ -105,7 +105,7 @@ def copy_item(backend: Backend, key: Hotkey) -> CopyStarted:
         getattr(backend, "pause", time.sleep)(pause)
         backend.send_inputs(release)
     if sent != len(press):
-        return CopyStarted(before, error=SEND_REFUSED)
+        return CopyStarted(before, error=getattr(backend, "send_refused", SEND_REFUSED))
     return CopyStarted(before)
 
 
@@ -200,8 +200,9 @@ class HotkeyManager:
         find = getattr(self.backend, "find_window", None)
         if find is None:
             return None
-        return any(find(c, t) for c in sorted(self.matcher.classes)
-                   for t in sorted(self.matcher.titles))
+        return (any(find(c, t) for c in sorted(self.matcher.classes)
+                    for t in sorted(self.matcher.titles))
+                or any(find(b, "") for b in sorted(self.matcher.bundle_ids)))
 
     # ---- called by the Qt bridge ----
 

@@ -897,6 +897,13 @@ class BindingRuleTests(unittest.TestCase):
         self.assertIn("already used by this tool", problem)
         self.assertIsNone(check_binding("F5", "hideout", {"hideout": "F5"}))   # its own key
 
+    def test_another_fields_unusable_key_is_that_fields_problem(self):
+        """Settings checks every field against all of them: a Win (macOS: Command) key typed
+        into one must not break the check of the others."""
+        bindings = {"hideout": "F5", "price_check": "Meta+K"}
+        self.assertIsNone(check_binding("F5", "hideout", bindings))
+        self.assertIn("can't be used", check_binding("Meta+K", "price_check", bindings))
+
 
 class GameWindowFileTests(unittest.TestCase):
     def test_data_file_loads(self):
@@ -904,6 +911,11 @@ class GameWindowFileTests(unittest.TestCase):
         self.assertTrue(matcher.matches(GAME))
         self.assertFalse(matcher.matches(None))
         self.assertFalse(matcher.matches(("Path of Exile 2 - Wiki - Mozilla Firefox", "MozillaWindowClass")))
+
+    def test_macos_by_the_bundle_id_alone(self):
+        matcher = GameWindowMatcher.from_file()
+        self.assertTrue(matcher.matches(("", "com.GGG.PathOfExile2")))
+        self.assertFalse(matcher.matches(("", "com.GGG.PathOfExile")))   # Path of Exile 1
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")
@@ -934,6 +946,7 @@ class GameWindowOpenTests(unittest.TestCase):
         self.assertFalse(Win32Backend().find_window("NoSuchClass-0x5a17", "No such window"))
 
 
+@unittest.skipUnless(sys.platform == "win32", "Windows only")
 class Win32StructTests(unittest.TestCase):
     def test_input_array_matches_events(self):
         import ctypes
@@ -1065,6 +1078,7 @@ class IsolationTests(unittest.TestCase):
             self.assertNotIn(word, text, word)
         self.assertEqual(text.count("self.write("), 1)   # the one write, in _copy_unknown_areas
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_write_clipboard_text_writes_once_and_never_reads(self):
         """The Windows calls replaced: open (retried while busy), empty, set, close; never
         GetClipboardData."""

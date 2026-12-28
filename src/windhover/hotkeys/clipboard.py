@@ -14,10 +14,14 @@ Rules, enforced by how this is used (hotkeys/manager.py, hotkeys/qt_bridge.py):
   write_clipboard_text puts one text on the clipboard, only when the user clicks an entry
   in the regex picker, once per click. It never reads the clipboard first and never sends a paste or any key to the
   game: the user pastes the text themselves. Only ui/regex_picker.py calls it (tests check).
+- macOS: the same three steps with NSPasteboard; its changeCount is the sequence number.
 """
 import sys
 from collections.abc import Callable
+from ctypes import c_bool, c_long, c_void_p
 from dataclasses import dataclass
+
+from .. import macos
 
 WAIT_SECONDS = 0.75
 """How long a press waits for the game's copy (v0.76.12: 0.5 s before, which a busy game
@@ -101,6 +105,50 @@ class ClipboardWait:
         return "waiting", None
 
 
+# ---- the macOS calls (stdlib ctypes, windhover/macos.py) ----
+
+MAC_TEXT = "public.utf8-plain-text"
+"""NSPasteboardTypeString."""
+
+
+class MacPasteboard:
+    """NSPasteboard's general pasteboard: the same three steps as the Windows calls below."""
+
+    @staticmethod
+    def _general() -> int:
+        return macos.send(macos.cls("NSPasteboard"), "generalPasteboard")
+
+    def sequence_number(self) -> int:
+        """changeCount: a counter, not the content."""
+        with macos.pool():
+            return int(macos.send(self._general(), "changeCount", returns=c_long))
+
+    def read_text(self) -> str | None:
+        """The text, None when the clipboard holds something else. An app empties the
+        clipboard first (which already counts as a change) and puts its text there a moment
+        later: in between nothing is there to read, so that is ClipboardBusy (look again)."""
+        with macos.pool():
+            board, kind = self._general(), macos.nsstring(MAC_TEXT)
+            types = macos.send(board, "types")
+            if types and macos.send(types, "count", returns=c_long) and not macos.send(
+                    types, "containsObject:", kind, returns=c_bool, takes=(c_void_p,)):
+                return None
+            text = macos.text_of(macos.send(board, "stringForType:", kind, takes=(c_void_p,)))
+        if text is None:
+            raise ClipboardBusy()
+        return text[:MAX_TEXT_CHARS]
+
+    def write_text(self, text: str) -> bool:
+        with macos.pool():
+            board = self._general()
+            macos.send(board, "clearContents", returns=c_long)
+            return bool(macos.send(board, "setString:forType:", macos.nsstring(text),
+                                   macos.nsstring(MAC_TEXT), returns=c_bool,
+                                   takes=(c_void_p, c_void_p)))
+
+
+_mac = MacPasteboard() if sys.platform == "darwin" else None
+
 # ---- the Windows calls (stdlib ctypes) ----
 
 if sys.platform == "win32":
@@ -140,12 +188,16 @@ often, 10 ms apart, then report it (the user clicks again)."""
 
 def sequence_number() -> int:
     """GetClipboardSequenceNumber: a counter, not the content."""
+    if _mac is not None:
+        return _mac.sequence_number()
     return int(_user32.GetClipboardSequenceNumber())
 
 
 def read_text() -> str | None:
     """Read the clipboard's text once (None if it holds no text). Raises ClipboardBusy
     if another program has it open; then nothing was read."""
+    if _mac is not None:
+        return _mac.read_text()
     if not _user32.OpenClipboard(None):
         raise ClipboardBusy()
     try:
@@ -170,6 +222,8 @@ def write_clipboard_text(hwnd: int, text: str, sleep=None) -> bool:
     hwnd: our own window (the picker): with no owner window Windows refuses
     SetClipboardData after EmptyClipboard. Nothing is read. False if the clipboard stayed
     busy or Windows refused; then nothing was changed or the old content was emptied."""
+    if _mac is not None:
+        return _mac.write_text(text)
     import time
     sleep = sleep or time.sleep
     for attempt in range(WRITE_ATTEMPTS):

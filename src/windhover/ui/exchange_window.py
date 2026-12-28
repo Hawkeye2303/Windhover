@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (QApplication, QFrame, QGridLayout, QHBoxLayout, Q
 from ..pricing.exchange_rates import ExchangeBook, ExchangeItem, Rate, amount, describe
 from . import ingame, kit, styles, theme, themes
 from .fresh_show import show_fresh
+from .macos_window import on_a_real_screen, over_the_game
 from .outside_click import OutsideClicks
 from .widgets import Label, plain_tip
 
@@ -415,6 +416,7 @@ class ExchangeWindow(QWidget):
         self.setWindowTitle("Currency exchange")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        over_the_game(self)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.window_theme = t = themes.get(theme_key, themes.DEFAULT_INGAME)
         self.setStyleSheet(style(t))
@@ -422,6 +424,7 @@ class ExchangeWindow(QWidget):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.typing = False
         self.outside_clicks = OutsideClicks()
+        self.outside_clicks.on_press = lambda: QTimer.singleShot(0, self, self.close_window)
         self.book: ExchangeBook | None = None
         self.value_text: Callable[[float], str] = lambda v: f"{amount(v)} div"
         self.now = 0.0
@@ -678,7 +681,7 @@ class ExchangeWindow(QWidget):
         self._keep_on_screen()
         show_fresh(self)   # 1.0.6.5: never the last opening's picture for a frame
         self.raise_()
-        if QGuiApplication.platformName() == "windows":   # a real native window
+        if on_a_real_screen():   # a real native window
             self.outside_clicks.start(int(self.winId()))
 
     def show_message(self, text: str) -> None:

@@ -171,11 +171,12 @@ class LootModeTests(UiTestCase):
         self.assertIn(HELPER_STOPPED_SHORT, [n.short for n in app._overlay_notes()])
 
     def test_without_the_keyboard_helper_loot_mode_stays_off(self):
+        from windhover.ui.loot_mode import KEY_TAKEN_SHORT
         app = self.ready()
         app.key_hook_stopped = True        # it stopped for good
         app.toggle_loot()
         self.assertFalse(app.loot.on)
-        self.assertIn("No key helper: loot off", [n.short for n in app.window.note_line.notes])
+        self.assertIn(KEY_TAKEN_SHORT, [n.short for n in app.window.note_line.notes])
         self.assertNotIn(CTRL_ALT_C, self.registered())
         self.assertNotIn("loot_copy", app.hotkeys.manager.hook_keys())
 

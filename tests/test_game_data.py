@@ -1,6 +1,7 @@
 """Settings → Game data's "Update everything" (ui/update_everything.py), and the one-time note to
 players from before the two screen settings were on by default (ui/screen_note.py)."""
 import json
+import sys
 import unittest
 from unittest import mock
 
@@ -177,6 +178,19 @@ class ScreenSettingsTests(UiTestCase):
         self.assertTrue(note.isHidden())
         self.assertFalse(app.settings.runeshape_save_crops)
 
+    def test_on_macos_no_note_and_nothing_to_tick(self):
+        from windhover.screen import capture
+        app = self.make_app()
+        with mock.patch.object(capture, "SUPPORTED", False):
+            self.assertTrue(self.note(app, runeshape=True).isHidden())
+            page = app.main_window.settings_page
+            page.sync_immediate()
+            for box in (page.runeshape_read, page.ritual_read, page.runeshape_crops):
+                self.assertFalse(box.isEnabled() or box.isChecked())
+            self.assertIn("macOS" if sys.platform == "darwin" else "Windows",
+                          page.runeshape_problem.text())
+        self.assertTrue(app.settings.runeshape_read)                     # kept as it was
+
     def test_not_now_and_the_next_start(self):
         app = self.make_app()
         note = self.note(app)
@@ -198,6 +212,7 @@ class ScreenSettingsTests(UiTestCase):
         self.assertTrue(app.settings.ritual_read and app.settings.runeshape_read)
 
     def test_without_english_text_recognition(self):
+        from windhover.screen.ocr import NOT_INSTALLED
         app = self.make_app()
         note = self.note(app)
         with mock.patch("windhover.screen.ocr.english_available", return_value=False):
@@ -205,7 +220,7 @@ class ScreenSettingsTests(UiTestCase):
         self.assertTrue(app.settings.ritual_read)
         self.assertFalse(app.settings.runeshape_read)
         self.assertFalse(note.isHidden())
-        self.assertIn("English text recognition", note.problem.text())
+        self.assertIn(NOT_INSTALLED, note.problem.text())
         note.later.click()
         self.assertTrue(note.isHidden())
 

@@ -130,6 +130,44 @@ class FinderTests(unittest.TestCase):
             "HKCU", r"Software\NoSuchVendor-1f3a\NoSuchKey", "SteamPath"))
 
 
+class MacFinderTests(unittest.TestCase):
+    """The native macOS client (`mac_candidates`), in a made-up home folder."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.support = self.home / "Library" / "Application Support"
+
+    def log(self, folder: Path, *parts: str) -> Path:
+        path = folder.joinpath(*parts, "Client.txt")
+        path.parent.mkdir(parents=True)
+        path.write_text("log", encoding="utf-8")
+        return path
+
+    def found(self) -> Path | None:
+        return finder.newest(finder.mac_candidates(self.home))
+
+    def test_the_clients_own_folder(self):
+        self.assertIsNone(self.found())
+        want = self.log(self.support / "Path of Exile 2", "Cache", "Logs")
+        self.assertEqual(self.found(), want)
+
+    def test_a_steam_library_on_another_disk(self):
+        library = self.home / "Volumes" / "Jeux é"
+        steamapps = self.support / "Steam" / "steamapps"
+        steamapps.mkdir(parents=True)
+        (steamapps / "libraryfolders.vdf").write_text(
+            '"libraryfolders"\n{\n\t"1"\n\t{\n\t\t"path"\t\t"%s"\n\t}\n}\n' % library.as_posix(),
+            encoding="utf-8")
+        want = self.log(library / "steamapps" / "common" / "Path of Exile 2", "Cache", "Logs")
+        self.assertEqual(self.found(), want)
+
+    def test_path_of_exile_1_is_never_taken(self):
+        self.log(self.support / "Path of Exile", "Cache", "Logs")
+        self.assertIsNone(self.found())
+
+
 class SettingsUseTheFinderTests(unittest.TestCase):
     def test_auto_detection_asks_the_finder(self):
         found = Path("D:/游戏/Steam/steamapps/common/Path of Exile 2/logs/Client.txt")
