@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Download Windhover or ask about installing
+  - name: Download Windhover
     url: https://github.com/Hawkeye2303/Windhover/releases/latest
-    about: The installer and the release notes are on this repository's Releases page.
+    about: The installer (Windows) and the release notes are on this repository's Releases page.
+  - name: How to port Windhover to Linux or macOS
+    url: https://github.com/Hawkeye2303/Windhover/blob/main/docs/porting.md
+    about: What works where, what is missing, and where your code goes.
   - name: Report a security problem privately
     url: https://github.com/Hawkeye2303/Windhover/security
     about: Please don't open a public issue for vulnerabilities (see SECURITY.md).

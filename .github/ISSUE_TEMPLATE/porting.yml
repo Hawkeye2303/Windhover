@@ -1,0 +1,76 @@
+name: Porting to Linux or macOS
+description: A question or a plan for one part of a port.
+title: "Port: "
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please read [the porting guide](https://github.com/Hawkeye2303/Windhover/blob/main/docs/porting.md) first:
+        it shows what works where, what each part does and which small steps help most.
+        Already have a port working? Open a draft pull request with what you have instead.
+        A new package, or one of the big parts, starts here.
+  - type: dropdown
+    id: system
+    attributes:
+      label: Which system?
+      options:
+        - Linux (X11)
+        - Linux (Wayland)
+        - macOS
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which version?
+      description: For example macOS 27.3, or the Linux distribution with its desktop or window manager.
+    validations:
+      required: true
+  - type: dropdown
+    id: part
+    attributes:
+      label: Which part?
+      description: The names are the ones in the guide's table "What works where". You can pick more than one.
+      multiple: true
+      options:
+        - "keys: game window"
+        - "keys: hotkeys"
+        - "keys: sending"
+        - "keys: any press"
+        - "keyboard_helper"
+        - "clipboard"
+        - "game_windows"
+        - "mouse"
+        - "picture"
+        - "text_recognition"
+        - "game_log"
+        - "login"
+        - "discord"
+        - "browser_install"
+        - "browser_host"
+        - "processes"
+        - "path_of_building"
+        - "one_copy"
+        - "updates"
+        - "folders"
+        - "desktop"
+        - "Something else, or not sure"
+    validations:
+      required: true
+  - type: textarea
+    id: works
+    attributes:
+      label: What works so far?
+      description: What you tried, in the game or only from source. "Nothing yet" is fine too.
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question or plan
+      description: |
+        If it needs a new package, or your system can only do it in a way that might bend one of
+        [the rules](https://github.com/Hawkeye2303/Windhover/blob/main/docs/rules.md), please say so here.
+    validations:
+      required: true

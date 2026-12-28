@@ -5,9 +5,10 @@ body:
   - type: markdown
     attributes:
       value: |
-        Ideas are welcome. Every feature must keep to docs/rules.md (one game action per key
-        press, no automation, no reading game memory and so on), so some ideas can't be built
-        however useful they'd be.
+        Ideas are welcome. Every feature must keep to
+        [the rules](https://github.com/Hawkeye2303/Windhover/blob/main/docs/rules.md) (one game
+        action per key press, no automation, no reading game memory and so on), so some ideas
+        can't be built however useful they'd be.
   - type: textarea
     id: idea
     attributes:

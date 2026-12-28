@@ -11,14 +11,27 @@ body:
     id: version
     attributes:
       label: Windhover version
-      description: About shows it, for example 1.0.2.
+      description: About shows it, for example 1.0.18. Run from source, please add the commit if you know it.
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Operating system
+      description: macOS and Linux are experimental and run from source.
+      options:
+        - Windows
+        - macOS
+        - Linux
     validations:
       required: true
   - type: input
-    id: windows
+    id: system_version
     attributes:
-      label: Windows version
-      description: For example Windows 11 24H2 (Settings → System → About).
+      label: Its version
+      description: |
+        For example Windows 11 24H2 (Settings → System → About), macOS 27.3, or the Linux
+        distribution with its desktop and X11 or Wayland.
     validations:
       required: true
   - type: dropdown
@@ -31,6 +44,7 @@ body:
         - Blue
         - Violet
         - Yule
+        - Breach
         - Don't know
     validations:
       required: false
@@ -55,10 +69,10 @@ body:
     attributes:
       label: error.log excerpt (optional)
       description: |
-        The installed app keeps it in %LOCALAPPDATA%\Windhover\error.log (a source copy in
-        its userdata folder). Paste only the lines around the problem, and **remove personal
-        data first**: your Windows user name in paths, character and account names, and
-        anything from chat.
+        The installed app keeps it in %LOCALAPPDATA%\Windhover\error.log, a source copy in
+        its userdata folder. Paste only the lines around the problem, and **remove personal
+        data first**: your user name in paths, character and account names, and anything
+        from chat.
       render: text
     validations:
       required: false
