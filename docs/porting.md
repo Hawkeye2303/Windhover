@@ -121,7 +121,8 @@ Notes on the table:
   where to look when the permission covers chosen apps only. When the permission is missing, it says
   so and where to give it.
 - Linux on Wayland isn't in the table. There a program can't freely register global keys, send keys
-  or place its windows, so it needs its own discussion. X11 comes first.
+  or place its windows, so it needs its own discussion. X11 comes first. In a Wayland session the hotkeys are off, and the
+  app says so.
 
 ## Linux, in small pull requests
 
@@ -169,9 +170,9 @@ macOS. Nothing was changed here, because only someone with a Mac can test it:
 
 Linux:
 
-7. **Sending keys:** `XTEST` sends to whichever window has the keyboard. `XSendEvent` can send to one
-   window, but programs may ignore such events. Does the game accept them under Proton? Typing
-   `/hideout` also needs a way that can't press a game key if the chat didn't open.
+7. **Sending keys:** `XTEST` sends to whichever window has the keyboard, so that is checked right
+   before; the game under Proton ignores `XSendEvent`. Typing `/hideout` still needs a way that can't
+   press a game key if the chat didn't open: its letters arrive as key presses.
 8. **Clipboard:** how to tell that the copy has arrived without reading the content first, and without
    listening to the clipboard the rest of the time. A hint: the XFixes extension can report that the
    clipboard has a new owner, without its content being read. Listen only while waiting for the one

@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import tests  # noqa: E402,F401  (adds src/ to sys.path)
@@ -29,6 +30,7 @@ class FakeX(QObject):
     key_pressed = Signal(int, int)
     left_pressed = Signal(int, int)
     any_pressed = Signal(int, bool, bool)
+    wayland = False
 
     def __init__(self):
         super().__init__()
@@ -50,6 +52,14 @@ class FakeX(QObject):
 
     def keycode(self, keysym):
         return 0 if keysym in self.lacks else SHIFTED.get(keysym, keysym) & 0xFF
+
+    def typing(self, characters):
+        if self.lacks & {ord(c) for c in characters}:
+            return None
+        return {c: (self.keycode(ord(c)), ord(c) in SHIFTED) for c in characters}
+
+    def has_keyboard(self, window):
+        return self.has_focus == window
 
     def keysym(self, keycode):
         return keycode if keycode < 0x7F else 0xFF00 + keycode
@@ -126,6 +136,7 @@ class KeyTests(XTest):
         self.backend = keys.X11Backend(self.x)
         self.hits = []
         self.backend.listen(lambda *hit: self.hits.append(hit))
+        self.backend.foreground_window()   # the manager asks right before each action
 
     def test_the_window_in_front(self):
         self.assertEqual(self.backend.foreground_window(), GAME)
@@ -174,6 +185,25 @@ class KeyTests(XTest):
         self.assertEqual(self.backend.send_inputs(events), 0)
         self.assertEqual(self.x.calls, [])   # not half of it
 
+    def test_nothing_is_sent_when_another_window_has_the_keyboard(self):
+        press, release = item_copy_batches(ctrl_held=False, alt_held=False)
+        self.x.has_focus = 8
+        self.assertEqual(self.backend.send_inputs(press), 0)
+        self.assertEqual(self.backend.send_inputs(chat_command_events("/hideout")), 0)
+        self.assertEqual(self.x.calls, [])
+        self.backend.send_inputs(release)   # what we hold is always let go
+        self.assertEqual(self.x.calls, [("key", 0xE9, False), ("key", 0xE3, False)])
+        self.x.calls.clear()
+        self.x.front = []
+        self.backend.foreground_window()
+        self.x.has_focus = 0
+        self.assertEqual(self.backend.send_inputs(press), 0)
+
+    def test_no_hotkeys_in_a_wayland_session(self):
+        self.assertEqual(self.backend.hotkeys_off, "")
+        self.x.wayland = True
+        self.assertIn("X11", keys.X11Backend(self.x).hotkeys_off)
+
     def test_modifiers_held(self):
         self.x.down = {0xFFE4}   # the right Ctrl
         self.assertEqual(self.backend.modifiers_held(), (True, False))
@@ -200,6 +230,81 @@ class PressTests(XTest):
         self.x.any_pressed.emit(ord("w"), True, False)
         self.assertEqual(len(seen), 3)
         self.assertEqual(self.x.calls, [("all", True), ("all", False)])
+
+
+class LayoutTests(XTest):
+    """x11.X11.typing and .keycode with two layouts: {key: (plain, with Shift)}."""
+    US = {38: "aA", 24: "qQ", 61: "/?", 54: "cC"}
+    FR = {38: "qQ", 24: "aA", 60: ":/", 54: "cC"}
+    RU = {38: "\u0444\u0424", 54: "\u0441\u0421"}
+
+    def setUp(self):
+        super().setUp()
+        x = self.x = x11.X11.__new__(x11.X11)
+        QObject.__init__(x)
+        self.active, self.held = 0, 0
+        layouts = (self.US, self.FR, self.RU)
+
+        def symbol(code, layout, modifiers):
+            upper = bool(modifiers & x11.SHIFT) != bool(modifiers & x11.LOCK and code != 61)
+            pair = layouts[layout].get(code)
+            return (0x6000000 if layout == 2 else 0) + ord(pair[upper]) if pair else 0
+        x._layout = lambda: (self.active, self.held)
+        x._symbol = symbol
+        x._keycodes = lambda: range(8, 80)
+        x.x = lambda name, keysym: {ord("c"): 54}.get(keysym, 0)   # XKeysymToKeycode: any layout
+
+    def test_the_active_layout_types(self):
+        self.assertEqual(self.x.typing("/a"), {"/": (61, False), "a": (38, False)})
+        self.active = 1
+        self.assertEqual(self.x.typing("/a"), {"/": (60, True), "a": (24, False)})
+        self.assertEqual(self.x.keycode(ord("a")), 24)
+        self.assertEqual(self.x.keysym(24), ord("a"))
+
+    def test_what_it_cant_type(self):
+        self.active = 2
+        self.assertIsNone(self.x.typing("a"))
+        self.assertEqual(self.x.keycode(ord("c")), 54)   # the copy's C key is still there
+
+    def test_locks_and_held_keys(self):
+        self.held = x11.LOCK
+        self.assertEqual(self.x.typing("a"), {"a": (38, True)})
+        self.held = x11.SHIFT
+        self.assertIsNone(self.x.typing("a"))
+        self.held = x11.CONTROL
+        self.assertIsNone(self.x.typing("a"))
+
+
+class FocusTests(XTest):
+    def test_a_window_inside_the_games_has_the_keyboard_too(self):
+        x = self.x = x11.X11.__new__(x11.X11)
+        QObject.__init__(x)
+        parents = {70: 71, 71: 7, 7: 1000, 8: 1000, 1000: 0}
+
+        def tree(name, window, root, parent, inside, count):
+            parent._obj.value = parents[window]
+            return 1
+        x.x = tree
+        for focus, has in ((7, True), (70, True), (8, False), (0, False), (1, False)):
+            x.focus = lambda focus=focus: focus
+            self.assertEqual(x.has_keyboard(7), has, focus)
+
+
+class PictureTests(XTest):
+    def test_only_8_bits_a_colour(self):
+        import ctypes
+        x = self.x = x11.X11.__new__(x11.X11)
+        QObject.__init__(x)
+        data = ctypes.create_string_buffer(b"BGRA" * 2, 8)
+        image = x11._Image(width=2, height=1, data=ctypes.addressof(data), bytes_per_line=8,
+                           bits_per_pixel=32, depth=24)
+        x.root, x._late = 1, mock.Mock()
+        x._calls = {"XDestroyImage": lambda image: 1}
+        x.x = lambda name, *args: ctypes.pointer(image) if name == "XGetImage" else 1
+        self.assertEqual(x.pixels(0, 0, 2, 1), b"BGRA" * 2)
+        image.depth = 30
+        with self.assertRaises(OSError):
+            x.pixels(0, 0, 2, 1)
 
 
 class RawTests(XTest):
@@ -368,6 +473,18 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(path_of_building.lua_library({"LD_LIBRARY_PATH": f"/none:{self.home}"}),
                          str(self.home / "libluajit-5.1.so.2"))
         self.assertEqual(path_of_building.lua_library({"WINDHOVER_LUAJIT": "/x/lua.so"}), "/x/lua.so")
+
+
+    def test_the_usual_builds_folder_before_it_exists(self):
+        data = self.home / ".var/app/community.pathofbuilding.PathOfBuilding/data"
+        usual = data / "RustyPathOfBuilding2/userdata/Path of Building (PoE2)/Builds"
+        other = data / "Path of Building (PoE2)/Builds"
+        with mock.patch.object(path_of_building.Path, "home", return_value=self.home):
+            self.assertEqual(path_of_building.builds_folder(), usual)
+            other.mkdir(parents=True)
+            self.assertEqual(path_of_building.builds_folder(), other)
+            usual.mkdir(parents=True)
+            self.assertEqual(path_of_building.builds_folder(), usual)
 
 
 class ProcessTests(unittest.TestCase):

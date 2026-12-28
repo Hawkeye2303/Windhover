@@ -4,11 +4,13 @@ hotkeys/manager.py's.
 - The window in front: the window manager's _NET_ACTIVE_WINDOW, its title and class only.
 - The hotkeys: XGrabKey on exactly the registered combinations, which the manager registers only
   while the game is in front. The X server keeps those from the game and tells of no other key.
-- One item copy or chat command: XTest key events, to the window with the keyboard. (Programs may
-  ignore XSendEvent's, and the game under Proton does.)
+- One item copy or chat command: XTest key events. They go to the window with the keyboard (programs
+  may ignore XSendEvent's, and the game under Proton does), so that is looked at right before: it must
+  be the window `foreground_window` told of, or one inside it.
 - Presses while the Ritual or Runeshape prices show: XInput2's raw events, a copy of each press; the
   press goes where it always goes (ui/press_watch.py decides, nothing is stored).
 """
+import logging
 from collections.abc import Callable
 
 from ...hotkeys.chat import KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VK_RETURN, KeyEvent
@@ -16,11 +18,15 @@ from ...hotkeys.own_input import MOD_ALT, MOD_CONTROL, MOD_SHIFT, OWN_INPUT_MARK
 from . import clipboard
 from .x11 import ALT, CONTROL, SHIFT, X11
 
+log = logging.getLogger("windhover.x11")
+
 _SHIFT_L, _CONTROL_L, _ALT_L, _RETURN, _F1 = 0xFFE1, 0xFFE3, 0xFFE9, 0xFF0D, 0xFFBE
 _KEYSYMS = {0x10: _SHIFT_L, 0x11: _CONTROL_L, 0x12: _ALT_L, VK_RETURN: _RETURN}
 _MODIFIER_VKS = {0xFFE1: 0xA0, 0xFFE2: 0xA1, 0xFFE3: 0xA2, 0xFFE4: 0xA3, 0xFFE9: 0xA4, 0xFFEA: 0xA5,
                  0xFE03: 0xA5, 0xFFEB: 0x5B, 0xFFEC: 0x5C}
 """Shift, Ctrl, Alt (0xFE03: AltGr) and the Super keys, left and right: keysym -> Windows key code."""
+ON_WAYLAND = ("they need an X11 session. Log out and choose one on the login screen (its name often has "
+              "\"X11\" or \"Xorg\" in it).")
 _MODIFIERS = ((MOD_CONTROL, CONTROL), (MOD_ALT, ALT), (MOD_SHIFT, SHIFT))
 
 
@@ -77,12 +83,15 @@ class X11Backend:
         self.x = x if x is not None else X11.shared()
         self._keys: dict[int, tuple[int, int, int]] = {}   # id -> (keycode, MOD_*, vk)
         self._on_hotkey: Callable[[int, int, int], object] | None = None
+        self._front = 0   # the window foreground_window told of last
+        self.hotkeys_off = ON_WAYLAND if self.x.wayland else ""
         self.x.key_pressed.connect(self._pressed)
 
     # ---- windows ----
 
     def foreground_window(self) -> tuple[str, str] | None:
         front = self.x.windows("_NET_ACTIVE_WINDOW")
+        self._front = front[0] if front else 0
         return self.x.title_and_class(front[0]) if front else None
 
     def find_window(self, window_class: str, title: str) -> bool:
@@ -124,19 +133,27 @@ class X11Backend:
     # ---- keys to the game ----
 
     def send_inputs(self, events: list[KeyEvent]) -> int:
-        """The events of one copy or one chat command, in order; 0 when this keyboard lacks one of
-        their keys: then nothing was sent."""
+        """The events of one copy or one chat command, in order. 0, and nothing was sent: this keyboard
+        or its active layout lacks one of them, or another window has the keyboard."""
+        letters = "".join(chr(e.scan) for e in events if e.flags & KEYEVENTF_UNICODE)
+        typing = self.x.typing(letters) if letters else {}
+        if typing is None:
+            log.info("nothing sent: the keyboard layout can't type it, or Ctrl or Alt is held")
+            return 0
         strokes = []
         shift = self.x.keycode(_SHIFT_L)
         for e in events:
             down = not e.flags & KEYEVENTF_KEYUP
-            keysym = e.scan if e.flags & KEYEVENTF_UNICODE else keysym_of(e.vk)
-            keycode = self.x.keycode(keysym)   # of a character (ASCII): its own number
-            if not keycode:
+            keycode, shifted = (typing[chr(e.scan)] if e.flags & KEYEVENTF_UNICODE
+                                else (self.x.keycode(keysym_of(e.vk)), False))
+            if not keycode or shifted and not shift:
                 return 0
-            shifted = bool(e.flags & KEYEVENTF_UNICODE) and self.x.keysym(keycode) != keysym
             strokes += [(shift, True)] * (shifted and down) + [(keycode, down)]
             strokes += [(shift, False)] * (shifted and not down)
+        # Letting our own keys go again (the copy's Ctrl and Alt) is never held back.
+        if any(down for _, down in strokes) and not (self._front and self.x.has_keyboard(self._front)):
+            log.info("nothing sent: the window in front doesn't have the keyboard")
+            return 0
         for stroke in strokes:
             self.x.send_key(*stroke)
         self.x.flush()

@@ -9,10 +9,10 @@ DIFFERENCES = (
     "title and class only. Whether the game is open is asked the same way.",
     "<b>Keyboard:</b> there is no keyboard hook and no helper process. While the game is in front, "
     "this tool's hotkeys are taken from the X server (<i>XGrabKey</i>), which reports only those and "
-    "keeps them from the game.",
+    "keeps them from the game. In a Wayland session they are off.",
     "<b>Input to the game:</b> the same one action per key press, sent with the X server's test "
-    "keys (<i>XTEST</i>). When you press a hotkey, its own key is also let go for the game, so "
-    "that the game doesn't take it for held.",
+    "keys (<i>XTEST</i>), and only when the game's window has the keyboard at that moment. When you "
+    "press a hotkey, its own key is also let go for the game, so that the game doesn't take it for held.",
     "<b>Mouse:</b> while one of the small windows is open, the X server sends a copy of mouse "
     "presses, only so that a left click elsewhere closes the window. No click is blocked.",
     "<b>Key and mouse presses while the Ritual prices show:</b> the X server sends a copy of "

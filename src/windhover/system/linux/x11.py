@@ -2,11 +2,13 @@
 libXfixes, libXi). It only carries out what a part asks for; the rules are the shared code's
 (docs/rules.md). Used on the app's thread alone, opened at its first use.
 
-A game under Proton is an X11 window, also in a Wayland session; but there a key can't be taken
-this way, so these parts are for X11 sessions.
+A game under Proton is an X11 window, also in a Wayland session. There X11 is only a guest: whether keys
+can be taken and sent this way depends on the desktop and nobody has tried it, so the hotkeys are off
+(`wayland`) and the app says so.
 """
 import ctypes
 import logging
+import os
 import select
 from ctypes import POINTER, Structure, Union, byref, c_char_p, c_int, c_long, c_uint, c_ulong, c_void_p
 
@@ -24,6 +26,7 @@ _ALL_MASTER_DEVICES = 1
 _PROPERTY_CHANGE = 1 << 22
 _Z_PIXMAP, _ALL_PLANES, _ANY_TYPE = 2, c_ulong(-1).value, 0
 _REVERT_TO_POINTER_ROOT = 1
+_CORE_KEYBOARD, _GROUP_SHIFT = 0x100, 13
 _LOCKS = (0, LOCK, NUM_LOCK, LOCK | NUM_LOCK)
 """Caps Lock and Num Lock count as modifiers: a combination is taken with and without them."""
 _WHEEL = (4, 5, 6, 7)
@@ -102,7 +105,10 @@ _CALLS = {   # name: (its answer, its arguments); what isn't here takes the disp
     "XGrabKey": (c_int, _D, c_int, c_uint, _W, c_int, c_int, c_int),
     "XUngrabKey": (c_int, _D, c_int, c_uint, _W), "XUngrabKeyboard": (c_int, _D, c_ulong),
     "XQueryKeymap": (c_int, _D, c_char_p), "XKeysymToKeycode": (ctypes.c_ubyte, _D, c_ulong),
-    "XkbKeycodeToKeysym": (c_ulong, _D, c_uint, c_int, c_int),
+    "XkbGetState": (c_int, _D, c_uint, _P),
+    "XkbLookupKeySym": (c_int, _D, ctypes.c_ubyte, c_uint, _P, _P),
+    "XDisplayKeycodes": (c_int, _D, _P, _P),
+    "XQueryTree": (c_int, _D, _W, _P, _P, _P, _P),
     "XConvertSelection": (c_int, _D, c_ulong, c_ulong, c_ulong, _W, c_ulong),
     "XQueryExtension": (c_int, _D, c_char_p, _P, _P, _P),
     "XGetImage": (POINTER(_Image), _D, _W, c_int, c_int, c_uint, c_uint, c_ulong, c_int),
@@ -158,6 +164,9 @@ class X11(QObject):
         opcode, event, error = c_int(), c_int(), c_int()
         self._xi = opcode.value if self.x("XQueryExtension", b"XInputExtension", byref(opcode),
                                           byref(event), byref(error)) else -1
+        self.wayland = bool(self.x("XQueryExtension", b"XWAYLAND", byref(opcode), byref(event),
+                                   byref(error))) or os.environ.get("XDG_SESSION_TYPE") == "wayland"
+        """The X server is a Wayland session's (one older than 23.1 doesn't say so itself)."""
         major, minor = c_int(2), c_int(2)   # 2.1: also told while the game holds the mouse
         self.x("XIQueryVersion", byref(major), byref(minor))
         self._fixes = event.value if self.x("XFixesQueryExtension", byref(event),
@@ -314,6 +323,18 @@ class X11(QObject):
         self.x("XGetInputFocus", byref(window), byref(revert))
         return window.value
 
+    def has_keyboard(self, window: int) -> bool:
+        """Whether `window` or one inside it has the keyboard right now."""
+        at = self.focus()
+        while at > 1 and at != window:   # 0: none has it; 1: the one under the mouse
+            root, parent, inside, count = c_ulong(), c_ulong(), c_void_p(), c_uint()
+            if not self.x("XQueryTree", at, byref(root), byref(parent), byref(inside), byref(count)):
+                return False
+            if inside.value:
+                self._calls["XFree"](inside)
+            at = parent.value
+        return at > 1
+
     def set_focus(self, window: int) -> None:
         self.x("XSetInputFocus", window, _REVERT_TO_POINTER_ROOT, 0)   # a closed one: ignored
         self.flush()
@@ -325,8 +346,9 @@ class X11(QObject):
             raise OSError("the X server gave no picture")
         try:
             i = image.contents
-            if i.bits_per_pixel != 32 or i.bytes_per_line != w * 4 or i.byte_order:
-                raise OSError(f"a picture with {i.bits_per_pixel} bits a pixel")
+            if (i.bits_per_pixel != 32 or i.depth not in (24, 32)   # 30: 10 bits a colour
+                    or i.bytes_per_line != w * 4 or i.byte_order):
+                raise OSError(f"a picture with {i.bits_per_pixel} bits a pixel, {i.depth} of them used")
             return ctypes.string_at(i.data, w * h * 4)
         finally:
             self._calls["XDestroyImage"](image)
@@ -334,12 +356,46 @@ class X11(QObject):
 
     # ---- keys ----
 
+    def _layout(self) -> tuple[int, int]:
+        """(the active layout's number, the modifiers and locks that are on now)."""
+        state = ctypes.create_string_buffer(32)   # XkbStateRec: byte 0 the group, byte 6 the modifiers
+        self.x("XkbGetState", _CORE_KEYBOARD, state)
+        return state.raw[0], state.raw[6]
+
+    def _symbol(self, keycode: int, layout: int, modifiers: int) -> int:
+        """What a program makes of that key with these modifiers. 0: nothing."""
+        used, symbol = c_uint(), c_ulong()
+        self.x("XkbLookupKeySym", keycode, layout << _GROUP_SHIFT | modifiers, byref(used), byref(symbol))
+        return symbol.value
+
+    def _keycodes(self) -> range:
+        first, last = c_int(), c_int()
+        self.x("XDisplayKeycodes", byref(first), byref(last))
+        return range(first.value, last.value + 1)
+
     def keycode(self, keysym: int) -> int:
-        """0: this keyboard doesn't have it."""
-        return self.x("XKeysymToKeycode", keysym)
+        """The key that has it in the active layout, else in another one (a Cyrillic layout has no C,
+        but the key is still the C key). 0: this keyboard doesn't have it."""
+        layout, _ = self._layout()
+        return next((code for code in self._keycodes() if self._symbol(code, layout, 0) == keysym),
+                    0) or self.x("XKeysymToKeycode", keysym)
 
     def keysym(self, keycode: int) -> int:
-        return self.x("XkbKeycodeToKeysym", keycode, 0, 0)
+        return self._symbol(keycode, self._layout()[0], 0)
+
+    def typing(self, characters: str) -> dict[str, tuple[int, bool]] | None:
+        """{character: (its key, whether Shift must be pressed for it)} in the active layout, with
+        the locks and modifiers as they are now. None when one of them (ASCII) can't be typed."""
+        layout, held = self._layout()
+        if held & ~(SHIFT | LOCK | NUM_LOCK):
+            return None   # with Ctrl or Alt held it would be a shortcut
+        keys: dict[str, tuple[int, bool]] = {}
+        for shift in (False,) if held & SHIFT else (False, True):
+            for code in self._keycodes():
+                symbol = self._symbol(code, layout, held | SHIFT * shift)
+                if symbol < 0x7F and chr(symbol) in characters:   # an ASCII keysym: its own number
+                    keys.setdefault(chr(symbol), (code, shift))
+        return keys if len(keys) == len(set(characters)) else None
 
     def grab(self, keycode: int, modifiers: int) -> bool:
         """Takes one combination from every program; False if another one has it."""

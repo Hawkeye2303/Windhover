@@ -65,9 +65,9 @@ def default_folder() -> Path:
 
 def builds_folder() -> Path:
     data = Path.home() / _DATA
-    found = [p for p in (data / "RustyPathOfBuilding2/userdata/Path of Building (PoE2)/Builds",
-                         data / "Path of Building (PoE2)/Builds") if p.is_dir()]
-    return found[0] if found else data
+    usual = data / "RustyPathOfBuilding2/userdata/Path of Building (PoE2)/Builds"
+    other = data / "Path of Building (PoE2)/Builds"
+    return other if other.is_dir() and not usual.is_dir() else usual
 
 
 def open_lua(folder: Path) -> ctypes.CDLL:
