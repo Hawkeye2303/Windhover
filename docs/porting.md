@@ -63,7 +63,7 @@ To add a part:
    (`DIFFERENCES`).
 
 Please use Python's standard library (`ctypes`) for system calls, as the Windows and macOS parts do.
-If a part really needs a new package, open an issue first.
+If a part really needs a new package, open an issue first: "New issue" has a form for ports.
 
 The part `keys` can grow in steps. `missing.NoKeys` is a complete stand-in you can start from: with
 only `foreground_window` and `find_window` the app already knows whether the game is open and in

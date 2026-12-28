@@ -11,10 +11,12 @@ from tests import run_all
 from tests.test_licence import personal_words
 from tests.test_system_parts import SYSTEMS, table
 from windhover import system
+from windhover.ui.themes import THEMES
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "docs" / "public" / "CLAUDE-public.md"
 """Only in the private repository."""
+FORMS = (ROOT / "docs" / "public" if SOURCE.exists() else ROOT / ".github") / "ISSUE_TEMPLATE"
 PRIVATE_MARK = "WINDHOVER-PRIVATE" + "-NOTES"
 """The first line of the private CLAUDE.md holds it (split here, so that this file doesn't)."""
 
@@ -64,6 +66,36 @@ class PortingTableTests(unittest.TestCase):
         for link in re.findall(r"\]\(([^)#]+)\)", read(ROOT / "docs" / "porting.md")):
             if not SOURCE.exists():   # rules.md and CONTRIBUTING.md are only in the public copy
                 self.assertTrue((ROOT / "docs" / link).exists(), link)
+
+
+class IssueFormTests(unittest.TestCase):
+    """The public repository's issue forms, whose lists follow the app."""
+
+    @staticmethod
+    def options(form: str, field: str) -> list[str]:
+        after = read(FORMS / form).split(f"    id: {field}\n")[1].split("      options:\n")[1]
+        lines = after.split("    validations:")[0].splitlines()
+        return [line.strip().removeprefix("- ").strip('"') for line in lines]
+
+    def test_the_bug_report_knows_every_theme_and_system(self):
+        self.assertEqual(self.options("bug_report.yml", "theme"),
+                         [*(t.name for t in THEMES.values()), "Don't know"])
+        self.assertEqual(self.options("bug_report.yml", "system"), ["Windows", "macOS", "Linux"])
+
+    def test_the_porting_form_has_the_guides_parts(self):
+        rows = re.findall(r"^\| `(\w+)`(: [^|]+)? \|", read(ROOT / "docs" / "porting.md"), re.M)
+        self.assertEqual(self.options("porting.yml", "part")[:-1],
+                         [(name + ability).strip() for name, ability in rows])
+
+    def test_their_links_and_words(self):
+        for form in FORMS.glob("*.yml"):
+            text = read(form)
+            with self.subTest(form.name):
+                for page in re.findall(r"/blob/main/([^\s)]+)", text):
+                    self.assertIn(page, ("docs/porting.md", "docs/rules.md"))
+                self.assertNotIn("\t", text)
+                self.assertNotRegex(text, r"[A-Z]:\\Users|Windhover-(?:private|dev|ext)|@\w+\.\w")
+        self.assertEqual(len(list(FORMS.glob("*.yml"))), 4)
 
 
 class KnownFailuresTests(unittest.TestCase):
