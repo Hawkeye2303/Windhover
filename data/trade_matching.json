@@ -50,6 +50,27 @@
     "_comment": "1.0.12.5 (the maintainer's request): modifiers by these names only ever exist as fractured ones, so a fractured line of theirs has no 'Fractured Only' switch and is searched by its fractured.stat_… id at once; when the site lists none, by its normal id. 'Breachlord's': the Breach essence's '+20% to Maximum Quality', the only mod of that name in RePoE-fork's PoE2 mods of 2026-12-12 (EssenceBreach); a breach ring's own Maximum Quality is an implicit and no named mod, so it isn't touched. 'of Blood': the blood vial suffixes (all 70 mods of the 'conquerors' domain, and only they). A line that isn't fractured, and every other fractured mod, is searched as before.",
     "mod_names": ["Breachlord's", "of Blood"]
   },
+  "extra_lines": {
+    "_comment": "1.0.17.3 (the maintainer's ring, 'of the Hearth': Mana Regeneration with '15% increased Light Radius'): a mod's lines beside its main one, on everything but uniques. A line without a roll range beside a line with one is the same on every item with that mod, so it starts unticked. 'keep_ticked': such lines that can matter for the price, ticked as before (regular expressions for the whole line, numbers as '#' without their sign). 'unticked': lines worth nothing wherever they stand, also in a copy without the '{ … }' headers. The list was made from every prefix and suffix of RePoE-fork's PoE2 mods of 2026-12-12 with a fixed line beside a rolled one (docs/price-checker.md 'Mods with several lines'). A new extra line starts unticked until it is added here.",
+    "unticked": ["#% (increased|reduced) Light Radius"],
+    "keep_ticked": [
+      "# to Level of all .*Skills",
+      "#% to [Mm]aximum (Fire|Cold|Lightning|Chaos) Resistance",
+      "You can apply an additional Curse",
+      "Increases and [Rr]eductions to Projectile [Ss]peed also apply to Projectile Damage",
+      "Enemies killed by your Hits are destroyed",
+      "You have Unholy Might",
+      "#% increased chance to (Poison|inflict Bleeding)",
+      "# to maximum number of Summoned Totems",
+      "Maximum base Critical Hit Chance for Spells is #%",
+      "Adapt to the highest Elemental Damage Type of each Hit you take",
+      "Gain #% of Physical Damage as Extra Damage of a random Element",
+      "Remnants can be collected from #% further away",
+      "Immunity to .* during Effect",
+      "Area is overrun by the Abyssal",
+      "# additional Rare Monsters are spawned from Abysses"
+    ]
+  },
   "lower_is_better": {
     "_comment": "1.0.9.4 (the maintainer's request after the blood vial ring): trade stat ids (without the group, so explicit, fractured, desecrated … alike) whose negative value is the bonus, not a drawback. Such a line with a negative value follows its section's usual tick rule instead of starting unticked (v0.8.3's drawback rule), and is searched as before with a maximum only (−17 -> max −15: at least as strong). Only stats whose text makes the good side certain, checked against the trade site's /data/stats of 2026-12-21: an enemy's resistance lowered is always better for the player (Storms 1427421137, the blood vial ring; Presence 990363519; Curse 1772929282), and a Ritual favour costing less Tribute is always better (1228222525, 2282052746, 1345835998; the game writes these 'costs #% reduced Tribute', a positive value turned round as before, so they change nothing today and are listed for a '-#% increased' copy). Not listed, not certain from the text: map mods on monsters ('Monsters have #% increased Armour, Evasion and Energy Shield', 'Monster Damage Penetrates #% …': on a waystone harder monsters come with more reward), extra costs ('Attacks cost an additional #% of your maximum Mana': builds gain damage from their costs), '#% reduced Mana Cost of Skills' (the site's word is 'reduced': a negative value is the drawback).",
     "ids": ["stat_1427421137", "stat_990363519", "stat_1772929282",

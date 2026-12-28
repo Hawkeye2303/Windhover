@@ -40,6 +40,7 @@ from PySide6.QtWidgets import (
 
 from .. import APP_NAME
 from . import kit, theme, themes
+from .live_resize import LiveResize
 from .styles import main_qss
 from .hotkey_lines import TOOL_LINES
 from .pages.reads import TRADE_SITE_NOTE
@@ -129,6 +130,7 @@ class SetupWindow(QWidget):
     def __init__(self, app):
         super().__init__()
         self.app = app
+        self.live_resize = LiveResize(self)   # dragging the edge: ui/live_resize.py
         theme.apply_app(QApplication.instance())
         self.setObjectName("mainRoot")
         self._trade_running = app.trade_data_task.running
@@ -271,6 +273,10 @@ class SetupWindow(QWidget):
             if clean:
                 page.revert()
             page.refresh()
+
+    def resizeEvent(self, event) -> None:   # noqa: N802
+        self.live_resize.step(event)
+        super().resizeEvent(event)
 
     def paintEvent(self, event) -> None:   # noqa: N802
         p = QPainter(self)

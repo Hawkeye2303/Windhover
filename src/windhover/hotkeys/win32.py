@@ -15,6 +15,8 @@ Exactly these, nothing else:
   the moment the item copy is sent, so a quick tap gets the Ctrl and Alt it needs. Our own
   keyboard's state; nothing is read from the game. (1.0.15.47 also asked it for every key
   while the Runeshape prices show; since 1.0.15.49 that is raw input, ui/press_watch.py.)
+- GetGUIThreadInfo for our own thread only (1.0.17.2): whether one of our windows is being
+  moved or resized by its edge right now (`in_move_size`, ui/live_resize.py).
 - In hotkeys/clipboard.py: GetClipboardSequenceNumber, and OpenClipboard /
   GetClipboardData / CloseClipboard to read the copied item once after a price-check press.
 """
@@ -51,6 +53,14 @@ class _INPUTUNION(ctypes.Union):
     _fields_ = [("mi", _MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", _HARDWAREINPUT)]
 
 
+class _GUITHREADINFO(ctypes.Structure):
+    _fields_ = [("cbSize", wintypes.DWORD), ("flags", wintypes.DWORD),
+                ("hwndActive", wintypes.HWND), ("hwndFocus", wintypes.HWND),
+                ("hwndCapture", wintypes.HWND), ("hwndMenuOwner", wintypes.HWND),
+                ("hwndMoveSize", wintypes.HWND), ("hwndCaret", wintypes.HWND),
+                ("rcCaret", wintypes.RECT)]
+
+
 class INPUT(ctypes.Structure):
     _anonymous_ = ("u",)
     _fields_ = [("type", wintypes.DWORD), ("u", _INPUTUNION)]
@@ -74,7 +84,13 @@ _user32.FindWindowW.argtypes = (wintypes.LPCWSTR, wintypes.LPCWSTR)
 _user32.FindWindowW.restype = wintypes.HWND
 _user32.GetAsyncKeyState.argtypes = (ctypes.c_int,)
 _user32.GetAsyncKeyState.restype = ctypes.c_short
+_user32.GetGUIThreadInfo.argtypes = (wintypes.DWORD, ctypes.POINTER(_GUITHREADINFO))
+_user32.GetGUIThreadInfo.restype = wintypes.BOOL
+_kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+_kernel32.GetCurrentThreadId.argtypes = ()
+_kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 _VK_CONTROL, _VK_MENU = 0x11, 0x12
+_GUI_INMOVESIZE = 0x2
 
 
 def to_inputs(events: list[KeyEvent]) -> ctypes.Array:
@@ -86,6 +102,14 @@ def to_inputs(events: list[KeyEvent]) -> ctypes.Array:
         slot.ki = KEYBDINPUT(wVk=e.vk, wScan=e.scan, dwFlags=e.flags, time=0,
                              dwExtraInfo=OWN_INPUT_MARKER)
     return array
+
+
+def in_move_size() -> bool:
+    """Whether the calling (GUI) thread is in Windows' move or resize loop: the user holds
+    one of our own windows by its title bar or edge. No key or mouse state is read."""
+    info = _GUITHREADINFO(cbSize=ctypes.sizeof(_GUITHREADINFO))
+    return bool(_user32.GetGUIThreadInfo(_kernel32.GetCurrentThreadId(), ctypes.byref(info))
+                and info.flags & _GUI_INMOVESIZE)
 
 
 def foreground_window_rect() -> tuple[str, tuple[int, int, int, int]] | None:

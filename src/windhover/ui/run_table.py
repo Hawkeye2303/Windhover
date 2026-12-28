@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView, QHeaderView, QStyle, QStyledItemDelegate, QTableView,
 )
 
-from . import kit
+from . import kit, live_resize
 from .themes import Theme, theme_of
 
 COLUMNS = ("Start", "Map or run", "Type", "Level", "Time", "Deaths", "Revenue", "Costs",
@@ -477,9 +477,18 @@ class RunTable(kit.Themed, QTableView):
 
     def resizeEvent(self, event) -> None:   # noqa: N802
         """Columns fitted again for the new width (on a resize only, never on a timer)."""
+        header = self.horizontalHeader()
+        # While the window's edge is dragged (1.0.17.2) Qt would hear of the columns' new
+        # widths, wait for a 0 ms timer and paint the whole table a second time on every step:
+        # its places are worked out here instead, before the paint.
+        drag = live_resize.live(self) is not None
+        blocked = header.blockSignals(drag or header.signalsBlocked())
         super().resizeEvent(event)
         if event.size().width() != event.oldSize().width():
             self.fit()
+        if drag:
+            self.updateGeometries()
+        header.blockSignals(blocked)
 
     def run_id(self, row: int) -> int | None:
         return self.model().rows[row].run_id

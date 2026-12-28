@@ -3,6 +3,7 @@ pop-up while prices are downloaded, and the press it shares with the Runeshape c
 picture, only with its own setting on, nothing sent to the game. Pictures are made here
 (tests/test_item_grid.py); every download is a fake one."""
 import tempfile
+import time
 import unittest
 import unittest.mock
 from pathlib import Path
@@ -603,6 +604,12 @@ class PopupTests(UiTestCase):
         self.press(app)
         self.backend.window = None
         self.run_job()
+        # The app looks which window is in front every 250 ms, so prices that come just before
+        # that look close with it: at most 1 s, however fast or slow this PC is.
+        limit = time.monotonic() + 1.0
+        while self.ritual.labels.isVisible() and time.monotonic() < limit:
+            self.qt.processEvents()
+            time.sleep(0.01)
         self.assertFalse(self.ritual.labels.isVisible())
 
 

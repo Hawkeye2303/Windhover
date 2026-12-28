@@ -28,10 +28,10 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractSpinBox, QBoxLayout, QButtonGroup, QComboBox, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QLayout,
-    QLineEdit, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QLineEdit, QPlainTextEdit, QPushButton, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
-from . import themes
+from . import live_resize, themes
 from .themes import Theme, theme_of
 from .widgets import Label
 
@@ -206,6 +206,30 @@ def cached(key: str, size: QSize, dpr: float, draw) -> QPixmap:
     return pm
 
 
+def paint_sized(widget: QWidget, p: QPainter, key: str, draw, x: float = 0,
+                size: QSize | None = None) -> None:
+    """A decoration as large as `widget` (or `size`, at `x`), drawn once per size (`cached`).
+    While the window's edge is dragged it isn't drawn for every size on the way: the picture of
+    the drag's first size is put into the corners at 1:1 (live_resize.draw_corners), and the
+    right one is drawn once when the drag has ended."""
+    size = size or widget.size()
+    dpr = widget.devicePixelRatioF()
+    drawn = widget.__dict__.setdefault("_sized_drawn", {})
+    drag = live_resize.live(widget)
+    if drag is None:
+        drawn[x] = size   # its size only: the picture itself stays in the size-limited cache
+        p.drawPixmap(QPointF(x, 0), cached(key, size, dpr, draw))
+        return
+    old = drawn.get(x)
+    if old is None:   # not painted before (scrolled into view): another part's picture will do
+        old = next((k[1] for k in drag.kept if k[0] == key and live_resize.covers(k[1], size)),
+                   None)
+    if old is None or not live_resize.covers(old, size):
+        old = drawn[x] = size
+    pm = drag.keep((key, old), dpr, lambda: cached(key, old, dpr, draw))
+    live_resize.draw_corners(p, pm, old, size, x)
+
+
 def chamfer(r: QRectF, c: float) -> QPainterPath:
     path = QPainterPath()
     path.moveTo(r.left() + c, r.top())
@@ -279,9 +303,7 @@ def paint_panel(widget: QWidget, p: QPainter, t: Theme, ornaments: bool = False)
         from . import breach
         breach.paint_card_edge(widget, p, t)
     elif t.panel == "plate":
-        dpr = widget.devicePixelRatioF()
-        p.drawPixmap(0, 0, cached(f"plate:{t.key}", widget.size(), dpr,
-                                  lambda q, w, h: paint_plate(q, w, h, t)))
+        paint_sized(widget, p, f"plate:{t.key}", lambda q, w, h: paint_plate(q, w, h, t))
     elif ornaments and t.header_rule:   # the bordered cards of the older pages (Gold)
         orn = cached(f"ornament:{t.key}", QSize(ORNAMENT, ORNAMENT), widget.devicePixelRatioF(),
                      lambda q, w, h: _paint_ornament(q, t.accent))
@@ -371,9 +393,7 @@ def paint_snow_cap(widget: QWidget, p: QPainter, t: Theme) -> None:
         fill.setColorAt(0, QColor(t.snow))
         fill.setColorAt(1, QColor(themes.mix(t.snow, "#b8c8d0", 0.35)))
         q.fillPath(edge, fill)
-    pm = cached(f"snowcap:{t.key}:{t.radius}", QSize(w, CAP_DEPTH + 3),
-                widget.devicePixelRatioF(), draw)
-    p.drawPixmap(0, 0, pm)
+    paint_sized(widget, p, f"snowcap:{t.key}:{t.radius}", draw, size=QSize(w, CAP_DEPTH + 3))
 
 
 def paint_ribbon(p: QPainter, w: float, colour: str, radius: float) -> None:
@@ -817,6 +837,16 @@ class Table(QWidget):
                             c.layout().setContentsMargins(0, top, 0, 0)
         finally:
             self._busy = False
+
+
+class PageStack(QStackedWidget):
+    """Pages of which one is shown. Qt's own asks **every** page, hidden ones too, how high it
+    would be at each width, on every step of a window's resize (1.0.17.2: the hidden regex
+    builders were measured while you resized the Runs page). A page here takes the room it is
+    given (it wraps, shrinks or scrolls), so none is asked."""
+
+    def hasHeightForWidth(self) -> bool:   # noqa: N802
+        return False
 
 
 class Adaptive(QWidget):
@@ -1714,11 +1744,11 @@ def paint_backdrop(widget: QWidget, p: QPainter, t: Theme, rect: QRectF | None =
     """The window's background: flat (Blue), a warm glow from the top left (Gold) or a night
     sky with soft violet glows and faint stars (Violet). Cached; stars are a few dots."""
     rect = rect or QRectF(widget.rect())
-    p.fillRect(rect, QColor(t.bg))
-    if t.backdrop == "stone":   # Breach (1.0.9.5): ui/breach.py
+    if t.backdrop == "stone":   # Breach (1.0.9.5): ui/breach.py (its stone covers everything)
         from . import breach
         breach.paint_backdrop(widget, p, t, rect)
         return
+    p.fillRect(rect, QColor(t.bg))
     if t.backdrop == "pine":
         paint_pine(widget, p, t, rect)
         return

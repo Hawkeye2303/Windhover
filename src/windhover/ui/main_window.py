@@ -11,11 +11,12 @@ selected or scrolled is lost) and the window keeps its size.
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QCloseEvent, QPainter
 from PySide6.QtWidgets import (
-    QApplication, QFrame, QHBoxLayout, QScrollArea, QStackedWidget, QVBoxLayout, QWidget,
+    QApplication, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget,
 )
 
 from .. import APP_NAME
 from . import kit, theme, themes
+from .live_resize import LiveResize
 from .nav import NAVS
 from .styles import main_qss
 from .pages.about import AboutPage, app_version
@@ -66,6 +67,7 @@ class MainWindow(QWidget):
     def __init__(self, app, theme_key: str | None = None):
         super().__init__()
         self.app = app
+        self.live_resize = LiveResize(self)   # dragging the edge: ui/live_resize.py
         theme.apply_app(QApplication.instance())
         self.setObjectName("mainRoot")
         key = theme_key or getattr(getattr(app, "settings", None), "theme_main", None)
@@ -90,7 +92,7 @@ class MainWindow(QWidget):
                       ("What this tool reads", "reads", ReadsPage()),
                       ("About", "about", AboutPage(app))]
 
-        self.stack = QStackedWidget(objectName="pageArea")
+        self.stack = kit.PageStack(objectName="pageArea")
         for _, icon, page in self.pages:
             self.stack.addWidget(page if icon in SCROLLS_ITSELF else _scrolling(page))
         # the menu sits on top (Violet) or on the left (Gold, Blue) of the page area
@@ -220,6 +222,10 @@ class MainWindow(QWidget):
     def tracking_status(self):
         return self._nav.status
 
+    def resizeEvent(self, event) -> None:   # noqa: N802
+        self.live_resize.step(event)
+        super().resizeEvent(event)
+
     def paintEvent(self, event) -> None:   # noqa: N802
         p = QPainter(self)
         kit.paint_backdrop(self, p, self.window_theme)
@@ -268,6 +274,8 @@ class MainWindow(QWidget):
         kit.refresh_layouts(self.stack.currentWidget())
 
     def _tick(self) -> None:
+        if self.live_resize.on:   # an edge is dragged: the next tick shows it
+            return
         page = self.current_page()
         if page.live:
             page.refresh()

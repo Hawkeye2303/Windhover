@@ -344,7 +344,9 @@ def theme_of(widget) -> Theme:
     without one keep the legacy gold look."""
     w = widget
     while w is not None:
-        t = getattr(w, "window_theme", None)
+        # not getattr: PySide takes over ten times as long to find that a widget has none, and
+        # every paint of every widget asks (1.0.17.2)
+        t = w.__dict__.get("window_theme")
         if t is not None:
             return t
         w = w.parentWidget()
@@ -365,6 +367,12 @@ def _styles(family: str) -> frozenset:
 
 
 def make_font(spec: FontSpec) -> QFont:
+    """A font of its own for the caller (a copy: painting a page asks for hundreds)."""
+    return QFont(_made_font(spec))
+
+
+@lru_cache(maxsize=None)
+def _made_font(spec: FontSpec) -> QFont:
     family = _family(spec.families)
     font = QFont(family)
     font.setPixelSize(spec.px)
@@ -389,6 +397,7 @@ def rgba(colour: str, alpha: float) -> str:
     return f"rgba({c.red()}, {c.green()}, {c.blue()}, {round(255 * alpha)})"
 
 
+@lru_cache(maxsize=1024)
 def mix(a: str, b: str, t: float) -> str:
     """a blended towards b by t (0 = a, 1 = b), as an opaque colour."""
     ca, cb = QColor(a), QColor(b)

@@ -310,17 +310,15 @@ class Sidebar(Nav):
         p = QPainter(self)
         dpr = self.devicePixelRatioF()
         if t.fur:   # the velvet's sheen, under the menu's items
-            velvet = kit.cached(f"velvet:{t.key}", QSize(self.width() - FUR, self.height()),
-                                dpr, paint_velvet)
-            p.drawPixmap(0, 0, velvet)
+            kit.paint_sized(self, p, f"velvet:{t.key}", paint_velvet,
+                            size=QSize(self.width() - FUR, self.height()))
         if self.drift:
             drift = kit.cached(f"drift:{t.key}", QSize(self.width(), self.drift), dpr,
                                lambda q, w, h: paint_drift(q, w, h, t))
             p.drawPixmap(0, self.height() - self.drift, drift)
         if t.fur:
-            fur = kit.cached(f"fur:{t.key}", QSize(FUR, self.height()), dpr,
-                             lambda q, w, h: paint_fur(q, w, h, t))
-            p.drawPixmap(self.width() - FUR, 0, fur)
+            kit.paint_sized(self, p, f"fur:{t.key}", lambda q, w, h: paint_fur(q, w, h, t),
+                            x=self.width() - FUR, size=QSize(FUR, self.height()))
         if t.lights:
             from .festive import paint_light_string
             paint_light_string(p, t, self._wire_x(), self._light_places(),

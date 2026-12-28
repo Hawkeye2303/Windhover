@@ -46,6 +46,7 @@ from PySide6.QtGui import (QBrush, QColor, QImage, QLinearGradient, QPainter, QP
 from PySide6.QtWidgets import (QAbstractButton, QAbstractSpinBox, QFrame, QLabel, QLineEdit,
                                QWidget)
 
+from . import live_resize
 from .widgets import DropDown   # every drop-down in the app (tests/test_widgets.py)
 
 ASSETS = Path(__file__).resolve().parent / "assets" / "breach"
@@ -64,6 +65,8 @@ REST = {"stone": 1.0, "lit": 1.0, "glow": 1.0}
 (0 dark, 1 lit) and its glow (1 at rest, GLOW_PEAK at the top of a search)."""
 
 _TILES: dict[str, QPixmap] = {}
+_STONE: dict = {}
+"""The stone tile at the last screen scale (`fill_stone`): one small picture."""
 
 
 def tile(name: str) -> QPixmap:
@@ -79,6 +82,24 @@ def tile_brush(name: str, offset: QPointF | None = None) -> QBrush:
         tf = tf * QTransform.fromTranslate(offset.x(), offset.y())
     brush.setTransform(tf)
     return brush
+
+
+def fill_stone(p: QPainter, rect: QRectF, dpr: float) -> None:
+    """The stone over `rect`, as `tile_brush("stone")` fills it, pixel for pixel, but from a
+    tile drawn once for the screen's scale: Qt scales a brush anew for every pixel it fills
+    (three times as slow; 1.0.17.2). Only for a rect that starts at the widget's corner."""
+    side = tile("stone").width() / TILE_SCALE * dpr
+    if side != int(side):   # a scale at which the tile isn't whole pixels
+        p.fillRect(rect, tile_brush("stone"))
+        return
+    if _STONE.get("dpr") != dpr:
+        image = QImage(int(side), int(side), QImage.Format.Format_RGB32)
+        image.setDevicePixelRatio(dpr)
+        q = QPainter(image)
+        q.fillRect(QRectF(0, 0, side / dpr, side / dpr), tile_brush("stone"))
+        q.end()
+        _STONE.update(dpr=dpr, tile=QPixmap.fromImage(image))
+    p.drawTiledPixmap(rect, _STONE["tile"])
 
 
 def scale_of(w: float, h: float) -> float:
@@ -1287,17 +1308,19 @@ def search_glow(window) -> None:
 def paint_backdrop(widget: QWidget, p: QPainter, t, rect: QRectF) -> None:
     """The main window's background: the stone, the flesh at the window's top right and the
     chitin at the page area's bottom left (beside the menu), both off every text and card."""
-    p.fillRect(rect, tile_brush("stone"))
     window = widget
+    fill_stone(p, rect, window.devicePixelRatioF())
     r = QRectF(window.rect())
     if r.width() < 400:
         return
     pages = window.findChild(QWidget, "pageArea")
     area = QRectF(pages.geometry()) if pages is not None and pages.isVisible() else r
     dpr = window.devicePixelRatioF()
+    cache: _Frame = window.__dict__.setdefault("_breach_frame", _Frame())
+    if live_resize.live(window) is not None and _drag_backdrop(p, cache, r, dpr):
+        return
     zones = [flesh_zone(r, 1.0), chitin_zone(area, "bl", 0.8)]
     rects = keep_out(window, zones)
-    cache: _Frame = window.__dict__.setdefault("_breach_frame", _Frame())
     key = ("main", r.width(), r.height(), area.left(), dpr, signature(rects))
     if cache.key != key:
         cache.key = key
@@ -1316,13 +1339,33 @@ def paint_backdrop(widget: QWidget, p: QPainter, t, rect: QRectF) -> None:
     p.drawImage(QPointF(0, 0), cache.flesh)
 
 
+def _drag_backdrop(p: QPainter, cache: _Frame, r: QRectF, dpr: float) -> bool:
+    """While the window's edge is dragged (1.0.17.2): the last drawn flesh, kept in the top
+    right corner, and the last drawn chitin, in the bottom left, both at 1:1. False when there
+    is no picture to use (never painted, or the theme or screen scale changed)."""
+    if cache.flesh is None or cache.key is None or cache.key[0] != "main" \
+            or cache.flesh.devicePixelRatio() != dpr:
+        return False
+    ow, oh = cache.key[1], cache.key[2]
+    band = min(flesh_zone(QRectF(0, 0, ow, oh), 1.0).bottom() + 40, oh)
+    left = ow / 2
+    for at, src in (
+            (QPointF(r.width() - ow, 0), QRectF(0, 0, ow, band)),             # the flesh
+            (QPointF(0, r.height() - oh + band), QRectF(0, band, left, oh - band)),   # the chitin
+            (QPointF(r.width() - ow + left, band), QRectF(left, band, ow - left, oh - band))):
+        if not src.isEmpty():
+            p.drawImage(at, cache.flesh, QRectF(src.x() * dpr, src.y() * dpr,
+                                                src.width() * dpr, src.height() * dpr))
+    return True
+
+
 EDGE_SEED = 31
 
 
 def paint_card_edge(widget: QWidget, p: QPainter, t) -> None:
     """A card's stone edge: a thin chipped border of the border stone, lit from the top left
     (cached per size)."""
-    from .kit import cached
+    from .kit import paint_sized
     w, h = widget.width(), widget.height()
     if w < 24 or h < 18:
         return
@@ -1332,8 +1375,7 @@ def paint_card_edge(widget: QWidget, p: QPainter, t) -> None:
         band = band_of(1.0, thin=True)
         outer, inner = border_paths(r, band, EDGE_SEED + int(w_ + h_) % 7)
         paint_border(q, r, outer, inner, band, widget.devicePixelRatioF(), shadow=False)
-    p.drawPixmap(0, 0, cached(f"breach-edge:{t.key}", widget.size(), widget.devicePixelRatioF(),
-                              draw))
+    paint_sized(widget, p, f"breach-edge:{t.key}", draw)
 
 
 NAV_EDGE = 5.0
@@ -1342,8 +1384,7 @@ NAV_EDGE = 5.0
 def paint_nav(widget: QWidget, p: QPainter, t) -> None:
     """The menu: darker stone and a stone edge down its right side, towards the pages, its
     inner side a little chipped (cached per size)."""
-    from .kit import cached
-    w, h = widget.width(), widget.height()
+    from .kit import paint_sized
 
     def draw(q: QPainter, w_: float, h_: float) -> None:
         q.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -1365,8 +1406,7 @@ def paint_nav(widget: QWidget, p: QPainter, t) -> None:
         q.fillPath(strip, g)
         q.setPen(QPen(QColor(6, 5, 8, 220), 1.2))
         q.drawPath(strip)
-    p.drawPixmap(0, 0, cached(f"breach-nav:{t.key}", QSize(w, h), widget.devicePixelRatioF(),
-                              draw))
+    paint_sized(widget, p, f"breach-nav:{t.key}", draw)
 
 
 WHEEL_RIM = 11.0

@@ -32,7 +32,7 @@ from PySide6.QtWidgets import (
 
 from ...regex_builder.ranges import range_tolerant
 from ...regex_store import too_long_text
-from .. import kit, themes
+from .. import kit, live_resize, themes
 from ..number_field import NumberField, Spin  # noqa: F401  (Spin: the tabs import it here)
 from ..widgets import DropDown, FlowLayout
 
@@ -147,6 +147,7 @@ class OptionRows(QLayout):
     hidden is left out."""
     ACROSS_GAP = 18     # between two pairs on one line
     ACROSS_LABEL_GAP = 10   # between a label and its controls, across
+    _known: dict = {}   # the sizes remembered (_remembered)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -185,8 +186,21 @@ class OptionRows(QLayout):
     def hasHeightForWidth(self) -> bool:   # noqa: N802
         return True
 
+    def invalidate(self) -> None:
+        self._known = {}
+        super().invalidate()
+
+    def _remembered(self, key, make):
+        """What `make()` works out, kept until this layout or a row's FlowLayout changes: Qt
+        asks for it many times on every step of a window's resize (1.0.17.2)."""
+        if self._known.get("changes") != FlowLayout.changes:
+            self._known = {"changes": FlowLayout.changes}
+        if key not in self._known:
+            self._known[key] = make()
+        return self._known[key]
+
     def heightForWidth(self, width: int) -> int:   # noqa: N802
-        return self.arrange(width)[0]
+        return self._remembered(width, lambda: self.arrange(width)[0])
 
     def set_row_gap(self, gap: int) -> None:
         if gap != self.row_gap:
@@ -203,10 +217,14 @@ class OptionRows(QLayout):
         return [(a, b) for a, b in self.pairs if not a.isEmpty() and not b.isEmpty()]
 
     def _label_column(self) -> int:
-        return max((a.sizeHint().width() for a, _ in self.shown()), default=0)
+        return self._remembered("labels", lambda: max(
+            (a.sizeHint().width() for a, _ in self.shown()), default=0))
 
     def sizeHint(self) -> QSize:   # noqa: N802
         """Stacked: the widest row on one line; across: every pair on one line."""
+        return QSize(self._remembered("hint", self._size_hint))
+
+    def _size_hint(self) -> QSize:
         pairs = self.shown()
         if self.across:
             width = sum(a.sizeHint().width() + self.label_gap + b.sizeHint().width()
@@ -217,6 +235,9 @@ class OptionRows(QLayout):
         return QSize(width, self.heightForWidth(width))
 
     def minimumSize(self) -> QSize:   # noqa: N802
+        return QSize(self._remembered("least", self._least))
+
+    def _least(self) -> QSize:
         pairs = self.shown()
         if self.across:
             width = max((a.sizeHint().width() + self.label_gap + b.minimumSize().width()
@@ -480,6 +501,55 @@ class ModRow(QFrame):
         self.owner.changed.emit()
 
 
+class RowsLayout(QVBoxLayout):
+    """The mod list's rows, one under the other. While the window's edge is dragged
+    (1.0.17.2; ui/live_resize.py) only the rows in view are measured and placed for the new
+    width: a list has a hundred rows whose text wraps, about ten of them in view, and Qt
+    measures each one three times a step. The rest follow once when the drag has ended."""
+
+    def __init__(self, content: QWidget, area: QScrollArea):
+        super().__init__(content)
+        self.area = area
+        self._height = None      # the last whole height asked for
+
+    def _drag(self):
+        return None if self._height is None else live_resize.live(self.area)
+
+    def heightForWidth(self, width: int) -> int:   # noqa: N802
+        if self._drag() is None:
+            self._height = super().heightForWidth(width)
+        return self._height
+
+    def setGeometry(self, rect: QRect) -> None:   # noqa: N802
+        drag = self._drag()
+        if drag is None:
+            super().setGeometry(rect)
+            return
+        QLayout.setGeometry(self, rect)
+        drag.later(id(self), self.update)
+        margins = self.contentsMargins()
+        x, width = rect.x() + margins.left(), rect.width() - margins.left() - margins.right()
+        top = self.area.verticalScrollBar().value()
+        bottom = top + self.area.viewport().height()
+        y = None
+        for i in range(self.count()):
+            item = self.itemAt(i)
+            if item.isEmpty():   # hidden by the filter
+                continue
+            old = item.geometry()
+            if y is None:
+                if old.bottom() < top:
+                    continue
+                y = old.top()
+            elif y > bottom and old.top() > bottom:
+                break
+            height = max(item.minimumSize().height(),
+                         item.heightForWidth(width) if item.hasHeightForWidth()
+                         else item.sizeHint().height())
+            item.setGeometry(QRect(x, y, width, height))
+            y += height + self.spacing()
+
+
 class ModList(QScrollArea):
     """The clickable rows in one scroll area (the builder's only scrollbar)."""
     changed = Signal()
@@ -525,7 +595,7 @@ class ModList(QScrollArea):
     def _build(self, specs: list[ModSpec]) -> None:
         content = QWidget()
         content.setObjectName("modListContent")
-        col = QVBoxLayout(content)
+        col = RowsLayout(content, self)
         col.setContentsMargins(0, 0, 8, 0)
         col.setSpacing(2)
         self.rows, self.order, self.sections = {}, [], []

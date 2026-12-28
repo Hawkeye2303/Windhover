@@ -130,6 +130,11 @@ class StatMatch:
         return len(self.ids) > 1
 
 
+def _whole_line(patterns: Iterable[re.Pattern], template: str) -> bool:
+    text = drop_signs(template)
+    return any(p.fullmatch(text) for p in patterns)
+
+
 def _clean(text: str) -> str:
     return plain_spaces(text.split("\n", 1)[0])   # as the item's lines (1.0.15.31)
 
@@ -262,6 +267,11 @@ class MatchingRules:
     named_numbers: dict = field(default_factory=dict)
     """1.0.16.45: 'starts' of the site texts whose first '#' is a name on the item, and how
     'any' name is written (`TradeStats._named_match`)."""
+    extra_unticked: tuple[re.Pattern, ...] = ()
+    """1.0.17.3: lines worth nothing by themselves (Light Radius): unticked on everything but
+    uniques (`worthless`)."""
+    extra_keep: tuple[re.Pattern, ...] = ()
+    """1.0.17.3: a mod's fixed extra lines that can matter for the price (`extra_matters`)."""
 
     @classmethod
     def from_file(cls, path: Path = MATCHING_FILE,
@@ -305,7 +315,17 @@ class MatchingRules:
                    frozenset(d.get("always_fractured", {}).get("mod_names", ())),
                    plain(d.get("unrevealed", {})),
                    tuple(d.get("same_text", {}).get("rules", ())),
-                   plain(d.get("named_numbers", {})))
+                   plain(d.get("named_numbers", {})),
+                   *(tuple(re.compile(p) for p in d.get("extra_lines", {}).get(k, ()))
+                     for k in ("unticked", "keep_ticked")))
+
+    def worthless(self, template: str) -> bool:
+        """'#% increased Light Radius' (trade_matching.json "extra_lines" "unticked")."""
+        return _whole_line(self.extra_unticked, template)
+
+    def extra_matters(self, template: str) -> bool:
+        """A fixed extra line that stays ticked ("extra_lines" "keep_ticked")."""
+        return _whole_line(self.extra_keep, template)
 
     def one_of_same_text(self, text: str, kind: str, item_class: str | None) -> str | None:
         """The id (without its group) of a text the site lists several times, for this mod kind

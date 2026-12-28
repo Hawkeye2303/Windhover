@@ -57,14 +57,16 @@ import random
 import time
 from typing import Callable
 
-from PySide6.QtCore import QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF, Qt, QTimer
+from PySide6.QtCore import (
+    QEvent, QLineF, QObject, QPoint, QPointF, QRect, QRectF, QSize, Qt, QTimer,
+)
 from PySide6.QtGui import (
     QColor, QLinearGradient, QPainter, QPainterPath, QPainterPathStroker, QPen, QPixmap,
     QRadialGradient, QRegion,
 )
 from PySide6.QtWidgets import QWidget
 
-from . import kit, themes
+from . import kit, live_resize, themes
 
 SNOW_MS = 33
 """The snowfall's frame: about 30 a second (the maintainer's round 2 of 2026-12-15: at 4 the flakes
@@ -1563,6 +1565,8 @@ class HeaderSwag(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.pictures = _Pictures()
+        self._drawn: QSize | None = None
+        """The size last drawn in full: what a drag of the window's edge shows."""
         self.setVisible(False)
         room.installEventFilter(self)
 
@@ -1601,12 +1605,20 @@ class HeaderSwag(QWidget):
         t = self.festive.main_theme()
         if not t.pines:
             return
-        key = (self.width(), self.devicePixelRatioF(), t.pines, t.bulbs)
-        picture = self.pictures.get(key, (self.width(), self.height()), self.devicePixelRatioF(),
-                                    lambda: header_garland(self.width()), t,
+        size, old = self.size(), self._drawn
+        # while the edge is dragged: the last garland, its halves at the two ends (1.0.17.2,
+        # ui/live_resize.py); drawing one takes far longer than a step
+        if old is None or not live_resize.live(self) or not live_resize.covers(old, size):
+            old = self._drawn = size
+        key = (old.width(), self.devicePixelRatioF(), t.pines, t.bulbs)
+        picture = self.pictures.get(key, (old.width(), old.height()), self.devicePixelRatioF(),
+                                    lambda: header_garland(old.width()), t,
                                     self.festive.phase, self.festive.main_twinkling())
         p = QPainter(self)
-        p.drawPixmap(0, 0, picture)
+        if old == size:
+            p.drawPixmap(0, 0, picture)
+        else:
+            live_resize.draw_corners(p, picture, old, size)
         p.end()
 
 

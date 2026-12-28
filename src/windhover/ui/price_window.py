@@ -96,6 +96,8 @@ their own column right of the mod's text (v0.38.1); wider ones follow the text."
 ROW_GAP = 2
 """Between two stat rows (v0.38.1: was 1, the maintainer asked for a little more room; ten mods
 and ten results must still fit at 125 % on a 1080p screen, tests/price_fit.py)."""
+EXTRA_INDENT = 18
+"""A mod's further lines, under its main line (1.0.17.3)."""
 TITLE_PICTURE_SIZE = QSize(36, 36)
 """The picked unique's picture beside its name in the header (1.0.1.12)."""
 
@@ -321,6 +323,8 @@ class RowWidget(QWidget):
         self._tops: list[tuple[QSpacerItem, QVBoxLayout, QWidget]] = []
         """(spacer, column, widget): the toggle and fields, pushed down to the line centre."""
         self._aligning = False
+        self.grouped = bool(row.extra_of)
+        """1.0.17.3: under its mod's main line: indented, without the tier (`set_grouped`)."""
         self.box = QCheckBox()
         self.box.setChecked(row.enabled)
         self.box.setEnabled(row.searchable)
@@ -371,6 +375,11 @@ class RowWidget(QWidget):
         elif row.fixed_unique:
             tips.append("The trade site has no stat for this line, so it can't be searched. "
                         "It comes with this unique: the search by its name already covers it.")
+        if row.extra_of:   # 1.0.17.3
+            tips.append("Belongs to the line above: one modifier with several lines. The trade "
+                        "site searches each line by itself.")
+        if row.extra_fixed and row.searchable:
+            tips.append("Every item with this modifier has this line, so it starts unticked.")
         if row.made_of:   # 1.0.15.30: a total that counts an attribute
             tips.append(row.made_of)
         if row.fixed_value and row.searchable:   # fix/unknown-stat
@@ -418,8 +427,19 @@ class RowWidget(QWidget):
         if row.value is None:   # keep the columns aligned
             layout.addSpacing(2 * FIELD_WIDTH + 6)
         self.badges.setVisible(bool(self.badges.text()))
+        layout.setContentsMargins(EXTRA_INDENT if self.grouped else 0, 0, 0, 0)
         self._align()
         self.refresh()
+
+    def set_grouped(self, on: bool) -> None:
+        """Under its main line or, while that is collapsed away, a row like any other, with
+        the tier its mod has."""
+        on = on and bool(self.row.extra_of)
+        if on != self.grouped:
+            self.grouped = on
+            self.layout().setContentsMargins(EXTRA_INDENT if on else 0, 0, 0, 0)
+            self.text.setText(self._html())
+            self.badges.setVisible(bool(self.badges.text()))
 
     def _add_top(self, layout: QHBoxLayout, widget: QWidget) -> None:
         """The widget in a column of its own, under a spacer `_align` sets."""
@@ -472,7 +492,7 @@ class RowWidget(QWidget):
         there (decided by the maintainer 2026-12-05)."""
         row = self.row
         t = self.t
-        badges = [ingame.tier_badge(tier, t) for tier in row.tiers]
+        badges = [] if self.grouped else [ingame.tier_badge(tier, t) for tier in row.tiers]
         badges += [ingame.kind_badge(k, t.muted, t) for k in row.kinds]
         parts = [escape(row.text).replace("\n", "<br>")]
         if row.refused:   # fix/unknown-stat: the site refused its stat just now
@@ -2690,8 +2710,13 @@ class PriceWindow(QWidget):
         self.collapsed = collapsed
         for header, widgets in getattr(self, "_sections", []):
             visible = 0
+            main = False   # the main line above a mod's further lines is shown
             for widget in widgets:
                 show = not collapsed or widget.row.enabled
+                if widget.row.extra_of:
+                    widget.set_grouped(main)
+                else:
+                    main = show
                 widget.setVisible(show)
                 visible += show
             header.setVisible(visible > 0)

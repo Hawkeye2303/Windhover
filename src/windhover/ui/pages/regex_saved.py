@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from ...regex_store import RegexEntry, strip_kind
-from .. import kit, themes
+from .. import kit, live_resize, themes
 from ..regex_picker import PER_PAGE, RegexPicker, page_count
 from .regex_builder import wrap_regex
 from ..widgets import Label
@@ -333,6 +333,8 @@ class CardGrid(QWidget):
         """The page shown in the preview: its heading is marked (kept when rebuilt)."""
         self.cards: dict[str, EntryCard] = {}
         self.headings: list[PageHeading] = []
+        self._boxes: list[tuple[QWidget, list[EntryCard]]] = []
+        """Each wheel page's box and its cards in order."""
         self._make: Callable[[RegexEntry, int], EntryCard] | None = None
         self._entries: list[RegexEntry] = []
 
@@ -347,8 +349,19 @@ class CardGrid(QWidget):
         if columns == self.columns:
             return False
         self.columns = columns
-        self.fill(self._entries, self._make)
+        for box, page in self._boxes:   # the same cards in other cells (1.0.17.2: made anew
+            grid = box.layout()         # before, on every such step of a window's resize)
+            for card in page:
+                grid.removeWidget(card)
+            self._place(grid, page)
         return True
+
+    def _place(self, grid: QGridLayout, cards: list[EntryCard]) -> None:
+        """`cards` in `columns` columns of the same width, a page's six columns at most."""
+        for c in range(max(self.columns, grid.columnCount())):
+            grid.setColumnStretch(c, 1 if c < self.columns else 0)
+        for i, card in enumerate(cards):
+            grid.addWidget(card, i // self.columns, i % self.columns)
 
     def fill(self, entries: list[RegexEntry], make) -> None:
         self._entries, self._make = list(entries), make
@@ -358,7 +371,7 @@ class CardGrid(QWidget):
             if widget is not None:
                 widget.hide()
                 widget.deleteLater()
-        self.cards, self.headings = {}, []
+        self.cards, self.headings, self._boxes = {}, [], []
         if make is None:
             return
         for page in range(page_count(len(entries)) if entries else 0):
@@ -376,12 +389,10 @@ class CardGrid(QWidget):
             grid.setContentsMargins(0, 0, 0, 0)
             grid.setHorizontalSpacing(CARD_GAP)
             grid.setVerticalSpacing(CARD_GAP)
-            for c in range(self.columns):
-                grid.setColumnStretch(c, 1)
-            for i, entry in enumerate(shown):
-                card = make(entry, i + 1)
-                grid.addWidget(card, i // self.columns, i % self.columns)
-                self.cards[entry.id] = card
+            cards = [make(entry, i + 1) for i, entry in enumerate(shown)]
+            self._place(grid, cards)
+            self.cards.update(zip((entry.id for entry in shown), cards))
+            self._boxes.append((box, cards))
             self.col.addWidget(box)
         self.col.addStretch(1)
 
@@ -513,8 +524,9 @@ class WheelPreview(QWidget):
         key = (tuple((e.id, e.name, e.label, e.kind, e.regex) for e in self.entries),
                self.limit, self.page, self.lit, self.theme_key, self.side(), ratio,
                self.label_px)
-        if key == self._key and self._picture is not None:
-            return self._picture
+        if self._picture is not None and (key == self._key or (
+                live_resize.live(self) is not None and key[:5] == self._key[:5])):
+            return self._picture   # while the window is resized: the last one, whatever its size
         picker = self.picker()
         picker._boxes.clear()
         side = self.side()
@@ -527,7 +539,15 @@ class WheelPreview(QWidget):
 
     def paintEvent(self, event) -> None:   # noqa: N802
         p = QPainter(self)
-        p.drawPixmap(self._offset(), self._render())
+        picture = self._render()
+        have, side = picture.width() / picture.devicePixelRatio(), self.side()
+        if abs(have - side) < 0.51:
+            p.drawPixmap(self._offset(), picture)
+        else:   # the last picture during a resize: centred, never enlarged, whole
+            fit = min(have, side)
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.drawPixmap(QRectF((self.width() - fit) / 2, (self.height() - fit) / 2, fit, fit),
+                         picture, QRectF(picture.rect()))
         p.end()
 
     def mouseMoveEvent(self, event) -> None:   # noqa: N802

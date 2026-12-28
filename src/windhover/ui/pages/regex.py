@@ -24,7 +24,7 @@ from PySide6.QtCore import QEvent, QThread, QTimer, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QFrame, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QScrollArea, QSizePolicy,
-    QStackedWidget, QVBoxLayout, QWidget,
+    QVBoxLayout, QWidget,
 )
 
 from ...regex_store import clean_regex, too_long_text
@@ -279,7 +279,7 @@ class RegexPage(QWidget):
         self._esc = QShortcut(QKeySequence(Qt.Key.Key_Escape), self.saved_view,
                               context=Qt.ShortcutContext.WidgetWithChildrenShortcut)
         self._esc.activated.connect(lambda: self.close_editor())
-        self.views = QStackedWidget()
+        self.views = kit.PageStack()
         self.views.addWidget(self.saved_view)
         self.builders: dict[str, QWidget] = {}   # built on the first click on their entry,
         # or ahead once the page was shown (1.0.0.40); kept while the app runs (v0.71.5)

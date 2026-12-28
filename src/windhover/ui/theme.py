@@ -120,12 +120,23 @@ def text_on(fill: str) -> str:
 
 # ---- application-wide setup (main window) -------------------------------------------
 
+_OURS = frozenset((QStyle.PrimitiveElement.PE_IndicatorCheckBox,
+                   QStyle.PrimitiveElement.PE_IndicatorSpinUp,
+                   QStyle.PrimitiveElement.PE_IndicatorArrowUp,
+                   QStyle.PrimitiveElement.PE_IndicatorSpinDown,
+                   QStyle.PrimitiveElement.PE_IndicatorArrowDown))
+"""What _Style draws itself."""
+
+
 class _Style(QProxyStyle):
     """Fusion, with checkbox indicators and spin-box arrows drawn in the theme's colours
     (Fusion's own are near-invisible on the dark cards). Drawn in code, no image files."""
 
     def drawPrimitive(self, element, option, painter, widget=None):
         PE = QStyle.PrimitiveElement
+        if element not in _OURS:   # most of what is drawn (1.0.17.2: no theme looked up for it)
+            super().drawPrimitive(element, option, painter, widget)
+            return
         t = theme_of(widget)   # the theme of the widget's window (gold where there is none)
         if element == PE.PE_IndicatorCheckBox:
             r = QRectF(option.rect).adjusted(0.5, 0.5, -0.5, -0.5)
@@ -153,8 +164,6 @@ class _Style(QProxyStyle):
         if element in arrows:
             draw_chevron(painter, QRectF(option.rect), arrow_colour(t, option.state, widget),
                          up=arrows[element] < 0)
-            return
-        super().drawPrimitive(element, option, painter, widget)
 
 
 def draw_chevron(painter, rect: QRectF, colour: str, up: bool = False) -> None:

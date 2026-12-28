@@ -219,8 +219,30 @@ class FlowLayout(QLayout):
         self._v = line_spacing
         self.setContentsMargins(0, 0, 0, 0)
 
+    _known: dict = {}   # the sizes remembered until the next invalidate()
+    changes = 0
+    """Counts every invalidation of any FlowLayout: a layout made of them (the builders'
+    OptionRows) knows by it that what it worked out may be old."""
+
+    def invalidate(self) -> None:
+        """Something in it changed (Qt calls this too): the remembered sizes go. Until then
+        they are asked for many times per layout pass, on every step of a window's resize
+        (1.0.17.2)."""
+        self._known = {}
+        FlowLayout.changes += 1
+        super().invalidate()
+
+    def _hints(self) -> list:
+        """(item, its size hint) of every shown item."""
+        hints = self._known.get("hints")
+        if hints is None:
+            hints = self._known["hints"] = [(i, i.sizeHint()) for i in self._items
+                                            if not i.isEmpty()]
+        return hints
+
     def addItem(self, item) -> None:
         self._items.append(item)
+        self.invalidate()
 
     def add(self, thing) -> None:
         """A widget, or a layout (wrapped in a plain widget so it moves as one piece)."""
@@ -238,7 +260,11 @@ class FlowLayout(QLayout):
         return self._items[index] if 0 <= index < len(self._items) else None
 
     def takeAt(self, index: int):
-        return self._items.pop(index) if 0 <= index < len(self._items) else None
+        if not 0 <= index < len(self._items):
+            return None
+        item = self._items.pop(index)
+        self.invalidate()
+        return item
 
     def expandingDirections(self):
         return Qt.Orientation(0)
@@ -247,7 +273,10 @@ class FlowLayout(QLayout):
         return True
 
     def heightForWidth(self, width: int) -> int:
-        return self._arrange(QRect(0, 0, width, 0), move=False)
+        height = self._known.get(width)
+        if height is None:
+            height = self._known[width] = self._arrange(QRect(0, 0, width, 0), move=False)
+        return height
 
     def set_line_spacing(self, spacing: int) -> None:
         """The gap between wrapped lines (a builder's options in a short window: closer)."""
@@ -265,29 +294,33 @@ class FlowLayout(QLayout):
 
     def sizeHint(self) -> QSize:
         """Everything on one line."""
-        visible = [i for i in self._items if not i.isEmpty()]
-        m = self.contentsMargins()
-        width = sum(i.sizeHint().width() for i in visible) + self._h * max(0, len(visible) - 1)
-        height = max((i.sizeHint().height() for i in visible), default=0)
-        return QSize(width + m.left() + m.right(), height + m.top() + m.bottom())
+        size = self._known.get("hint")
+        if size is None:
+            hints = [hint for _, hint in self._hints()]
+            m = self.contentsMargins()
+            width = sum(h.width() for h in hints) + self._h * max(0, len(hints) - 1)
+            height = max((h.height() for h in hints), default=0)
+            size = self._known["hint"] = QSize(width + m.left() + m.right(),
+                                               height + m.top() + m.bottom())
+        return QSize(size)
 
     def minimumSize(self) -> QSize:
-        size = QSize()
-        for item in self._items:
-            if not item.isEmpty():
+        size = self._known.get("least")
+        if size is None:
+            size = QSize()
+            for item, _ in self._hints():
                 size = size.expandedTo(item.minimumSize())
-        m = self.contentsMargins()
-        return size + QSize(m.left() + m.right(), m.top() + m.bottom())
+            m = self.contentsMargins()
+            size = self._known["least"] = size + QSize(m.left() + m.right(),
+                                                       m.top() + m.bottom())
+        return QSize(size)
 
     def _arrange(self, rect: QRect, move: bool, count: bool = False) -> int:
         m = self.contentsMargins()
         area = rect.adjusted(m.left(), m.top(), -m.right(), -m.bottom())
         lines: list[list] = [[]]
         x = area.x()
-        for item in self._items:
-            if item.isEmpty():
-                continue
-            hint = item.sizeHint()
+        for item, hint in self._hints():
             if lines[-1] and x + hint.width() > area.right() + 1:
                 lines.append([])
                 x = area.x()

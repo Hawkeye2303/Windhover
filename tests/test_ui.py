@@ -2333,15 +2333,15 @@ class MainWindowTests(UiTestCase):
                 for key, _, _ in VIEWS:
                     page.show_view(key)
             self.qt.processEvents()
-        raised = False
         for name, _, page in w.pages:
             w.show_page(name)
             self.qt.processEvents()
             self.assertFalse(w.hasHeightForWidth(), name)
             self.assertEqual(w.size().toTuple(), MIN_SIZE, name)
-            # the layout alone would still ask for more: the window's answer is what stops it
-            raised |= QLayout.closestAcceptableSize(w, QSize(*MIN_SIZE)).height() > MIN_SIZE[1]
-        self.assertTrue(raised, "the test no longer covers a page with a height-for-width")
+            # since 1.0.17.2 the layout doesn't ask for more either: the page stack has no
+            # height-for-width (kit.PageStack; until then only the window's answer stopped it)
+            self.assertEqual(QLayout.closestAcceptableSize(w, QSize(*MIN_SIZE)).height(),
+                             MIN_SIZE[1], name)
 
     @unittest.skipUnless(Path("C:/Windows/Fonts").is_dir(), "needs the Windows fonts")
     def test_every_page_fits_at_the_default_and_minimum_size_at_100_125_150_percent(self):

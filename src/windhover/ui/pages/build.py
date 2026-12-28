@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 
 from ...hotkeys.clipboard import MAX_TEXT_CHARS
 from ...pob import all_stats, item_kind
-from .. import kit
+from .. import kit, live_resize
 from ..inventory import (
     RARITY_COLOURS, UNIT_BIG, UNIT_MAX, WIDE, Inventory, ItemSlot, ItemTip, SlotRow,
 )
@@ -1351,6 +1351,12 @@ class BuildPage(QWidget):
         bar = self.scroll.verticalScrollBar().sizeHint().width()
         content = max(0, width - bar)
         scale = kit.text_scale(self.width(), height)
+        drag = live_resize.live(self)
+        if drag is not None:
+            # while the window's edge is dragged the text keeps its size (a new one gives every
+            # label of the card another font); it follows once when the drag has ended
+            scale = float(self.overview_card.property("fontScale") or 1.0)
+            drag.later(id(self), self.relayout)
         kit.set_font_scale(self.overview_card, scale)
         # the right column: 30 % of the page, between RIGHT_MIN and RIGHT_MAX times the
         # scale, never below what its content needs (cached sizes dropped first: its

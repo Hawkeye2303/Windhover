@@ -238,6 +238,11 @@ class StatRow:
     """The user changed the tick (noticed at a switch): the Runes switch never moves it."""
     uncovered_on: bool = False
     """The same tick if no total summed this line (a lead total unticks its lines)."""
+    extra_of: str = ""
+    """1.0.17.3: a further line of the mod whose main line is the row above (that row's key):
+    shown under it, indented and without the tier; '' for every other row."""
+    extra_fixed: bool = False
+    """Such a line without a roll of its own, unticked: every item with the mod has it."""
     typed: set[str] = field(default_factory=set)
     """'min' / 'max': set by the user (typed or scrolled), so the Runes switch keeps it."""
 
@@ -991,6 +996,37 @@ def _one_mod(item: Item) -> list[tuple[int, list[StatLine]]]:
     return out
 
 
+def _rolls(stat: StatLine) -> bool:
+    """The advanced copy shows that the line's value (or its words) can differ."""
+    return stat.rolled_choice or any(r is not None for r in stat.ranges)
+
+
+def _extra_lines(merged: dict[tuple[str, str], list[_Line]]) -> dict[tuple[str, str],
+                                                                     tuple[str, str]]:
+    """1.0.17.3: {row: the row it goes under} for mods with several lines. A mod's main line
+    is its first that rolls (Light Radius stands before Accuracy in "of Shining"), else its
+    first. Only a row made of nothing but such further lines goes under another: a line that
+    is also a mod of its own ('+ to maximum Life', alone and in a hybrid) keeps its place."""
+    mods: dict[int, list[tuple[tuple[str, str], _Line]]] = {}
+    for key, lines in merged.items():
+        for line in lines:
+            if line.mod.header is not None:   # without headers nobody knows what is one mod
+                mods.setdefault(line.mod_index, []).append((key, line))
+    main = {i: next((k for k, l in lines if _rolls(l.stat)), lines[0][0])
+            for i, lines in mods.items()}
+    return {key: main[lines[0].mod_index] for key, lines in merged.items()
+            if all(main.get(l.mod_index, key) != key for l in lines)}
+
+
+def _under_main(rows: list[StatRow]) -> list[StatRow]:
+    """Every extra line directly under its mod's main line, the rest in the item's order."""
+    under: dict[str, list[StatRow]] = {}
+    for r in rows:
+        if r.extra_of:
+            under.setdefault(r.extra_of, []).append(r)
+    return [x for r in rows if not r.extra_of for x in (r, *under.get(r.key, ()))]
+
+
 def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[StatRow]:
     uses_line = default_rules().uses_remaining
     merged: dict[tuple[str, str], list[_Line]] = {}
@@ -1015,8 +1051,13 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
                      else _line_value(stat, slots))
             merged[key].append(_Line(m_index, stat, mod, value, match))
     rows = []
+    extras = _extra_lines(merged)
+    rules = stats.rules if stats else None
     for section, ident in order:
         lines = merged[(section, ident)]
+        under = extras.get((section, ident))
+        # 1.0.17.4: a further line of a mod that can't roll is always this very number
+        exact = _is_waystone(item) or bool(under and not any(_rolls(l.stat) for l in lines))
         first = lines[0]
         values = [l.value for l in lines if l.value is not None]
         value = _num(sum(values)) if values else None
@@ -1046,7 +1087,7 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
             worse = on_site if _is_waystone(item) else worse_roll(on_site)
             low, high = (None, -worse) if turned else (worse, None)
         else:
-            low, high = _bounds(value, lower_is_better, _is_waystone(item))
+            low, high = _bounds(value, lower_is_better, exact)
         value_text = ""
         if first.match is not None and first.match.value_slots is not None:
             value_text = _fmt(value) if value is not None else ""
@@ -1075,6 +1116,16 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
         default_on = (mods_ticked and section not in UNTICKED_SECTIONS
                       and (not negative or bonus)
                       and not fixed_value)   # a unique's fixed line adds nothing to its name
+        # 1.0.17.3: on everything but uniques a fixed line beside its mod's rolled one ('15%
+        # increased Light Radius' with Mana Regeneration) adds nothing to a search either
+        extra_fixed = False
+        if rules and item.rarity != "Unique":
+            extra_fixed = bool(
+                under and not any(_rolls(l.stat) for l in lines)
+                and any(_rolls(l.stat) for l in merged[under])
+                and not all(rules.extra_matters(l.stat.template) for l in lines))
+            if extra_fixed or all(rules.worthless(l.stat.template) for l in lines):
+                default_on = False
         # 1.0.16.42: several ids under one and the same text, or worded for one and for more:
         # "at least 1 of these" finds just what the line says, so there is nothing to note
         same = bool(match and match.ambiguous
@@ -1149,8 +1200,9 @@ def _mod_rows(item: Item, stats: TradeStats | None, mods_ticked: bool) -> list[S
             kind=first.mod.kind if single else "", not_on_site=off_site,
             family=bool(match and match.family), fixed_unique=fixed_unique,
             fixed_value=fixed_value, searched_as=searched_as, exact_line=exact_line,
-            either_sign=either_sign))
-    return rows
+            either_sign=either_sign,
+            extra_of=f"stat:{under[0]}:{under[1]}" if under else "", extra_fixed=extra_fixed))
+    return _under_main(rows)
 
 
 _SIGNED_SLOT = re.compile(r"(?<![\w#.])([+-]?)#")

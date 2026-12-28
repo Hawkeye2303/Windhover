@@ -13,7 +13,7 @@ from PySide6.QtGui import QFontMetricsF, QKeySequence
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QKeySequenceEdit, QLabel, QLineEdit, QProgressBar, QScrollArea, QSizePolicy,
-    QSlider, QStackedWidget, QVBoxLayout, QWidget,
+    QSlider, QVBoxLayout, QWidget,
 )
 
 from ... import APP_NAME
@@ -382,7 +382,7 @@ class SettingsPage(QWidget):
         self.section_title = kit.Heading("")
         self.section_how = kit.text("", "help", "small")
         head = kit.BaselineRow(self.section_title, self.section_how, spacing=14, stretch_at=2)
-        self.stack = QStackedWidget()
+        self.stack = kit.PageStack()
         self.save_button = kit.button("Save", "primary")
         self.save_button.clicked.connect(self.save)
         self.revert_button = kit.button("Revert")
