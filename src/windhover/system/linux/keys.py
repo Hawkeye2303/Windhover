@@ -7,8 +7,8 @@ hotkeys/manager.py's.
 - One item copy: XTest key events. They go to the window with the keyboard (programs
   may ignore XSendEvent's, and the game under Proton does), so that is looked at right before: it must
   be the window `foreground_window` told of, or one inside it.
-- No chat command (/hideout): its letters would be real key presses, and if the chat didn't open each
-  could do something in the game. So it isn't offered, and typed text is never sent (docs/porting.md).
+- The chat command /hideout is pasted (paste.py): its letters would be real key presses, and if the
+  chat didn't open each could do something in the game. Typed text is never sent.
 - Presses while the Ritual or Runeshape prices show: XInput2's raw events, a copy of each press; the
   press goes where it always goes (ui/press_watch.py decides, nothing is stored).
 """
@@ -18,6 +18,7 @@ from collections.abc import Callable
 from ...hotkeys.chat import KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VK_RETURN, KeyEvent
 from ...hotkeys.own_input import MOD_ALT, MOD_CONTROL, MOD_SHIFT, OWN_INPUT_MARKER
 from . import clipboard
+from .paste import PastedCommand
 from .x11 import ALT, CONTROL, SHIFT, X11
 
 log = logging.getLogger("windhover.x11")
@@ -29,8 +30,8 @@ _MODIFIER_VKS = {0xFFE1: 0xA0, 0xFFE2: 0xA1, 0xFFE3: 0xA2, 0xFFE4: 0xA3, 0xFFE9:
 """Shift, Ctrl, Alt (0xFE03: AltGr) and the Super keys, left and right: keysym -> Windows key code."""
 ON_WAYLAND = ("they need an X11 session. Log out and choose one on the login screen (its name often has "
               "\"X11\" or \"Xorg\" in it).")
-NO_HIDEOUT = ("Not available on Linux: its letters would arrive as real key presses, so if the chat doesn't "
-              "open, one press could do several things in the game. Its key is left to the game.")
+HIDEOUT_NOTE = ("On Linux it is pasted into the chat, so a press clears what you had copied. It doesn't "
+                "work while Windows programs run in a second Wine or Proton.")
 _MODIFIERS = ((MOD_CONTROL, CONTROL), (MOD_ALT, ALT), (MOD_SHIFT, SHIFT))
 
 
@@ -82,13 +83,14 @@ class Presses:
 class X11Backend:
     """HotkeyManager's backend (the methods of ../windows/keys.py Win32Backend)."""
     send_refused = "The copy key couldn't be sent (nothing was sent to the game)"
-    not_offered = {"hideout": NO_HIDEOUT}
+    action_notes = {"hideout": HIDEOUT_NOTE}
 
     def __init__(self, x: X11 | None = None):
         self.x = x if x is not None else X11.shared()
         self._keys: dict[int, tuple[int, int, int]] = {}   # id -> (keycode, MOD_*, vk)
         self._on_hotkey: Callable[[int, int, int], object] | None = None
         self._front = 0   # the window foreground_window told of last
+        self._pasted: PastedCommand | None = None
         self.hotkeys_off = ON_WAYLAND if self.x.wayland else ""
         self.x.key_pressed.connect(self._pressed)
 
@@ -108,6 +110,8 @@ class X11Backend:
     def listen(self, on_hotkey: Callable[[int, int, int], object] | None) -> None:
         """on_hotkey(id, vk, modifiers) at each press of a registered hotkey; None stops it."""
         self._on_hotkey = on_hotkey
+        if on_hotkey is None and self._pasted is not None:
+            self._pasted.stop()
 
     def register_hotkey(self, hotkey_id: int, modifiers: int, vk: int) -> bool:
         modifiers &= MOD_CONTROL | MOD_ALT | MOD_SHIFT
@@ -138,18 +142,30 @@ class X11Backend:
     # ---- keys to the game ----
 
     def send_inputs(self, events: list[KeyEvent]) -> int:
-        """The events of one copy, in order. 0, and nothing was sent: there is typed text among them,
-        this keyboard lacks one of the keys, or another window has the keyboard."""
+        """The events of one copy, in order, to the window in front."""
+        return self.send_to(self._front, events)
+
+    def send_command(self, command: str) -> bool:
+        """The chat command, pasted (paste.py). False: nothing happens, also while one still runs."""
+        if self._pasted is None:
+            self._pasted = PastedCommand(self.x, clipboard.shared(), self.send_to, self.modifier_down)
+        return self._pasted.start(command, self._front)
+
+    def send_to(self, window: int, events: list[KeyEvent], first: Callable[[], object] | None = None) -> int:
+        """The events in order, right after `first()`. 0, and nothing was sent: there is typed text
+        among them, this keyboard lacks one of the keys, or `window` doesn't have the keyboard."""
         if any(e.flags & KEYEVENTF_UNICODE for e in events):
             log.info("nothing sent: typed text would arrive as key presses")
             return 0
         strokes = [(self.x.keycode(keysym_of(e.vk)), not e.flags & KEYEVENTF_KEYUP) for e in events]
         if not all(keycode for keycode, _ in strokes):
             return 0
-        # Letting our own keys go again (the copy's Ctrl and Alt) is never held back.
-        if any(down for _, down in strokes) and not (self._front and self.x.has_keyboard(self._front)):
+        # Letting our own keys go again (Ctrl and Alt) is never held back.
+        if any(down for _, down in strokes) and not (window and self.x.has_keyboard(window)):
             log.info("nothing sent: the window in front doesn't have the keyboard")
             return 0
+        if first is not None:
+            first()
         for stroke in strokes:
             self.x.send_key(*stroke)
         self.x.flush()
@@ -158,6 +174,10 @@ class X11Backend:
     def modifiers_held(self) -> tuple[bool, bool]:
         """(Ctrl held, Alt held) on the keyboard right now."""
         return self.x.is_down(_CONTROL_L, 0xFFE4), self.x.is_down(_ALT_L, 0xFFEA)
+
+    def modifier_down(self) -> bool:
+        """Any of Ctrl, Alt, AltGr, Shift and Super."""
+        return self.x.is_down(*_MODIFIER_VKS)
 
     def press_window(self, listen, unlisten) -> Presses:
         return Presses(self.x)

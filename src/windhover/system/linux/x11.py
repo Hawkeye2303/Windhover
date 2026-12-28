@@ -19,7 +19,7 @@ log = logging.getLogger("windhover.x11")
 SHIFT, LOCK, CONTROL, ALT, NUM_LOCK = 1, 2, 4, 8, 16
 """An event's modifiers (Alt is Mod1, Num Lock Mod2 on every usual layout)."""
 KEY_PRESS, KEY_RELEASE = 2, 3
-_SELECTION_NOTIFY = 31
+_SELECTION_NOTIFY, _CLIENT_MESSAGE = 31, 33
 _MAPPING_NOTIFY, _GENERIC_EVENT = 34, 35
 _RAW_KEY_PRESS, _RAW_KEY_RELEASE, _RAW_BUTTON_PRESS = 13, 14, 15
 _ALL_MASTER_DEVICES = 1
@@ -45,6 +45,11 @@ class _Selection(Structure):
                 ("property", c_ulong), ("time", c_ulong)]
 
 
+class _Client(Structure):
+    _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p),
+                ("window", c_ulong), ("message_type", c_ulong), ("format", c_int), ("data", c_long * 5)]
+
+
 class _Cookie(Structure):
     _fields_ = [("type", c_int), ("serial", c_ulong), ("send_event", c_int), ("display", c_void_p),
                 ("extension", c_int), ("evtype", c_int), ("cookie", c_uint), ("data", c_void_p)]
@@ -52,7 +57,7 @@ class _Cookie(Structure):
 
 class _Event(Union):
     _fields_ = [("type", c_int), ("key", _Key), ("selection", _Selection),
-                ("cookie", _Cookie), ("pad", c_long * 24)]
+                ("client", _Client), ("cookie", _Cookie), ("pad", c_long * 24)]
 
 
 class _Raw(Structure):
@@ -110,6 +115,8 @@ _CALLS = {   # name: (its answer, its arguments); what isn't here takes the disp
     "XDisplayKeycodes": (c_int, _D, _P, _P),
     "XQueryTree": (c_int, _D, _W, _P, _P, _P, _P),
     "XConvertSelection": (c_int, _D, c_ulong, c_ulong, c_ulong, _W, c_ulong),
+    "XGetSelectionOwner": (c_ulong, _D, c_ulong),
+    "XSendEvent": (c_int, _D, _W, c_int, c_long, _P),
     "XQueryExtension": (c_int, _D, c_char_p, _P, _P, _P),
     "XGetImage": (POINTER(_Image), _D, _W, c_int, c_int, c_uint, c_uint, c_ulong, c_int),
     "XDestroyImage": (c_int, _P),
@@ -423,6 +430,18 @@ class X11(QObject):
         in it."""
         self.x("XFixesSelectSelectionInput", self.root, self.atom("CLIPBOARD"), int(on))
         self.flush()
+
+    def clipboard_owner(self) -> int:
+        """The window of the program that has the clipboard, 0 without one."""
+        return self.x("XGetSelectionOwner", self.atom("CLIPBOARD"))
+
+    def mark(self, window: int, name: str) -> None:
+        """An empty message for a window of this program. What the X server gets from this connection
+        afterwards (a key) happens after it."""
+        event = _Event()
+        event.client.type, event.client.format = _CLIENT_MESSAGE, 32
+        event.client.window, event.client.message_type = window, self.atom(name)
+        self.x("XSendEvent", window, 0, 0, byref(event))
 
     def ask_for_text(self, seconds: float, clock) -> bytes | None:
         """The clipboard's text, asked for once. None: it holds none. TimeoutError: no answer."""

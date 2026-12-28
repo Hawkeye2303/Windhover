@@ -3,6 +3,8 @@ owner", which says nothing of the content. That is listened to only while someon
 right after a key press, and ends with the read or LISTEN_MS after the last question. When and how
 often each call may run is hotkeys/clipboard.py's.
 
+`holds` and `clear` are for paste.py (/hideout) alone: they only look at and take away our own text.
+
 A write goes through Qt's clipboard, the one Ctrl+V in our own text fields asks: on X11 the text stays with
 the program that wrote it, so a second owner in this process would have to answer while Qt waits for it."""
 import time
@@ -59,11 +61,18 @@ class X11Clipboard:
         self.qt.setText(text)
         return self.qt.ownsClipboard()
 
+    def holds(self, text: str) -> bool:
+        """Whether the clipboard is ours and has this text. Another program's is never read for it."""
+        return self.qt.ownsClipboard() and self.qt.text() == text
+
+    def clear(self) -> None:
+        self.qt.clear()
+
 
 _clipboard: X11Clipboard | None = None
 
 
-def _shared() -> X11Clipboard:
+def shared() -> X11Clipboard:
     global _clipboard
     if _clipboard is None:
         _clipboard = X11Clipboard()
@@ -71,12 +80,12 @@ def _shared() -> X11Clipboard:
 
 
 def sequence_number() -> int:
-    return _shared().sequence_number()
+    return shared().sequence_number()
 
 
 def read_text() -> str | None:
-    return _shared().read_text()
+    return shared().read_text()
 
 
 def write_text(window: int, text: str) -> bool:
-    return _shared().write_text(text)
+    return shared().write_text(text)

@@ -598,10 +598,12 @@ class SetupWindow(QWidget):
         self.tool_keys: dict[str, QLabel] = {}
         from ..hotkeys.bindings import ACTION_LABELS
         not_offered = self.app.hotkeys_not_offered()   # {action: why}: no key and no switch
+        notes = self.app.hotkey_notes()
         for row, action in enumerate(TOOL_LINES):
             name = kit.text(ACTION_LABELS[action], "", "strong")
             key = kit.text("", "accent", "figure")
-            words = kit.text(not_offered.get(action) or TOOL_LINES[action], "help", "small", wrap=True)
+            line = " ".join((TOOL_LINES[action], notes.get(action, ""))).strip()
+            words = kit.text(not_offered.get(action) or line, "help", "small", wrap=True)
             pill = kit.OnOffPill(tip="Disabled: the app doesn't listen for this key at all; "
                                      "Settings → Hotkeys switches it back on.")
             self.tool_pills[action], self.tool_keys[action] = pill, key

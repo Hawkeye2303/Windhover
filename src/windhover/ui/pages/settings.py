@@ -577,8 +577,9 @@ class SettingsPage(QWidget):
             pill.toggled.connect(lambda _on: self._update_unsaved())
         pills = self.key_pills
         keys = _KeyGrid()
-        keys.add("Go to hideout", self.hideout_key, "Sends the chat command /hideout.",
-                 pills["hideout"])
+        keys.add("Go to hideout", self.hideout_key,
+                 " ".join(("Sends the chat command /hideout.",
+                           self.app.hotkey_notes().get("hideout", ""))).strip(), pills["hideout"])
         self.price_key_warning = _Line("warn")   # a price key with Alt (1.0.0.41)
         self.price_key.keySequenceChanged.connect(lambda _=None: self._warn_price_key())
         keys.add("Price check", self.price_key,

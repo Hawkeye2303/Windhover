@@ -579,6 +579,14 @@ class OverlayApp:
         except OSError:   # no hotkeys at all: `hotkey_error` says why
             return {}
 
+    def hotkey_notes(self) -> dict[str, str]:
+        """{action: what the player should know about it on this system} (the keys part's
+        `action_notes`)."""
+        try:
+            return dict(getattr(self._backend(), "action_notes", {}))
+        except OSError:
+            return {}
+
     def loot_key_enabled(self, settings: Settings | None = None) -> bool:
         return "loot_copy" not in (settings or self.settings).hotkeys_off
 

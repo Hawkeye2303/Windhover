@@ -9,7 +9,8 @@
   moment, and at most once per DEBOUNCE_SECONDS. The hook swallows only keys Windows
   let us register (a key another app owns is left alone).
 - Nothing else in the app can trigger an action: log handling never imports this package.
-- Actions: "hideout" sends the chat command /hideout; "price_check" and "build_compare"
+- Actions: "hideout" sends the chat command /hideout (typed, or in the backend's own way where typing
+  isn't safe: `send_command`); "price_check" and "build_compare"
   each send one Ctrl+Alt+C (the game's advanced item copy). The clipboard is then read once
   for that press (hotkeys/clipboard.py through the app's one CopyWaiter, started through
   on_action), never by anything else; the text goes to the window of that press.
@@ -58,9 +59,10 @@ one of them is hook-only: never registered with Windows (v0.51.7, module docstri
 
 
 class Backend(Protocol):
-    """What system.keys.backend() gives. Three more only where a system needs them: `listen(callback)`
-    (hotkeys/qt_bridge.py), `hotkeys_off`, why it has no hotkeys yet, and `not_offered`, {action: why}
-    for those it can't do safely."""
+    """What system.keys.backend() gives. More only where a system needs them: `listen(callback)`
+    (hotkeys/qt_bridge.py), `hotkeys_off`, why it has no hotkeys yet, `not_offered`, {action: why}
+    for those it can't do safely, `send_command(command)`, its own way to send a chat command, and
+    `action_notes`, {action: what the player should know about it here}."""
     def foreground_window(self) -> tuple[str, str] | None: ...
     def find_window(self, window_class: str, title: str) -> bool: ...
     def register_hotkey(self, hotkey_id: int, modifiers: int, vk: int) -> bool: ...
@@ -113,9 +115,15 @@ def copy_item(backend: Backend, key: Hotkey) -> CopyStarted:
     return CopyStarted(before)
 
 
+def go_to_hideout(backend: Backend, key: Hotkey) -> bool:
+    """The one chat command, in the backend's own way if it has one."""
+    own = getattr(backend, "send_command", None)
+    return own(HIDEOUT_COMMAND) if own is not None else send_chat_command(backend, HIDEOUT_COMMAND)
+
+
 # The fixed function of each hotkey. Each performs at most one game action.
 ACTIONS: dict[str, Callable[[Backend, Hotkey], object]] = {
-    "hideout": lambda backend, key: send_chat_command(backend, HIDEOUT_COMMAND),
+    "hideout": go_to_hideout,
     "price_check": copy_item,
     # The same one copy; the app compares the item with the user's PoB build (no network).
     "build_compare": copy_item,

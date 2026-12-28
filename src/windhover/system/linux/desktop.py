@@ -11,10 +11,13 @@ DIFFERENCES = (
     "this tool's hotkeys are taken from the X server (<i>XGrabKey</i>), which reports only those and "
     "keeps them from the game. In a Wayland session they are off.",
     "<b>Input to the game:</b> one item copy per key press, sent with the X server's test "
-    "keys (<i>XTEST</i>), and only when the game's window has the keyboard at that moment. <b>Go to "
-    "hideout</b> isn't available: its letters would arrive as real key presses, so nothing is ever "
-    "typed, and its key (F5 unless you changed it) is left to the game. When you "
+    "keys (<i>XTEST</i>), and only when the game's window has the keyboard at that moment. When you "
     "press a hotkey, its own key is also let go for the game, so that the game doesn't take it for held.",
+    "<b>Go to hideout</b> (F5 unless you changed it) is pasted, because typed letters would arrive as "
+    "real key presses: the press puts <i>/hideout</i> on the clipboard and sends Enter and Ctrl+V, and "
+    "the last Enter only when the game's Wine has asked for that text. Meanwhile this tool sees which "
+    "programs ask for the text it put there. <b>A press clears what you had copied:</b> it is neither read nor "
+    "put back, and /hideout is taken off the clipboard again. Nothing else is ever pasted.",
     "<b>Mouse:</b> while one of the small windows is open, the X server sends a copy of mouse "
     "presses, only so that a left click elsewhere closes the window. No click is blocked.",
     "<b>Key and mouse presses while the Ritual prices show:</b> the X server sends a copy of "

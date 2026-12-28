@@ -2903,6 +2903,21 @@ class MainWindowTests(UiTestCase):
         self.assertFalse(app.hotkeys.manager.on_hook_hit("hideout"))
         self.assertEqual(self.backend.sent, [])
 
+    def test_what_a_system_adds_about_a_hotkey(self):
+        """1.0.19.4 (/hideout pasted on Linux): the keys part's `action_notes`; none on this one."""
+        from unittest import mock
+        from tests.test_hotkeys import FakeBackend
+        app = self.make_app()
+        self.assertEqual(app.hotkey_notes(), {})
+        patch = mock.patch.object(FakeBackend, "action_notes", {"hideout": "A note."}, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        app.open_main_window()
+        app.main_window.show_page("Settings")
+        row = app.main_window.settings_page.key_grid.rows[0]
+        self.assertEqual(row[2].text(), "Sends the chat command /hideout. A note.")
+        self.assertTrue(row[1].isEnabled())
+
     def test_every_hotkey_disabled_leaves_no_hotkey_at_all(self):
         from tests.test_hotkeys import GAME
         app, w = self.open("Settings")

@@ -37,7 +37,10 @@ class keys(Protocol):
         permission); `nothing_copied_hint()`, what else than "no item" a copy that brought
         nothing can mean here, or "" (only shown where there is no `picture` part);
         `not_offered`, {action of hotkeys/manager.py: a sentence that says why} for what this system
-        can't do safely: its key is left to the game, and Settings and the setup show the sentence; a
+        can't do safely: its key is left to the game, and Settings and the setup show the sentence;
+        `send_command(command)`, its own way to send a chat command where typing one isn't safe (at
+        once or in steps, but never twice, and it ignores a press while one runs); `action_notes`,
+        {action: a sentence Settings and the setup add to what it does}; a
         `press_window(listen, unlisten)`, for closing the Runeshape prices at the next press:
         open(send, button) sends [(Windows key code, down, extra), or None for a mouse button]
         from any thread, close() ends it, and it runs only in between (ui/press_watch.py)."""

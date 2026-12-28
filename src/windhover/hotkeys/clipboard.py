@@ -15,6 +15,8 @@ Rules, enforced by how this is used (hotkeys/manager.py, hotkeys/qt_bridge.py):
   write_clipboard_text puts one text on the clipboard, only when the user clicks an entry
   in the regex picker, once per click. It never reads the clipboard first and never sends a paste or any key to the
   game: the user pastes the text themselves. Only ui/regex_picker.py calls it (tests check).
+- The one exception (the maintainer's decision, 2026-12-29): on Linux a press of the hideout key pastes
+  /hideout (system/linux/paste.py). It clears what was copied, without reading it.
 """
 from collections.abc import Callable
 from dataclasses import dataclass

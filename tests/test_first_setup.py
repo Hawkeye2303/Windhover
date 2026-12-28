@@ -643,6 +643,21 @@ class SetupWindowTests(UiTestCase):
         self.assertEqual((saved.hotkey_hideout, saved.hotkeys_off), ("F5", ["loot_copy"]))
         self.assertIn("5 of 7 hotkeys on", window.summary.text())
 
+    def test_your_tools_adds_what_this_system_says_about_a_hotkey(self):
+        """1.0.19.4 (/hideout pasted on Linux)."""
+        from PySide6.QtWidgets import QLabel
+        from tests.test_hotkeys import FakeBackend
+        from windhover.ui import first_setup
+        patch = mock.patch.object(FakeBackend, "action_notes", {"hideout": "A note."}, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        _app, window = self.open()
+        window.go(first_setup.TOOLS)
+        shown = [label.text() for label in window.findChildren(QLabel)]
+        self.assertIn(first_setup.TOOL_LINES["hideout"] + " A note.", shown)
+        self.assertIn(first_setup.TOOL_LINES["exchange"], shown)
+        self.assertTrue(window.tool_pills["hideout"].isEnabled())
+
     def test_ctrl_alt_b_is_described_the_same_everywhere(self):
         """v0.79.22 (the maintainer's words): the setup, Settings → Hotkeys, the reads page and the
         README describe Ctrl+Alt+B with its clipboard fallback."""

@@ -32,6 +32,13 @@ a network API (GGG rewords them from time to time):
   only if the game is still in front when the key is pressed.
 - A chat command is one `SendInput` call (Enter, the text, Enter), only a single-line
   printable `/command`. An item copy is one Ctrl+Alt+C.
+- **On Linux** the letters of a chat command would arrive as real key presses, so `/hideout` is
+  **pasted** there, and nothing is ever typed (`src/windhover/system/linux/paste.py`). One press puts
+  `/hideout` on the clipboard and waits until Wine has looked at it, then sends Enter and Ctrl+V,
+  and the last Enter only if the game's Wine then asked for that text. Before each of these keys the
+  game's window must have the keyboard and the clipboard must still be the tool's. If any
+  of that fails, no more keys are sent. It is still one chat command per press, never tried twice, and
+  the only thing the tool ever pastes.
 - The optional keyboard hook (a helper process, installed only while the game is in front)
   reacts to and swallows only this tool's own key combinations. Every other key passes
   through at once and untouched; no key is stored, logged or sent anywhere. The tool's own
@@ -56,6 +63,10 @@ a network API (GGG rewords them from time to time):
 - **Clipboard: read at most once per manual key press**, right after the copy that key press
   made. No background clipboard monitoring, ever. The clipboard is written only on a click
   (a regex's Copy button, the regex wheel, the extension's Copy for PoB); the tool never pastes or types.
+  **The one exception:** on Linux a press of the hideout key writes `/hideout` there and pastes it (see
+  "Input to the game"), then empties the clipboard if it is still the tool's. **That clears what the
+  player had copied**, which is neither read nor put back. During those moments the tool sees which
+  programs ask for the text it put there, nothing else.
 - **Screen: never captured, with one exception:** the prices of Runeshape rewards and of the
   items in Ritual's Favours window. Both are on in a new install, whose setup says so with
   both tick boxes; an update never turns them on. A press of the price key whose item copy

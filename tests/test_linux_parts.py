@@ -1,4 +1,5 @@
 """Linux' parts (system/linux/), with the X server's calls faked, so they run on every system."""
+import ctypes
 import os
 import subprocess
 import sys
@@ -11,7 +12,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import tests  # noqa: E402,F401  (adds src/ to sys.path)
 
 from PySide6.QtCore import QObject, Signal  # noqa: E402
-from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLineEdit, QWidget  # noqa: E402
 
 from windhover.hotkeys.chat import chat_command_events  # noqa: E402
 from windhover.hotkeys.clipboard import ClipboardBusy  # noqa: E402
@@ -20,7 +22,7 @@ from windhover.hotkeys.game_window import GameWindowMatcher  # noqa: E402
 from windhover.hotkeys.manager import ACTIONS, HotkeyManager  # noqa: E402
 from windhover.hotkeys.own_input import MOD_CONTROL, OWN_INPUT_MARKER  # noqa: E402
 from windhover.system.linux import (clipboard, folders, game_log, game_windows, keys, login,  # noqa: E402
-                                    mouse, path_of_building, processes)
+                                    mouse, paste, path_of_building, processes)
 from windhover.system.linux import x11  # noqa: E402
 
 D, GAME = 68, ("Path of Exile 2", "steam_app_2694490")
@@ -45,6 +47,8 @@ class FakeX(QObject):
         self.copies = 0
         self.has_focus = 7
         self.text = b""
+        self.atoms: list = [None]
+        self.owner = 0               # the window with the clipboard
 
     def windows(self, name):
         return self.front if name == "_NET_ACTIVE_WINDOW" else list(self.open)
@@ -79,6 +83,17 @@ class FakeX(QObject):
 
     def flush(self): ...
 
+    def atom(self, name):
+        if name not in self.atoms:
+            self.atoms.append(name)
+        return self.atoms.index(name)
+
+    def clipboard_owner(self):
+        return self.owner
+
+    def mark(self, window, name):
+        self.calls.append(("mark", window, name))
+
     def read_events(self): ...
 
     def watch_left(self, on):
@@ -106,16 +121,33 @@ class FakeX(QObject):
 
 
 class FakeQtClipboard:
-    ours = None
+    WINDOW = 500
+
+    def __init__(self, x=None):
+        self.x, self.ours, self.works = x, None, True
+
+    def _now(self, text, owner):
+        self.ours = text
+        if self.x is not None:
+            self.x.owner = owner
 
     def ownsClipboard(self):   # noqa: N802
         return self.ours is not None
 
     def setText(self, text):   # noqa: N802
-        self.ours = text
+        if self.works:
+            self._now(text, self.WINDOW)
 
     def text(self):
+        if self.ours is None:
+            raise AssertionError("another program's clipboard was read")
         return self.ours
+
+    def clear(self):
+        self._now(None, 0)
+
+    def taken_by_another(self):
+        self._now(None, 900)
 
 
 class XTest(unittest.TestCase):
@@ -182,27 +214,14 @@ class KeyTests(XTest):
         """Its letters would be key presses in the game if the chat didn't open: not one key goes out,
         the Enter before them neither."""
         self.assertEqual(self.backend.send_inputs(chat_command_events("/hideout")), 0)
-        self.assertFalse(ACTIONS["hideout"](self.backend, None))
         self.assertEqual(self.x.calls, [])
 
-    def test_the_hideout_key_is_left_to_the_game(self):
-        F5, F6 = 0xFFC2 & 0xFF, 0xFFC3 & 0xFF
-        manager = HotkeyManager(self.backend, GameWindowMatcher(frozenset({GAME[0]}), frozenset({GAME[1]})),
-                                {"hideout": "F5", "exchange": "F6"})
-        manager.update_focus()
-        taken = {c[1] for c in self.x.calls if c[0] == "grab"}
-        self.assertEqual(taken, {F6})
-        self.assertEqual(manager.error, "")
-        self.x.calls.clear()
-        self.x.key_pressed.emit(F5, 0)       # even if it came: no action
-        self.assertEqual([c for c in self.x.calls if c[0] == "key" and c[2]], [])
-        self.assertIn("Linux", manager.not_offered["hideout"])
-
-    def test_only_linux_leaves_an_action_out(self):
+    def test_only_linux_pastes_a_chat_command(self):
         for name in ("windows", "macos"):
-            source = Path(keys.__file__).parents[1] / name / "keys.py"
-            self.assertNotIn("not_offered", source.read_text(encoding="utf-8"), name)
-        self.assertEqual(set(keys.X11Backend.not_offered), {"hideout"})
+            source = (Path(keys.__file__).parents[1] / name / "keys.py").read_text(encoding="utf-8")
+            for word in ("send_command", "action_notes", "not_offered"):
+                self.assertNotIn(word, source, name)
+        self.assertIn("clears what you had copied", keys.X11Backend.action_notes["hideout"])
 
     def test_nothing_is_sent_when_another_window_has_the_keyboard(self):
         press, release = item_copy_batches(ctrl_held=False, alt_held=False)
@@ -231,6 +250,335 @@ class KeyTests(XTest):
             self.assertEqual(keys.vk_of(keys.keysym_of(vk), 1), vk)
         self.assertEqual(keys.vk_of(0x20, 65), -65)
         self.assertEqual(keys.vk_of(0xFFE4, 105), 0xA3)
+
+
+RETURN, CTRL, V = 0x0D, 0xE3, ord("v")
+OPEN_AND_PASTE = [("mark", FakeQtClipboard.WINDOW, paste.MARK), ("key", RETURN, True), ("key", RETURN, False),
+                  ("key", CTRL, True), ("key", V, True), ("key", V, False)]
+CTRL_UP = ("key", CTRL, False)
+LAST_ENTER = [("key", RETURN, True), ("key", RETURN, False)]
+
+
+class PasteTests(XTest):
+    """/hideout pasted (paste.py), from the key's action to the emptied clipboard. A timer that runs out
+    is `wait()`; a program that asks for the clipboard is `ask()`."""
+    WINE, SECOND_WINE, MANAGER = 40, 41, 42
+
+    def setUp(self):
+        super().setUp()
+        self.qt_board = FakeQtClipboard(self.x)
+        self.qt_board.taken_by_another()       # something else copied before
+        patch = mock.patch.object(clipboard, "_clipboard", clipboard.X11Clipboard(self.x, self.qt_board))
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.backend = keys.X11Backend(self.x)
+        self.backend.foreground_window()
+        self.now = 0.0
+        self.assertTrue(self.press())
+        self.paste = self.backend._pasted
+        self.addCleanup(self.paste.stop)
+        self.paste._clock = lambda: self.now
+
+    def press(self):
+        return ACTIONS["hideout"](self.backend, None)
+
+    def wait(self):
+        self.assertTrue(self.paste._timer.isActive())
+        self.paste._timer.stop()
+        self.paste._next()
+
+    def ask(self, target="TARGETS", window=WINE, place=paste.WINE):
+        self.paste.asked(self.x.owner, window, self.x.atom(target), self.x.atom(place))
+
+    def pasted(self):
+        """Up to the paste: our mark has come back."""
+        self.ask()
+        self.wait()
+        self.assertEqual(self.x.calls, OPEN_AND_PASTE)
+        self.x.calls.clear()
+        self.paste.marked()
+
+    def nothing_more(self, *sent):
+        """It ends with only `sent`, and the clipboard is empty or another program's."""
+        while self.paste.busy:
+            self.wait()
+        self.assertEqual(self.x.calls, list(sent))
+        self.assertFalse(self.paste._timer.isActive() or self.paste._ctrl.isActive())
+        self.assertIsNone(self.paste._watch)
+        self.assertIsNone(self.qt_board.ours)
+
+    def test_the_normal_case(self):
+        self.assertEqual((self.qt_board.ours, self.x.calls), ("/hideout", []))   # first the text alone
+        self.pasted()
+        self.paste._ctrl.stop()
+        self.paste._ctrl_up()                      # 30 ms after the V
+        self.assertEqual(self.x.calls, [CTRL_UP])
+        self.ask("UTF8_STRING")
+        self.assertEqual(self.x.calls, [CTRL_UP])  # the last Enter a moment later
+        self.nothing_more(CTRL_UP, *LAST_ENTER)
+        self.assertTrue(self.press())              # and the next press works
+        self.assertEqual(self.qt_board.ours, "/hideout")
+
+    def test_ctrl_is_up_before_the_last_enter(self):
+        """Also when the game was faster than Ctrl's 30 ms: never Ctrl+Enter."""
+        self.pasted()
+        self.ask("UTF8_STRING")
+        self.nothing_more(CTRL_UP, *LAST_ENTER)
+
+    def test_wine_never_notices_the_text(self):
+        self.nothing_more()
+
+    def test_no_text_request_no_last_enter(self):
+        self.pasted()
+        self.ask()                                 # the formats again: not the text
+        self.nothing_more(CTRL_UP)
+
+    def test_the_text_asked_for_before_the_paste(self):
+        self.ask("UTF8_STRING")                    # before the formats
+        self.nothing_more()
+
+    def test_the_text_asked_for_before_the_keys(self):
+        self.ask()
+        self.ask("UTF8_STRING")
+        self.nothing_more()
+
+    def test_the_text_asked_for_while_the_keys_go_out(self):
+        """The mark hasn't come back: the request was made before the paste."""
+        self.ask()
+        self.wait()
+        self.ask("UTF8_STRING")
+        self.paste.marked()
+        self.nothing_more(*OPEN_AND_PASTE, CTRL_UP)
+
+    def test_a_clipboard_manager_doesnt_count(self):
+        for target in ("TARGETS", "UTF8_STRING"):
+            self.ask(target, self.MANAGER, "MANAGER_SELECTION")
+        self.assertEqual(self.paste._stage, "notice")   # it isn't Wine's look at the formats
+        self.pasted()
+        self.ask("UTF8_STRING", self.MANAGER, "MANAGER_SELECTION")
+        self.assertEqual(self.paste._stage, "pasted")   # nor the game's at the text
+        self.ask("UTF8_STRING")
+        self.nothing_more(CTRL_UP, *LAST_ENTER)
+
+    def test_a_second_wine_before_the_keys(self):
+        self.ask()
+        self.ask(window=self.SECOND_WINE)
+        self.nothing_more()
+
+    def test_a_second_wine_after_the_paste(self):
+        for target in ("TARGETS", "UTF8_STRING"):
+            with self.subTest(target):
+                self.pasted()
+                self.ask(target, self.SECOND_WINE)
+                self.ask("UTF8_STRING")
+                self.nothing_more(CTRL_UP)
+                self.x.calls.clear()
+                self.press()
+
+    def test_a_second_wine_right_before_the_last_enter(self):
+        self.pasted()
+        self.ask("UTF8_STRING")
+        self.ask(window=self.SECOND_WINE)
+        self.nothing_more(CTRL_UP)
+
+    def test_the_keyboard_lost_before_the_keys(self):
+        self.ask()
+        self.x.has_focus = 8
+        self.nothing_more()
+
+    def test_the_keyboard_lost_before_the_last_enter(self):
+        """Also when the window that has it now is in front: the keys are for the game's."""
+        self.pasted()
+        self.ask("UTF8_STRING")
+        self.x.has_focus, self.x.front = 8, [8]
+        self.backend.foreground_window()
+        self.nothing_more(CTRL_UP)
+
+    def test_the_clipboard_lost_before_the_keys(self):
+        self.ask()
+        self.qt_board.taken_by_another()
+        self.nothing_more()
+        self.assertEqual(self.x.owner, 900)        # theirs stays
+
+    def test_the_clipboard_lost_before_the_last_enter(self):
+        self.pasted()
+        self.ask("UTF8_STRING")
+        self.qt_board.taken_by_another()
+        self.nothing_more(CTRL_UP)
+        self.assertEqual(self.x.owner, 900)
+
+    def test_a_text_the_player_copied_from_this_tool_meanwhile_stays(self):
+        self.pasted()
+        self.qt_board.setText("a regex")
+        self.ask("UTF8_STRING")
+        while self.paste.busy:
+            self.wait()
+        self.assertEqual((self.x.calls, self.qt_board.ours), ([CTRL_UP], "a regex"))
+
+    def test_a_clipboard_that_cant_be_written(self):
+        self.nothing_more()
+        self.qt_board.works = False
+        self.assertTrue(self.press())
+        self.nothing_more()
+
+    def test_a_second_press_while_waiting_is_ignored(self):
+        self.assertFalse(self.press())
+        self.pasted()
+        self.assertFalse(self.press())
+        self.ask("UTF8_STRING")
+        self.assertFalse(self.press())
+        self.nothing_more(CTRL_UP, *LAST_ENTER)
+
+    def test_a_held_modifier_is_waited_for(self):
+        """The hotkey's own, such as Ctrl of Ctrl+H: until it is up the clipboard isn't touched either."""
+        self.nothing_more()
+        for keysym in keys._MODIFIER_VKS:
+            with self.subTest(hex(keysym)):
+                self.x.calls.clear()
+                self.qt_board.taken_by_another()
+                self.x.down = {keysym}
+                self.assertTrue(self.press())
+                self.wait()
+                self.assertEqual((self.x.calls, self.x.owner), ([], 900))
+                self.x.down = set()
+                self.wait()
+                self.assertEqual(self.qt_board.ours, "/hideout")
+                self.pasted()
+                self.ask("UTF8_STRING")
+                self.nothing_more(CTRL_UP, *LAST_ENTER)
+
+    def test_a_modifier_that_stays_down(self):
+        self.nothing_more()
+        self.qt_board.taken_by_another()
+        self.x.down = {0xFFE1}
+        self.press()
+        self.wait()
+        self.now = paste.HELD_SECONDS + 0.01
+        self.wait()
+        self.nothing_more()
+        self.assertEqual(self.x.owner, 900)
+
+    def test_a_modifier_pressed_meanwhile(self):
+        self.ask()
+        self.x.down = {0xFFE9}
+        self.nothing_more()
+        self.x.down = set()
+        self.press()
+        self.pasted()
+        self.ask("UTF8_STRING")
+        self.x.down = {0xFFE1}
+        self.nothing_more(CTRL_UP)
+
+    def test_a_keyboard_without_a_v(self):
+        self.x.lacks = {V}
+        self.ask()
+        self.nothing_more()
+
+    def test_the_hotkeys_stop_meanwhile(self):
+        self.pasted()
+        self.backend.listen(None)
+        self.nothing_more(CTRL_UP)
+
+    def test_only_for_the_window_in_front(self):
+        self.nothing_more()
+        self.x.has_focus = 8
+        self.assertFalse(self.press())
+        self.assertIsNone(self.qt_board.ours)
+
+    def test_the_whole_way_with_real_timers_and_nothing_waits(self):
+        """And through the hotkey itself: F5 is taken, its press runs it."""
+        self.nothing_more()
+        F5 = 0xFFC2 & 0xFF
+        manager = HotkeyManager(self.backend, GameWindowMatcher(frozenset({GAME[0]}), frozenset({GAME[1]})),
+                                {"hideout": "F5"})
+        self.backend.listen(manager.on_hotkey)
+        manager.update_focus()
+        self.x.calls.clear()
+        self.x.key_pressed.emit(F5, 0)
+        self.assertEqual(self.paste._stage, "notice")
+        self.ask()
+
+        def until(done):
+            for _ in range(200):
+                if done():
+                    return
+                QTest.qWait(10)
+            self.fail(self.paste._stage)
+        until(lambda: self.paste._stage == "sent")
+        self.paste.marked()
+        until(lambda: CTRL_UP in self.x.calls)
+        self.ask("UTF8_STRING")
+        until(lambda: not self.paste.busy)
+        self.assertEqual(self.x.calls, [("key", F5, False), ("keyboard free",), *OPEN_AND_PASTE, CTRL_UP,
+                                        *LAST_ENTER])
+        self.assertIsNone(self.qt_board.ours)
+
+    def test_a_paste_into_our_own_field_is_answered_at_once(self):
+        """Qt answers it from its own memory: the X server isn't asked and nothing counts as Wine's."""
+        self.nothing_more()
+        if QApplication.platformName() != "offscreen":
+            self.skipTest("only where the clipboard is the test's own")
+        real = QApplication.clipboard()
+        qt = mock.Mock(wraps=real, ownsClipboard=lambda: True)   # the offscreen one never says so
+        self.paste.board = clipboard.X11Clipboard(self.x, qt)
+        self.x.owner = 500
+        self.addCleanup(real.clear)
+        self.press()
+        self.assertEqual(real.text(), "/hideout")
+        field = QLineEdit()
+        self.addCleanup(field.deleteLater)
+        field.paste()
+        self.assertEqual(field.text(), "/hideout")
+        self.assertEqual(self.paste._stage, "notice")
+        self.assertNotIn(("read",), self.x.calls)
+
+
+class WatchTests(XTest):
+    """paste.Watch: Qt's native events, byte for byte as xcb gives them."""
+
+    def setUp(self):
+        super().setUp()
+        self.seen = []
+        self.watch = paste.Watch(9, 8, lambda *a: self.seen.append(a), lambda: self.seen.append("mark"))
+
+    def event(self, kind, *numbers, name=b"xcb_generic_event_t"):
+        raw = ctypes.create_string_buffer(bytes([kind, 32, 0, 0])
+                                          + b"".join(n.to_bytes(4, "little") for n in numbers), 36)
+        return self.watch.nativeEventFilter(name, ctypes.addressof(raw))
+
+    def test_a_request_is_told_and_left_to_qt(self):
+        self.assertEqual(self.event(30, 0, 500, 40, 9, 11, 12), (False, 0))
+        self.assertEqual(self.seen, [(500, 40, 11, 12)])
+
+    def test_the_mark_is_ours_alone(self):
+        self.assertEqual(self.event(33 | 0x80, 500, 8), (True, 0))   # the top bit: sent by a program
+        self.assertEqual(self.seen, ["mark"])
+
+    def test_everything_else_passes_unseen(self):
+        self.assertEqual(self.event(30, 0, 500, 40, 1, 11, 12), (False, 0))   # the middle button's
+        self.assertEqual(self.event(33, 500, 7), (False, 0))
+        self.assertEqual(self.event(2, 0, 500, 40, 9, 11, 12), (False, 0))
+        self.assertEqual(self.event(30, 0, 500, 40, 9, 11, 12, name=b"windows_generic_MSG"), (False, 0))
+        self.assertEqual(self.seen, [])
+
+
+class MarkTests(XTest):
+    def test_an_empty_message_for_our_own_window(self):
+        x = self.x = x11.X11.__new__(x11.X11)
+        QObject.__init__(x)
+        x._atoms, sent = {"CLIPBOARD": 9, paste.MARK: 8}, []
+
+        def call(name, *args):
+            if name == "XSendEvent":
+                window, propagate, mask, event = args
+                e = event._obj.client
+                sent.append((window, propagate, mask, e.type, e.window, e.message_type, e.format))
+            return {("XGetSelectionOwner", 9): 500}.get((name, args[0]), 1)
+        x.x = call
+        self.assertEqual(x.clipboard_owner(), 500)
+        x.mark(500, paste.MARK)
+        self.assertEqual(sent, [(500, 0, 0, 33, 500, 8, 32)])
+        self.assertLessEqual(ctypes.sizeof(x11._Client), ctypes.sizeof(x11.c_long * 24))
 
 
 class PressTests(XTest):
@@ -299,7 +647,6 @@ class FocusTests(XTest):
 
 class PictureTests(XTest):
     def test_only_8_bits_a_colour(self):
-        import ctypes
         x = self.x = x11.X11.__new__(x11.X11)
         QObject.__init__(x)
         data = ctypes.create_string_buffer(b"BGRA" * 2, 8)
@@ -388,6 +735,14 @@ class ClipboardTests(XTest):
         self.x.text = TimeoutError
         self.assertEqual(self.board.read_text(), "ä")
         self.assertNotIn(("read",), self.x.calls)
+
+    def test_holds_never_reads_another_programs(self):
+        self.assertFalse(self.board.holds("ä"))      # the stand-in raises if it is read
+        self.board.write_text("ä")
+        self.assertTrue(self.board.holds("ä"))
+        self.assertFalse(self.board.holds("b"))
+        self.board.clear()
+        self.assertFalse(self.board.holds("ä"))
 
 
 class MouseTests(XTest):
