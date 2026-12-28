@@ -1589,6 +1589,26 @@ WEAPON_SLOTS = ["Weapon 1", "Weapon 2", "Weapon 1 Swap", "Weapon 2 Swap"]
 
 
 @unittest.skipUnless(HAVE_POB_ENGINE, "Path of Building (PoE2) isn't installed")
+class InstalledBasesTests(unittest.TestCase):
+    def test_every_shield_and_quarterstaff_has_its_class(self):
+        """Found by the game's own tags, so a type PoB renames again shows here (0.28 did)."""
+        from windhover.pob import base_data, item_kind, upgrade
+        found = {"shield": 0, "warstaff": 0}
+        for base in base_data.load_bases(REAL_POB).values():
+            for tag in found.keys() & base.tags:
+                found[tag] += 1
+                wanted = ("Quarterstaves" if tag == "warstaff" else
+                          "Bucklers" if "buckler" in base.tags else "Shields")
+                slot = "Weapon 1" if tag == "warstaff" else "Weapon 2"
+                with self.subTest(base=base.name, type=base.type):
+                    self.assertEqual(upgrade.item_class(base.type, base.sub_type, base.name), wanted)
+                    self.assertEqual(item_kind.kind(base.name, slot),
+                                     "quarterstaff" if tag == "warstaff" else "shield")
+                    self.assertEqual(item_kind.two_handed(base.name, slot), tag == "warstaff")
+        self.assertTrue(all(found.values()), found)
+
+
+@unittest.skipUnless(HAVE_POB_ENGINE, "Path of Building (PoE2) isn't installed")
 class RealWeaponRuleTests(unittest.TestCase):
     """Part 1 of 2026-12-08: what can be held together, with real PoB calculations on a
     made-up build (tests/fixtures/pob/weapons_build.xml: set I a bow and a quiver with 200 life,
@@ -1735,13 +1755,20 @@ class RealWeaponRuleTests(unittest.TestCase):
         self.assert_removed(self.compare("Bows", "Warden Bow"), "Weapon 1 Swap", "Test Sceptre")
 
     def test_instruments_of_power_keeps_a_focus_with_a_staff(self):
+        """"You can equip a Focus while wielding a Staff": a quarterstaff was a "Staff" to PoB
+        too until 0.28 made it a type of its own, for which PoB's rule doesn't keep the focus."""
         self.load(swap_off_hand=6, sorceress=True)
         self.assert_removed(self.compare("Staves", "Ashen Staff"), "Weapon 1 Swap", "Test Focus")
         self.load(INSTRUMENTS_OF_POWER, swap_off_hand=6, sorceress=True)
-        for item_class, base in (("Staves", "Ashen Staff"),
-                                 ("Quarterstaves", "Wrapped Quarterstaff")):   # PoB: both "Staff"
-            with self.subTest(item_class):
-                self.assert_kept(self.compare(item_class, base), "Weapon 1 Swap", 20)
+        self.assert_kept(self.compare("Staves", "Ashen Staff"), "Weapon 1 Swap", 20)
+        kind = self.worker.request("parse_item", {
+            "raw": "Rarity: Rare\nProbe\nWrapped Quarterstaff\n"})["type"]
+        self.assertIn(kind, ("Staff", "Quarterstaff"))
+        out = self.compare("Quarterstaves", "Wrapped Quarterstaff")
+        if kind == "Staff":
+            self.assert_kept(out, "Weapon 1 Swap", 20)
+        else:
+            self.assert_removed(out, "Weapon 1 Swap", "Test Focus")
         self.assert_removed(self.compare("Crossbows", "Makeshift Crossbow"),
                             "Weapon 1 Swap", "Test Focus")
 

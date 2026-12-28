@@ -29,7 +29,7 @@
     "_not_mods": "Lines PoB keeps as unsupported modifiers that aren't modifiers: never listed as 'not counted by PoB'."
   },
   "slots": {
-    "_comment": "Item class (the copy's 'Item Class:' line) to the PoB slots it can go in. PoB checks each against the build (IsItemValidForSlot) and compares only the active weapon set. 'Jewel*' = every allocated jewel socket on the tree. Two-handed axes, maces and swords list the off-hand too: PoB allows them there only with Giant's Blood (IsItemValidForSlot), and an off-hand that can't stay with a new main hand is emptied by the same rule (a quiver stays with a bow; with Instruments of Power a focus with a staff or quarterstaff, with Lord of the Wilds a non-unique sceptre with a talisman, with Giant's Blood an off-hand with a two-handed axe, mace or sword). A class not listed here and not in not_wearable is asked of PoB with every slot.",
+    "_comment": "Item class (the copy's 'Item Class:' line) to the PoB slots it can go in. PoB checks each against the build (IsItemValidForSlot) and compares only the active weapon set. 'Jewel*' = every allocated jewel socket on the tree. Two-handed axes, maces and swords list the off-hand too: PoB allows them there only with Giant's Blood (IsItemValidForSlot), and an off-hand that can't stay with a new main hand is emptied by the same rule (a quiver stays with a bow; with Instruments of Power a focus with a staff (before PoB 0.28 also with a quarterstaff), with Lord of the Wilds a non-unique sceptre with a talisman, with Giant's Blood an off-hand with a two-handed axe, mace or sword). A class not listed here and not in not_wearable is asked of PoB with every slot.",
     "Rings": ["Ring 1", "Ring 2", "Ring 3"],
     "Amulets": ["Amulet"],
     "Belts": ["Belt"],

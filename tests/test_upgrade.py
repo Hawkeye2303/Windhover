@@ -1184,6 +1184,40 @@ itemBases["Ruby Ring"] = {
         self.assertTrue(upgrade.offered_slot("Jewel 61834"))     # v0.68.0: jewels too
         self.assertFalse(upgrade.offered_slot("Charm 1"))
 
+    def test_shields_and_staves_by_the_old_and_the_new_names_of_pob(self):
+        """PoB 0.28 calls a shield Targe, Crest Shield or Tower Shield and a quarterstaff
+        Quarterstaff; before, they were Shield, and Staff with the sub type Warstaff."""
+        from types import SimpleNamespace
+        from windhover.pob.base_data import parse_bases
+        cats = json.loads((tests.FIXTURES.parents[1] / "data" / "trade_matching.json").read_text(
+            encoding="utf-8"))["categories"]
+        shield, buckler = ("Shields", "armour.shield"), ("Bucklers", "armour.buckler")
+        quarterstaff = ("Quarterstaves", "weapon.warstaff")
+        armour = "{ Armour = 9, }"
+        for pob, name, kind, sub_type, table, wanted in (
+                ("0.27", "Test Tower Shield", "Shield", "Armour", armour, shield),
+                ("0.27", "Test Targe", "Shield", "Armour/Evasion", armour, shield),
+                ("0.27", "Test Buckler", "Shield", "Evasion", "{ Evasion = 9, }", buckler),
+                ("0.27", "Test Quarterstaff", "Staff", "Warstaff", "", quarterstaff),
+                ("0.27", "Test Staff", "Staff", "", "", ("Staves", "weapon.staff")),
+                ("0.28", "Test Targe", "Targe", "Armour/Evasion", armour, shield),
+                ("0.28", "Test Crest Shield", "Crest Shield", "Armour/Energy Shield", armour, shield),
+                ("0.28", "Test Tower Shield", "Tower Shield", "Armour", armour, shield),
+                ("0.28", "Test Buckler", "Buckler", "Evasion", "{ Evasion = 9, }", buckler),
+                ("0.28", "Test Quarterstaff", "Quarterstaff", "", "", quarterstaff),
+                ("0.28", "Test Staff", "Staff", "", "", ("Staves", "weapon.staff"))):
+            with self.subTest(pob=pob, name=name):
+                bases = parse_bases(
+                    f'itemBases["Metadata/Items/Test"] = {{\n\tname = "{name}",\n\ttype = "{kind}",\n'
+                    + (f'\tsubType = "{sub_type}",\n' if sub_type else "")
+                    + (f"\tarmour = {table},\n" if table else "") + "\treq = { level = 5, },\n}\n")
+                slot = "Weapon 1" if "taff" in name else "Weapon 2"
+                target = upgrade.slot_target(
+                    SimpleNamespace(slot=slot, label=slot, name="Grim Song", base=name, empty=False),
+                    bases, cats, 90)
+                self.assertEqual((target.item_cls, target.category, target.problem), (*wanted, ""))
+                self.assertEqual(bool(target.defences), bool(table))
+
 
 class JewelTests(unittest.TestCase):
     """v0.68.0 (the maintainer's in-game test, point 7): each normal jewel type with its own stats,
