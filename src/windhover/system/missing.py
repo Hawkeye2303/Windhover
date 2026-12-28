@@ -276,9 +276,14 @@ class processes:
 class path_of_building:
     LUA_LIBRARY = ""
     LUA_MODULES = "?"
+    LUA_SETUP = ""
 
     @staticmethod
     def default_folder() -> None:
+        return None
+
+    @staticmethod
+    def builds_folder() -> None:
         return None
 
     @staticmethod
@@ -293,6 +298,10 @@ class updates:
 
 
 class folders:
+    @staticmethod
+    def packaged() -> bool:
+        return False
+
     @staticmethod
     def app_data(environ) -> Path:
         return Path(environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")

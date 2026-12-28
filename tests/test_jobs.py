@@ -221,7 +221,7 @@ class AppJobTests(UiTestCase):
         first.show_build_compare("Item Class: Rings\nRarity: Rare\nX\nRuby Ring\n")
         app = self.make_app()                 # a second app; the first is never quit
         refs += [weakref.ref(app), weakref.ref(app.threads)]
-        _wait_for(lambda: not first._jobs and not app._jobs, 5)
+        _wait_for(lambda a=first, b=app: not a._jobs and not b._jobs, 5)
         del first, app
         self._settle()                        # what every UI test's cleanup does
         import shiboken6

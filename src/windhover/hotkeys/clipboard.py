@@ -10,7 +10,7 @@ Rules, enforced by how this is used (hotkeys/manager.py, hotkeys/qt_bridge.py):
 - The previous clipboard contents are never read, saved or restored: the item text stays
   on the clipboard (decided by the maintainer, 2026-12-05).
 - Nothing watches the clipboard at any other time: no listener, no viewer, no timer.
-  Qt's QClipboard is not used anywhere (tests/test_hotkeys.py checks).
+  Qt's QClipboard is only used by the Linux part, for the write (tests/test_hotkeys.py checks).
 - Writing (v0.10.0, the regex picker, decided by the maintainer 2026-12-06):
   write_clipboard_text puts one text on the clipboard, only when the user clicks an entry
   in the regex picker, once per click. It never reads the clipboard first and never sends a paste or any key to the

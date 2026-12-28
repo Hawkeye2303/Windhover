@@ -992,7 +992,8 @@ class IsolationTests(unittest.TestCase):
         for path in SRC.rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             if path.parent.name != "hotkeys" and path.relative_to(SRC).as_posix() not in (
-                    "system/windows/keys.py", "system/macos/keys.py", "system/missing.py"):
+                    "system/windows/keys.py", "system/macos/keys.py", "system/linux/keys.py",
+                    "system/missing.py"):
                 for word in ("SendInput", "send_inputs", "send_chat_command", "ACTIONS",
                              "item_copy_events", "copy_item"):
                     self.assertNotIn(word, text, f"{word} used in {path}")
@@ -1011,7 +1012,7 @@ class IsolationTests(unittest.TestCase):
 
     def test_clipboard_is_touched_only_in_clipboard_py(self):
         """One read per press, nothing in the background: the Windows clipboard calls live
-        only in system/windows/clipboard.py, used only by hotkeys/clipboard.py, Qt's clipboard is never used, and only the hotkeys
+        only in system/windows/clipboard.py, used only by hotkeys/clipboard.py, Qt's clipboard only by Linux' part for the write, and only the hotkeys
         package calls the read. Writing (v0.10.0): only the regex picker and (v0.12.0) the Regex
         page's builder Copy call write_clipboard_text; neither reads the clipboard or sends input.
         (v0.25.4) Settings' Copy of the unknown areas list does the same.
@@ -1022,7 +1023,8 @@ class IsolationTests(unittest.TestCase):
             text = self.code_only(path)
             for word in ("QClipboard", ".clipboard()", "AddClipboardFormatListener",
                          "SetClipboardViewer"):
-                self.assertNotIn(word, text, f"{word} used in {path}")
+                if word != ".clipboard()" or path != SRC / "system" / "linux" / "clipboard.py":
+                    self.assertNotIn(word, text, f"{word} used in {path}")
             if path != SRC / "hotkeys" / "clipboard.py":   # the rules' one way to the system's part
                 self.assertNotIn("system.clipboard", text, path)
             if path != SRC / "system" / "windows" / "clipboard.py":
@@ -1030,7 +1032,8 @@ class IsolationTests(unittest.TestCase):
                              "SetClipboardData", "EmptyClipboard"):
                     self.assertNotIn(word, text, f"{word} used in {path}")
             if path.parent.name != "hotkeys" and path.relative_to(SRC).as_posix() not in (
-                    "system/windows/keys.py", "system/macos/keys.py", "system/missing.py"):
+                    "system/windows/keys.py", "system/macos/keys.py", "system/linux/keys.py",
+                    "system/missing.py"):
                 self.assertNotIn("read_clipboard_text", text, path)
             if path == SRC / "ui" / "app.py":
                 tree = ast.parse(path.read_text(encoding="utf-8"))

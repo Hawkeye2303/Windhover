@@ -9,6 +9,9 @@ folder is replaced by every update, so
 - the user's data lives in %LOCALAPPDATA%\\<APP_NAME> (settings, database, caches, logs),
   brought over once from a source checkout's userdata/ (userdata_move.py);
 - samples written by Format check and Save item text go to <userdata>\\samples.
+
+From a package that isn't the exe (the system's `folders.packaged`, a Flatpak): the program is laid out
+as the source tree is, but can't be written to, so the user's data goes where the installed app's does.
 """
 import os
 import sys
@@ -18,6 +21,9 @@ from .. import APP_NAME, system
 
 FROZEN = bool(getattr(sys, "frozen", False))
 """True when running from the installed exe (PyInstaller sets sys.frozen)."""
+
+INSTALLED = FROZEN or system.folders.packaged()
+"""True when the program's own folder isn't the place for the user's data."""
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 """The source tree's root (in the exe: use BUNDLE_ROOT)."""
@@ -35,12 +41,12 @@ def installed_userdata(environ=None) -> Path:
     return system.folders.app_data(os.environ if environ is None else environ) / APP_NAME
 
 
-def userdata_dir(frozen: bool = FROZEN, environ=None) -> Path:
+def userdata_dir(frozen: bool = INSTALLED, environ=None) -> Path:
     return installed_userdata(environ) if frozen else PROJECT_ROOT / "userdata"
 
 
 BUNDLE_ROOT = bundle_root()
 DATA_DIR = BUNDLE_ROOT / "data"
 USERDATA_DIR = userdata_dir()  # git-ignored in the source tree: database, settings
-SAMPLES_DIR = USERDATA_DIR / "samples" if FROZEN else PROJECT_ROOT / "samples"
+SAMPLES_DIR = USERDATA_DIR / "samples" if INSTALLED else PROJECT_ROOT / "samples"
 DATABASE_PATH = USERDATA_DIR / "windhover.db"

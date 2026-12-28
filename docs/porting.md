@@ -41,7 +41,7 @@ src/windhover/system/
     missing.py       the stand-in for each part a system doesn't have
     windows/         one file per part
     macos/
-    linux/           empty so far
+    linux/           Linux' parts (X11)
 ```
 
 The `PARTS` table in `windows/__init__.py`, `macos/__init__.py` and `linux/__init__.py` names the
@@ -79,27 +79,27 @@ front.
 
 | Part | What it does | Windows | macOS | Linux (X11) | Work on Linux |
 |---|---|---|---|---|---|
-| `keys`: game window | Is the game open, and is it in front? | Works | Works | Missing | Easy: `_NET_ACTIVE_WINDOW` and the window's class |
-| `keys`: hotkeys | A few keys, only while the game is in front | Works | Works, but not loot mode's key | Missing | Medium: `XGrabKey` |
-| `keys`: sending | One item copy or one chat command | Works | Works | Missing | Hard: see "Open points" |
-| `keys`: any press | Closes the prices drawn over the game | Works | Missing | Missing | Medium: XInput2, only while prices show |
-| `keyboard_helper` | Keeps our keys from the game where registering them doesn't | Works | Not needed | Probably not needed | None if `XGrabKey` is enough |
-| `clipboard` | One read after a copy, one write on a click | Works | Works | Missing | Medium: X11 has no change counter |
-| `game_windows` | Our windows stay over the game and leave it the keyboard; replacement fonts | Works | Works | Missing | Medium: differs between window managers |
-| `mouse` | A click outside closes the small windows | Works | Untested | Missing | Medium: XInput2 |
-| `picture` | One picture of the game per key press, for Ritual and Runeshape prices | Works | Missing | Missing | Medium: `XGetImage` |
+| `keys`: game window | Is the game open, and is it in front? | Works | Works | Works | Easy: `_NET_ACTIVE_WINDOW` and the window's class |
+| `keys`: hotkeys | A few keys, only while the game is in front | Works | Works, but not loot mode's key | Works, but not loot mode's key | Medium: `XGrabKey` |
+| `keys`: sending | One item copy or one chat command | Works | Works | Works | Hard: see "Open points" |
+| `keys`: any press | Closes the prices drawn over the game | Works | Missing | Works | Medium: XInput2, only while prices show |
+| `keyboard_helper` | Keeps our keys from the game where registering them doesn't | Works | Not needed | Not needed | None if `XGrabKey` is enough |
+| `clipboard` | One read after a copy, one write on a click | Works | Works | Works | Medium: X11 has no change counter |
+| `game_windows` | Our windows stay over the game and leave it the keyboard; replacement fonts | Works | Works | Works | Medium: differs between window managers |
+| `mouse` | A click outside closes the small windows | Works | Untested | Works | Medium: XInput2 |
+| `picture` | One picture of the game per key press, for Ritual and Runeshape prices | Works | Missing | Works for the Ritual prices | Medium: `XGetImage` |
 | `text_recognition` | Reads the Runeshape rewards in that picture | Works | Missing | Missing | Hard: Linux has none built in |
-| `game_log` | Finds `Client.txt` | Works | Works | Missing | Easy: the Steam folders |
-| `login` | Starts Windhover at login, only when ticked | Works | Untested | Missing | Easy: a file in `~/.config/autostart` |
+| `game_log` | Finds `Client.txt` | Works | Works | Works | Easy: the Steam folders |
+| `login` | Starts Windhover at login, only when ticked | Works | Untested | Untested | Easy: a file in `~/.config/autostart` |
 | `discord` | Talks to the Discord app on the same PC | Works | Missing | Missing | Easy: a local socket |
 | `browser_install` | Tells the browsers where the extension's helper is | Works | Missing | Missing | Easy: a file per browser |
 | `browser_host` | The running helper: finds the app, ends for an update | Works | Missing | Missing | Medium |
-| `processes` | Our helper processes end with the app and run at low priority | Works | Missing | Missing | Easy; needed for Path of Building |
-| `path_of_building` | Finds Path of Building and opens its Lua library | Works | Missing | Missing | Hard: it ships a Windows library |
+| `processes` | Our helper processes end with the app and run at low priority | Works | Missing | Works | Easy; needed for Path of Building |
+| `path_of_building` | Finds Path of Building and opens its Lua library | Works | Missing | Works | Hard: it ships a Windows library |
 | `one_copy` | Tells an installer that Windhover runs | Works | Not needed | Not needed | None before there is a package |
 | `updates` | Starts the installer of a new version | Works | Missing | Missing | Hard: needs a package first |
-| `folders` | Where an installed copy keeps its data | Works | Not needed from source | Not needed from source | Easy, with a package |
-| `desktop` | Names, tray icon, key names, the words on "What this tool reads" | Works | Works, two answers missing | Missing | Easy, and a good first one |
+| `folders` | Where an installed copy keeps its data | Works | Not needed from source | Works | Easy, with a package |
+| `desktop` | Names, tray icon, key names, the words on "What this tool reads" | Works | Works, two answers missing | Works, two answers missing | Easy, and a good first one |
 
 These are shared and have no part: only one copy runs at a time, the check for a new version (without
 an installer it opens the release's page), settings, history, price searches, the regex builders and
@@ -121,7 +121,8 @@ Notes on the table:
   where to look when the permission covers chosen apps only. When the permission is missing, it says
   so and where to give it.
 - Linux on Wayland isn't in the table. There a program can't freely register global keys, send keys
-  or place its windows, so it needs its own discussion. X11 comes first.
+  or place its windows, so it needs its own discussion. X11 comes first. In a Wayland session the hotkeys are off, and the
+  app says so.
 
 ## Linux, in small pull requests
 
@@ -169,9 +170,9 @@ macOS. Nothing was changed here, because only someone with a Mac can test it:
 
 Linux:
 
-7. **Sending keys:** `XTEST` sends to whichever window has the keyboard. `XSendEvent` can send to one
-   window, but programs may ignore such events. Does the game accept them under Proton? Typing
-   `/hideout` also needs a way that can't press a game key if the chat didn't open.
+7. **Sending keys:** `XTEST` sends to whichever window has the keyboard, so that is checked right
+   before; the game under Proton ignores `XSendEvent`. Typing `/hideout` still needs a way that can't
+   press a game key if the chat didn't open: its letters arrive as key presses.
 8. **Clipboard:** how to tell that the copy has arrived without reading the content first, and without
    listening to the clipboard the rest of the time. A hint: the XFixes extension can report that the
    clipboard has a new owner, without its content being read. Listen only while waiting for the one

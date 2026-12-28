@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import system
 from .build_file import BuildInfo
 
 POE2_ROOT = "PathOfBuilding2"
@@ -73,7 +74,11 @@ class BuildFileError(Exception):
 
 def default_builds_folder() -> Path:
     """PoB for PoE2's usual builds folder (Documents\\Path of Building (PoE2)\\Builds), or the
-    same under a OneDrive Documents folder when only that exists."""
+    same under a OneDrive Documents folder when only that exists; elsewhere where the system's part
+    says."""
+    own = system.path_of_building.builds_folder()
+    if own is not None:
+        return own
     usual = Path.home() / "Documents" / "Path of Building (PoE2)" / "Builds"
     if usual.is_dir():
         return usual

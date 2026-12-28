@@ -1,0 +1,6 @@
+#!/bin/bash
+# Starts the Linux version from its source folder.
+root=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
+export PYTHONPATH="$root/src" LD_LIBRARY_PATH="$root/.deps/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export QT_QPA_PLATFORM=xcb   # in a Wayland session too: the overlay needs X11
+exec "$root/.venv/bin/python" -m windhover "$@"
