@@ -620,6 +620,29 @@ class SetupWindowTests(UiTestCase):
         window.next.click()
         self.assertEqual(self.saved().hotkeys_off, ["loot_copy"])
 
+    def test_your_tools_names_a_hotkey_this_system_cant_do(self):
+        """1.0.19.3 (/hideout on Linux): the reason instead of the line, no key, no switch."""
+        from PySide6.QtWidgets import QLabel
+        from tests.test_hotkeys import FakeBackend
+        from windhover.ui import first_setup
+        why = "Not available here: a reason."
+        patch = mock.patch.object(FakeBackend, "not_offered", {"hideout": why}, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        app, window = self.open()
+        window.go(first_setup.TOOLS)
+        shown = [label.text() for label in window.findChildren(QLabel)]
+        self.assertIn(why, shown)
+        self.assertEqual(shown.count("Not available"), 1)
+        self.assertNotIn(first_setup.TOOL_LINES["hideout"], shown)
+        self.assertEqual(window.tool_keys["hideout"].text(), "")
+        self.assertFalse(window.tool_pills["hideout"].isVisible())
+        window.tool_pills["loot_copy"].click()
+        window.next.click()
+        saved = self.saved()
+        self.assertEqual((saved.hotkey_hideout, saved.hotkeys_off), ("F5", ["loot_copy"]))
+        self.assertIn("5 of 7 hotkeys on", window.summary.text())
+
     def test_ctrl_alt_b_is_described_the_same_everywhere(self):
         """v0.79.22 (the maintainer's words): the setup, Settings → Hotkeys, the reads page and the
         README describe Ctrl+Alt+B with its clipboard fallback."""

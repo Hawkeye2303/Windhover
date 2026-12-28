@@ -597,17 +597,19 @@ class SetupWindow(QWidget):
         self.tool_pills: dict[str, kit.OnOffPill] = {}
         self.tool_keys: dict[str, QLabel] = {}
         from ..hotkeys.bindings import ACTION_LABELS
+        not_offered = self.app.hotkeys_not_offered()   # {action: why}: no key and no switch
         for row, action in enumerate(TOOL_LINES):
             name = kit.text(ACTION_LABELS[action], "", "strong")
             key = kit.text("", "accent", "figure")
-            words = kit.text(TOOL_LINES[action], "help", "small", wrap=True)
+            words = kit.text(not_offered.get(action) or TOOL_LINES[action], "help", "small", wrap=True)
             pill = kit.OnOffPill(tip="Disabled: the app doesn't listen for this key at all; "
                                      "Settings → Hotkeys switches it back on.")
             self.tool_pills[action], self.tool_keys[action] = pill, key
             top = Qt.AlignmentFlag.AlignTop
             grid.addWidget(name, 2 * row, 0, top)
             grid.addWidget(key, 2 * row, 1, top)
-            grid.addWidget(pill, 2 * row, 2, top | Qt.AlignmentFlag.AlignRight)
+            switch = kit.text("Not available", "muted", "body") if action in not_offered else pill
+            grid.addWidget(switch, 2 * row, 2, top | Qt.AlignmentFlag.AlignRight)
             if action == "price_check":   # a price key with Alt gets a warning (1.0.0.41)
                 self.price_key_warning = kit.text("", "warn", "small", wrap=True)
                 self.price_key_warning.hide()
@@ -629,9 +631,10 @@ class SetupWindow(QWidget):
         from ..hotkeys.manager import LOOT_KEY
         keys = dict(self.app.hotkey_bindings(), loot_copy=LOOT_KEY)
         off = set(self.app.settings.hotkeys_off)
+        not_offered = self.app.hotkeys_not_offered()
         for action, pill in self.tool_pills.items():
             pill.setChecked(action not in off)
-            self.tool_keys[action].setText(keys.get(action) or "no key")
+            self.tool_keys[action].setText("" if action in not_offered else keys.get(action) or "no key")
         from ..config.settings import price_key_alt_warning
         warning = price_key_alt_warning(keys.get("price_check", ""))
         self.price_key_warning.setText(warning)
@@ -661,7 +664,8 @@ class SetupWindow(QWidget):
         names = ", ".join(s.my_characters) or "none yet"
         pob = s.resolve_pob_folder()
         log = s.resolve_client_txt()
-        off = len(set(s.hotkeys_off) & set(TOOL_LINES))   # (a removed key's name: ignored)
+        off = len({*s.hotkeys_off, *self.app.hotkeys_not_offered()}
+                  & set(TOOL_LINES))   # (a removed key's name: ignored)
         tools = (f"{len(TOOL_LINES) - off} of {len(TOOL_LINES)} hotkeys on" if off
                  else "every hotkey on")
         self.summary.setText(

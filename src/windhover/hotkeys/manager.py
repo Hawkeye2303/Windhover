@@ -58,8 +58,9 @@ one of them is hook-only: never registered with Windows (v0.51.7, module docstri
 
 
 class Backend(Protocol):
-    """What system.keys.backend() gives. Two more only where a system needs them: `listen(callback)`
-    (hotkeys/qt_bridge.py) and `hotkeys_off`, why it has no hotkeys yet."""
+    """What system.keys.backend() gives. Three more only where a system needs them: `listen(callback)`
+    (hotkeys/qt_bridge.py), `hotkeys_off`, why it has no hotkeys yet, and `not_offered`, {action: why}
+    for those it can't do safely."""
     def foreground_window(self) -> tuple[str, str] | None: ...
     def find_window(self, window_class: str, title: str) -> bool: ...
     def register_hotkey(self, hotkey_id: int, modifiers: int, vk: int) -> bool: ...
@@ -176,6 +177,11 @@ class HotkeyManager:
         self.off = getattr(backend, "hotkeys_off", "")
         """Why this system has no hotkeys (system/missing.py), "" when it has: then none is
         registered, and only the window in front is looked at."""
+        self.not_offered: dict[str, str] = dict(getattr(backend, "not_offered", {}))
+        """{action: why} this system can't do: such a hotkey doesn't exist here, so the game gets its
+        key (1.0.19.3)."""
+        bindings = {a: key for a, key in bindings.items() if a not in self.not_offered}
+        optional = {a: key for a, key in optional.items() if a not in self.not_offered}
         # hotkey id (1, 2, ...) -> (action name, key)
         self._hotkeys = {i: (action, parse_hotkey(key))
                          for i, (action, key) in enumerate(sorted(bindings.items()), start=1)}
@@ -232,6 +238,8 @@ class HotkeyManager:
         taken (and the hook told) at once, or released at once; otherwise it is taken the
         next time the game comes to the front. True if it could be taken (or it was turned
         off): a hook-only key (loot mode's Ctrl+Alt+C) needs the keyboard hook."""
+        if action in self.not_offered:
+            return not on
         ids = [i for i in self._optional if self._hotkeys[i][0] == action]
         if not ids:
             raise ValueError(f"no optional hotkey {action!r}")

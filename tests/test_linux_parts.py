@@ -16,6 +16,8 @@ from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 from windhover.hotkeys.chat import chat_command_events  # noqa: E402
 from windhover.hotkeys.clipboard import ClipboardBusy  # noqa: E402
 from windhover.hotkeys.copy import item_copy_batches  # noqa: E402
+from windhover.hotkeys.game_window import GameWindowMatcher  # noqa: E402
+from windhover.hotkeys.manager import ACTIONS, HotkeyManager  # noqa: E402
 from windhover.hotkeys.own_input import MOD_CONTROL, OWN_INPUT_MARKER  # noqa: E402
 from windhover.system.linux import (clipboard, folders, game_log, game_windows, keys, login,  # noqa: E402
                                     mouse, path_of_building, processes)
@@ -52,11 +54,6 @@ class FakeX(QObject):
 
     def keycode(self, keysym):
         return 0 if keysym in self.lacks else SHIFTED.get(keysym, keysym) & 0xFF
-
-    def typing(self, characters):
-        if self.lacks & {ord(c) for c in characters}:
-            return None
-        return {c: (self.keycode(ord(c)), ord(c) in SHIFTED) for c in characters}
 
     def has_keyboard(self, window):
         return self.has_focus == window
@@ -175,21 +172,42 @@ class KeyTests(XTest):
         sent = [c[1:] for c in self.x.calls]
         self.assertEqual(sent, [(0xE9, True), (ord("c"), True), (ord("c"), False), (0xE9, False)])
 
-    def test_a_chat_command_and_a_keyboard_without_one_of_its_keys(self):
-        events = chat_command_events("/hideout")
-        self.assertEqual(self.backend.send_inputs(events), len(events))
-        typed = "".join(chr(c[1]) for c in self.x.calls if c[2] and c[1] in range(0x20, 0x7F))
-        self.assertEqual(typed, "/hideout")
-        self.x.calls.clear()
-        self.x.lacks = {ord("/")}
-        self.assertEqual(self.backend.send_inputs(events), 0)
+    def test_a_keyboard_without_one_of_the_copys_keys(self):
+        self.x.lacks = {ord("c")}
+        press, _ = item_copy_batches(ctrl_held=False, alt_held=False)
+        self.assertEqual(self.backend.send_inputs(press), 0)
         self.assertEqual(self.x.calls, [])   # not half of it
+
+    def test_typed_text_is_never_sent(self):
+        """Its letters would be key presses in the game if the chat didn't open: not one key goes out,
+        the Enter before them neither."""
+        self.assertEqual(self.backend.send_inputs(chat_command_events("/hideout")), 0)
+        self.assertFalse(ACTIONS["hideout"](self.backend, None))
+        self.assertEqual(self.x.calls, [])
+
+    def test_the_hideout_key_is_left_to_the_game(self):
+        F5, F6 = 0xFFC2 & 0xFF, 0xFFC3 & 0xFF
+        manager = HotkeyManager(self.backend, GameWindowMatcher(frozenset({GAME[0]}), frozenset({GAME[1]})),
+                                {"hideout": "F5", "exchange": "F6"})
+        manager.update_focus()
+        taken = {c[1] for c in self.x.calls if c[0] == "grab"}
+        self.assertEqual(taken, {F6})
+        self.assertEqual(manager.error, "")
+        self.x.calls.clear()
+        self.x.key_pressed.emit(F5, 0)       # even if it came: no action
+        self.assertEqual([c for c in self.x.calls if c[0] == "key" and c[2]], [])
+        self.assertIn("Linux", manager.not_offered["hideout"])
+
+    def test_only_linux_leaves_an_action_out(self):
+        for name in ("windows", "macos"):
+            source = Path(keys.__file__).parents[1] / name / "keys.py"
+            self.assertNotIn("not_offered", source.read_text(encoding="utf-8"), name)
+        self.assertEqual(set(keys.X11Backend.not_offered), {"hideout"})
 
     def test_nothing_is_sent_when_another_window_has_the_keyboard(self):
         press, release = item_copy_batches(ctrl_held=False, alt_held=False)
         self.x.has_focus = 8
         self.assertEqual(self.backend.send_inputs(press), 0)
-        self.assertEqual(self.backend.send_inputs(chat_command_events("/hideout")), 0)
         self.assertEqual(self.x.calls, [])
         self.backend.send_inputs(release)   # what we hold is always let go
         self.assertEqual(self.x.calls, [("key", 0xE9, False), ("key", 0xE3, False)])
@@ -233,46 +251,35 @@ class PressTests(XTest):
 
 
 class LayoutTests(XTest):
-    """x11.X11.typing and .keycode with two layouts: {key: (plain, with Shift)}."""
-    US = {38: "aA", 24: "qQ", 61: "/?", 54: "cC"}
-    FR = {38: "qQ", 24: "aA", 60: ":/", 54: "cC"}
-    RU = {38: "\u0444\u0424", 54: "\u0441\u0421"}
+    """x11.X11.keycode and .keysym with several layouts: {key: its letter}."""
+    US = {38: "a", 24: "q", 54: "c"}
+    FR = {38: "q", 24: "a", 54: "c"}
+    RU = {38: "\u0444", 54: "\u0441"}
 
     def setUp(self):
         super().setUp()
         x = self.x = x11.X11.__new__(x11.X11)
         QObject.__init__(x)
-        self.active, self.held = 0, 0
+        self.active = 0
         layouts = (self.US, self.FR, self.RU)
 
         def symbol(code, layout, modifiers):
-            upper = bool(modifiers & x11.SHIFT) != bool(modifiers & x11.LOCK and code != 61)
-            pair = layouts[layout].get(code)
-            return (0x6000000 if layout == 2 else 0) + ord(pair[upper]) if pair else 0
-        x._layout = lambda: (self.active, self.held)
+            letter = layouts[layout].get(code)
+            return (0x6000000 if layout == 2 else 0) + ord(letter) if letter else 0
+        x._layout = lambda: self.active
         x._symbol = symbol
         x._keycodes = lambda: range(8, 80)
         x.x = lambda name, keysym: {ord("c"): 54}.get(keysym, 0)   # XKeysymToKeycode: any layout
 
-    def test_the_active_layout_types(self):
-        self.assertEqual(self.x.typing("/a"), {"/": (61, False), "a": (38, False)})
+    def test_a_key_is_the_active_layouts(self):
+        self.assertEqual(self.x.keycode(ord("a")), 38)
         self.active = 1
-        self.assertEqual(self.x.typing("/a"), {"/": (60, True), "a": (24, False)})
         self.assertEqual(self.x.keycode(ord("a")), 24)
         self.assertEqual(self.x.keysym(24), ord("a"))
 
-    def test_what_it_cant_type(self):
+    def test_the_copys_c_key_without_a_c_in_the_layout(self):
         self.active = 2
-        self.assertIsNone(self.x.typing("a"))
-        self.assertEqual(self.x.keycode(ord("c")), 54)   # the copy's C key is still there
-
-    def test_locks_and_held_keys(self):
-        self.held = x11.LOCK
-        self.assertEqual(self.x.typing("a"), {"a": (38, True)})
-        self.held = x11.SHIFT
-        self.assertIsNone(self.x.typing("a"))
-        self.held = x11.CONTROL
-        self.assertIsNone(self.x.typing("a"))
+        self.assertEqual(self.x.keycode(ord("c")), 54)
 
 
 class FocusTests(XTest):
@@ -469,9 +476,9 @@ class PlaceTests(unittest.TestCase):
         self.assertEqual(folders.app_data({}), Path.home() / ".local" / "share")
 
     def test_lua_library(self):
-        (self.home / "libluajit-5.1.so.2").touch()
-        self.assertEqual(path_of_building.lua_library({"LD_LIBRARY_PATH": f"/none:{self.home}"}),
-                         str(self.home / "libluajit-5.1.so.2"))
+        there = Path("/b/libluajit-5.1.so.2")   # made up: a Windows path has a ":" of its own
+        with mock.patch.object(path_of_building.Path, "is_file", lambda path: path == there):
+            self.assertEqual(path_of_building.lua_library({"LD_LIBRARY_PATH": "/none:/b"}), str(there))
         self.assertEqual(path_of_building.lua_library({"WINDHOVER_LUAJIT": "/x/lua.so"}), "/x/lua.so")
 
 

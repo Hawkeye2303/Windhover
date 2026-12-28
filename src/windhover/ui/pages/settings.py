@@ -254,6 +254,15 @@ class _KeyGrid(QWidget):
         self.cells.append(cell)
         self.pills.append(pill or QWidget())
 
+    def not_available(self, pill: QWidget, why: str) -> None:
+        """The row of `pill` is for a hotkey this system can't do (before `place`): its key greyed,
+        the reason in the hint's place and no switch."""
+        i = self.pills.index(pill)
+        _label, edit, words = self.rows[i]
+        edit.setEnabled(False)
+        words.setText(why)
+        self.pills[i] = kit.text("Not available", "muted", "body")
+
     def place(self, wide: bool) -> None:
         if wide == self.wide:
             return
@@ -600,6 +609,8 @@ class SettingsPage(QWidget):
                  "the ones most traded by value, from GGG's hourly exchange data (downloads the latest "
                  "hour on the press if it isn't saved yet). Sends nothing to the game. Press "
                  "again to close.", pills["exchange"])
+        for action, why in self.app.hotkeys_not_offered().items():
+            keys.not_available(pills[action], why)
         self.key_grid = keys
         self.hotkey_state = kit.text("", "muted", "small", wrap=True)
         s.add(_hint("Active only while Path of Exile 2 is the window in front. Click a field "
@@ -1423,6 +1434,8 @@ class SettingsPage(QWidget):
 
     def save(self) -> bool:
         keys = {action: self.hotkey_text(edit) for action, edit in self._key_edits().items()}
+        saved = self._saved_keys()
+        keys.update({a: saved[a] for a in self.app.hotkeys_not_offered() if a in saved})
         off = self._hotkeys_off()
         for action, key in keys.items():
             problem = self.app.check_hotkey(action, key, keys, enabled=action not in off)

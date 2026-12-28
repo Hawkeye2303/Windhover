@@ -571,6 +571,14 @@ class OverlayApp:
         off = set(s.hotkeys_off)
         return {a: k for a, k in self.hotkey_bindings(s).items() if k and a not in off}
 
+    def hotkeys_not_offered(self) -> dict[str, str]:
+        """{action: why} of the hotkeys this system can't do safely (the keys part's `not_offered`):
+        their saved keys stay as they are and aren't used (1.0.19.3)."""
+        try:
+            return dict(getattr(self._backend(), "not_offered", {}))
+        except OSError:   # no hotkeys at all: `hotkey_error` says why
+            return {}
+
     def loot_key_enabled(self, settings: Settings | None = None) -> bool:
         return "loot_copy" not in (settings or self.settings).hotkeys_off
 
@@ -580,8 +588,12 @@ class OverlayApp:
         `bindings`: all actions' keys as they would be saved (default: the current ones).
         `enabled` False (a Disabled pill): the key is kept but never registered, so another
         app holding it is no problem; the tool's own rules still apply."""
+        not_offered = self.hotkeys_not_offered()
+        if action in not_offered:
+            return None
         bindings = bindings if bindings is not None else self.hotkey_bindings()
-        problem = check_binding(text, action, bindings)
+        problem = check_binding(text, action, {a: key for a, key in bindings.items()
+                                               if a not in not_offered})
         if problem or not text or not enabled:
             return problem
         if self.hotkeys is not None:

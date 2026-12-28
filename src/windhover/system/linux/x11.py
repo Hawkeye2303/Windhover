@@ -356,11 +356,11 @@ class X11(QObject):
 
     # ---- keys ----
 
-    def _layout(self) -> tuple[int, int]:
-        """(the active layout's number, the modifiers and locks that are on now)."""
-        state = ctypes.create_string_buffer(32)   # XkbStateRec: byte 0 the group, byte 6 the modifiers
+    def _layout(self) -> int:
+        """The active layout's number."""
+        state = ctypes.create_string_buffer(32)   # XkbStateRec: byte 0 is the group
         self.x("XkbGetState", _CORE_KEYBOARD, state)
-        return state.raw[0], state.raw[6]
+        return state.raw[0]
 
     def _symbol(self, keycode: int, layout: int, modifiers: int) -> int:
         """What a program makes of that key with these modifiers. 0: nothing."""
@@ -376,26 +376,12 @@ class X11(QObject):
     def keycode(self, keysym: int) -> int:
         """The key that has it in the active layout, else in another one (a Cyrillic layout has no C,
         but the key is still the C key). 0: this keyboard doesn't have it."""
-        layout, _ = self._layout()
+        layout = self._layout()
         return next((code for code in self._keycodes() if self._symbol(code, layout, 0) == keysym),
                     0) or self.x("XKeysymToKeycode", keysym)
 
     def keysym(self, keycode: int) -> int:
-        return self._symbol(keycode, self._layout()[0], 0)
-
-    def typing(self, characters: str) -> dict[str, tuple[int, bool]] | None:
-        """{character: (its key, whether Shift must be pressed for it)} in the active layout, with
-        the locks and modifiers as they are now. None when one of them (ASCII) can't be typed."""
-        layout, held = self._layout()
-        if held & ~(SHIFT | LOCK | NUM_LOCK):
-            return None   # with Ctrl or Alt held it would be a shortcut
-        keys: dict[str, tuple[int, bool]] = {}
-        for shift in (False,) if held & SHIFT else (False, True):
-            for code in self._keycodes():
-                symbol = self._symbol(code, layout, held | SHIFT * shift)
-                if symbol < 0x7F and chr(symbol) in characters:   # an ASCII keysym: its own number
-                    keys.setdefault(chr(symbol), (code, shift))
-        return keys if len(keys) == len(set(characters)) else None
+        return self._symbol(keycode, self._layout(), 0)
 
     def grab(self, keycode: int, modifiers: int) -> bool:
         """Takes one combination from every program; False if another one has it."""

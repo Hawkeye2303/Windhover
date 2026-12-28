@@ -67,7 +67,8 @@ If a part really needs a new package, open an issue first: "New issue" has a for
 
 The part `keys` can grow in steps. `missing.NoKeys` is a complete stand-in you can start from: with
 only `foreground_window` and `find_window` the app already knows whether the game is open and in
-front.
+front. An action your system can't do safely goes into the backend's `not_offered`, with the reason:
+its key is then left to the game, and Settings and the first setup show the reason.
 
 ## What works where
 
@@ -81,7 +82,7 @@ front.
 |---|---|---|---|---|---|
 | `keys`: game window | Is the game open, and is it in front? | Works | Works | Works | Easy: `_NET_ACTIVE_WINDOW` and the window's class |
 | `keys`: hotkeys | A few keys, only while the game is in front | Works | Works, but not loot mode's key | Works, but not loot mode's key | Medium: `XGrabKey` |
-| `keys`: sending | One item copy or one chat command | Works | Works | Works | Hard: see "Open points" |
+| `keys`: sending | One item copy or one chat command | Works | Works | Works for the item copy; `/hideout` is off | Hard: see "Open points" |
 | `keys`: any press | Closes the prices drawn over the game | Works | Missing | Works | Medium: XInput2, only while prices show |
 | `keyboard_helper` | Keeps our keys from the game where registering them doesn't | Works | Not needed | Not needed | None if `XGrabKey` is enough |
 | `clipboard` | One read after a copy, one write on a click | Works | Works | Works | Medium: X11 has no change counter |
@@ -134,7 +135,8 @@ Each step is useful by itself and can be merged by itself.
 3. **`game_windows`.** The overlay stays on top and leaves the keyboard to the game. Fonts too.
 4. **`clipboard`.** First the write (the regex wheel's click), then the one read after a copy.
 5. **`keys`: hotkeys.** The ones that send nothing to the game: overlay, regex wheel, exchange.
-6. **`keys`: sending.** The item copy, and with it price checks. Then `/hideout`.
+6. **`keys`: sending.** The item copy, and with it price checks. `/hideout` stays off until open point 7
+   is solved.
 7. **`mouse`.** A click outside closes the small windows.
 8. **`login` and `discord`.** Two short ones, in any order.
 9. **`picture`** and "any press closes the prices". This gives the Ritual prices.
@@ -171,8 +173,11 @@ macOS. Nothing was changed here, because only someone with a Mac can test it:
 Linux:
 
 7. **Sending keys:** `XTEST` sends to whichever window has the keyboard, so that is checked right
-   before; the game under Proton ignores `XSendEvent`. Typing `/hideout` still needs a way that can't
-   press a game key if the chat didn't open: its letters arrive as key presses.
+   before; the game under Proton ignores `XSendEvent`. **`/hideout` is off on Linux:** its letters arrive as
+   key presses, so if the chat didn't open, one press could do several things in the game. It needs a
+   way that can't press a game key. Pasting isn't one: the tool never pastes ([rules.md](rules.md)).
+   Until then the Linux part offers no `/hideout`, refuses to send typed text, and leaves the key to the
+   game.
 8. **Clipboard:** how to tell that the copy has arrived without reading the content first, and without
    listening to the clipboard the rest of the time. A hint: the XFixes extension can report that the
    clipboard has a new owner, without its content being read. Listen only while waiting for the one

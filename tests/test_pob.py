@@ -1249,7 +1249,7 @@ class PobFolderTests(unittest.TestCase):
         return folder
 
     def test_folder_check(self):
-        if system_fakes.system.path_of_building.missing:   # its answer: NoPathOfBuildingTests
+        if system_fakes.system.path_of_building.LUA_LIBRARY != "lua51.dll":   # `make`'s; none: NoPathOfBuildingTests
             system_fakes.use(self, path_of_building=SimpleNamespace(LUA_LIBRARY="lua51.dll"))
         folder = self.make()
         self.assertEqual(check_pob_folder(folder), "")

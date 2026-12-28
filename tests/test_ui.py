@@ -2872,6 +2872,37 @@ class MainWindowTests(UiTestCase):
         registered = {(m & ~MOD_NOREPEAT, v) for m, v in self.backend.registered.values()}
         self.assertIn((0, 0x74), registered)
 
+    def test_a_hotkey_this_system_cant_do_is_shown_as_such_and_its_key_kept(self):
+        """1.0.19.3 (/hideout on Linux): the keys part's `not_offered` names it and why."""
+        from unittest import mock
+        from tests.test_hotkeys import GAME, FakeBackend
+        from windhover.ui.pages.settings import HOTKEYS
+        why = "Not available here: a reason."
+        patch = mock.patch.object(FakeBackend, "not_offered", {"hideout": why}, create=True)
+        patch.start()
+        self.addCleanup(patch.stop)
+        app, w = self.open("Settings")
+        page = w.settings_page
+        row = page.key_grid.rows[0]
+        self.assertEqual((row[0].text(), row[1], row[2].text()), ("Go to hideout", page.hideout_key, why))
+        self.assertFalse(page.hideout_key.isEnabled())
+        self.assertEqual(page.hotkey_text(), "F5")
+        self.assertEqual(page.key_grid.pills[0].text(), "Not available")
+        self.assertTrue(page.key_grid.pills[0].isVisibleTo(page.key_grid))
+        self.assertFalse(page.key_pills["hideout"].isVisible())
+        self.assertNotIn(HOTKEYS, page.unsaved_sections())
+        page.exchange_key.setKeySequence(typed("F5"))      # free for another one
+        self.assertTrue(page.save(), page.message.text())
+        saved = self.saved()
+        self.assertEqual((saved.hotkey_hideout, saved.hotkey_exchange, saved.hotkeys_off), ("F5", "F5", []))
+        self.assertNotIn(HOTKEYS, page.unsaved_sections())
+        self.backend.window = GAME
+        app.hotkeys.manager.update_focus()
+        self.assertEqual([v for _, v in self.backend.registered.values()].count(0x74), 1)
+        self.assertNotIn("hideout", app.hotkeys.manager.hook_keys())
+        self.assertFalse(app.hotkeys.manager.on_hook_hit("hideout"))
+        self.assertEqual(self.backend.sent, [])
+
     def test_every_hotkey_disabled_leaves_no_hotkey_at_all(self):
         from tests.test_hotkeys import GAME
         app, w = self.open("Settings")

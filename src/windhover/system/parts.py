@@ -35,7 +35,9 @@ class keys(Protocol):
         yet says why in its `hotkeys_off` and still tells which window is in front. Optional:
         `send_refused`, the sentence shown when the system blocked the keys (a missing
         permission); `nothing_copied_hint()`, what else than "no item" a copy that brought
-        nothing can mean here, or "" (only shown where there is no `picture` part); a
+        nothing can mean here, or "" (only shown where there is no `picture` part);
+        `not_offered`, {action of hotkeys/manager.py: a sentence that says why} for what this system
+        can't do safely: its key is left to the game, and Settings and the setup show the sentence; a
         `press_window(listen, unlisten)`, for closing the Runeshape prices at the next press:
         open(send, button) sends [(Windows key code, down, extra), or None for a mouse button]
         from any thread, close() ends it, and it runs only in between (ui/press_watch.py)."""
