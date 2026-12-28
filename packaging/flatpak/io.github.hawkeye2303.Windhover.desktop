@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Windhover
+Comment=Price checks and build comparison for Path of Exile 2
+Exec=windhover
+Icon=io.github.hawkeye2303.Windhover
+StartupWMClass=Windhover
+Categories=Game;Utility;

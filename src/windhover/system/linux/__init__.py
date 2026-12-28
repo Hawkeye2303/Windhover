@@ -1,3 +1,15 @@
-"""Linux' parts, by name (../parts.py). None yet: the app starts, and every feature that needs
-one is off. docs/porting.md says where to begin."""
-PARTS: dict[str, str] = {}
+"""Linux' parts, by name (../parts.py): this folder's module for each. For X11 sessions; what isn't
+here is off. docs/porting.md says what is missing."""
+PARTS: dict[str, str] = {
+    "clipboard": "clipboard",
+    "keys": "keys",
+    "game_windows": "game_windows",
+    "mouse": "mouse",
+    "picture": "picture",
+    "game_log": "game_log",
+    "login": "login",
+    "processes": "processes",
+    "path_of_building": "path_of_building",
+    "folders": "folders",
+    "desktop": "desktop",
+}

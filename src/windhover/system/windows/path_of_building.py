@@ -6,11 +6,16 @@ from pathlib import Path
 
 LUA_LIBRARY = "lua51.dll"
 LUA_MODULES = "?.dll"
+LUA_SETUP = ""
 
 
 def default_folder() -> Path | None:
     appdata = os.environ.get("APPDATA")
     return Path(appdata) / "Path of Building Community (PoE2)" if appdata else None
+
+
+def builds_folder() -> None:
+    return None   # in Documents
 
 
 def open_lua(folder: Path) -> ctypes.CDLL:

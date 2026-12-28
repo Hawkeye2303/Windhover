@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.hawkeye2303.Windhover</id>
+  <name>Windhover</name>
+  <summary>Overlay for Path of Exile 2</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <description>
+    <p>Price checks, currency exchange, build comparison with Path of Building and a map
+    overlay, each from a key press. This product isn't affiliated with or endorsed by Grinding
+    Gear Games in any way.</p>
+  </description>
+  <launchable type="desktop-id">io.github.hawkeye2303.Windhover.desktop</launchable>
+  <url type="homepage">https://github.com/Hawkeye2303/Windhover</url>
+  <content_rating type="oars-1.1"/>
+</component>

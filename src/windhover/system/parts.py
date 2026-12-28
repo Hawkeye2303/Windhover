@@ -257,8 +257,15 @@ class path_of_building(Protocol):
     LUA_MODULES: str
     """How the files of its compiled Lua modules are named there ("?" for the module)."""
 
+    LUA_SETUP: str
+    """Lua code run first, for what its own program has built in and `open_lua`'s library lacks;
+    "" for nothing."""
+
     def default_folder(self):
         """Where its installer puts it (a Path), whether or not it exists; None: unknown."""
+
+    def builds_folder(self):
+        """Where it keeps the player's builds (a Path); None: in the Documents folder."""
 
     def open_lua(self, folder):
         """The library, opened with ctypes (LuaJIT 2.1, the C interface of Lua 5.1)."""
@@ -277,6 +284,10 @@ class folders(Protocol):
     """Where an installed copy of the app keeps its data. From the source everything stays in the
     project's own folder. Loaded at every start, so it must be quick. A system without it gets the
     usual ~/.local/share."""
+
+    def packaged(self) -> bool:
+        """This copy was installed as a package that isn't the installer's exe and can't write into
+        its own folder (a Flatpak): its data goes to `app_data` too."""
 
     def app_data(self, environ):
         """The folder (a Path) in which the app's own folder is made. `environ`: os.environ, or

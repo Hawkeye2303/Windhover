@@ -95,13 +95,12 @@ class MacWindowTests(unittest.TestCase):
         self.assertEqual(self.sent, {})
 
     def test_every_in_game_window_is_set_up(self):
-        """A new window shown without activating must call over_the_game too (the Runeshape
-        prices don't exist on macOS yet)."""
+        """A new window shown without activating must call over_the_game too."""
         for path in UI.glob("*.py"):
             text = path.read_text(encoding="utf-8")
             shown = len(re.findall(r"setAttribute\(Qt\.WidgetAttribute\.WA_ShowWithoutActivating\)",
                                    text))
-            if shown and path.name != "runeshape.py":
+            if shown:
                 self.assertEqual(len(re.findall(r"^ +game_windows\.over_the_game\(", text, re.M)), shown, path)
 
 

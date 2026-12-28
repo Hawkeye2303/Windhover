@@ -32,6 +32,8 @@ def start_pob(folder: Path):
     host.run(f'package.path = "{root}/lua/?.lua;{root}/lua/?/init.lua;" .. package.path\n'
              f'package.cpath = "{root}/{system.path_of_building.LUA_MODULES};" .. package.cpath',
              "paths")
+    if system.path_of_building.LUA_SETUP:
+        host.run(system.path_of_building.LUA_SETUP, "setup")
     host.run_file(LUA_DIR / "headless.lua")
     bridge = (LUA_DIR / "bridge.lua").as_posix().replace('"', '\\"')
     host.run(f'local b = dofile("{bridge}")\n'

@@ -37,6 +37,7 @@ from ..runeshape.rewards import EXCHANGE, Catalogue, Settings
 from ..runeshape.strip import strip_check
 from ..runeshape.value import (BAD, GOOD, WARN, Quote, RowValue, Rules, mark_best, priced,
                                unpriced)
+from ..system import game_windows
 from .widgets import Label
 
 log = logging.getLogger("windhover.runeshape")
@@ -190,6 +191,7 @@ class RuneshapeLabels(QWidget):
                          | Qt.WindowType.WindowTransparentForInput)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        game_windows.over_the_game(self)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.theme = themes.get(theme_key, themes.DEFAULT_INGAME)
@@ -432,6 +434,7 @@ class _RowTip(Label):
                          | Qt.WindowType.WindowDoesNotAcceptFocus
                          | Qt.WindowType.WindowTransparentForInput)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        game_windows.over_the_game(self)
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setWordWrap(True)
         self.setTextFormat(Qt.TextFormat.PlainText)
