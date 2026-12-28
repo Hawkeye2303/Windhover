@@ -434,7 +434,7 @@ class OverlayTests(UiTestCase):
         w = OverlayWindow("violet")
         self.addCleanup(w.deleteLater)
         w.show()
-        for key in ("gold", "blue", "violet", "breach"):
+        for key in ("gold", "blue", "violet", "breach", "cyberpunk"):
             w.set_theme(key)
             for view in views:
                 w.show_view(view)
@@ -1746,7 +1746,7 @@ class PriceResultsLayoutTests(UiTestCase):
         from PySide6.QtGui import QFontMetrics
         from windhover.ui import price_window
         self.assertGreater(price_window.ROW_GAP, 1)
-        for key in ("gold", "blue", "violet", "breach"):
+        for key in ("gold", "blue", "violet", "breach", "cyberpunk"):
             w = self.window("rare_gloves")
             w.set_theme(key)
             w.show()
@@ -1820,7 +1820,7 @@ class PriceResultsLayoutTests(UiTestCase):
                 result = json.loads(done.stdout.strip().splitlines()[-1])
                 self.assertGreaterEqual(result["rows"], 9)
                 limit = (1080 - 48) / float(factor) - 40   # PriceWindow._fit keeps 40 px
-                for key in ("gold", "blue", "violet", "breach"):
+                for key in ("gold", "blue", "violet", "breach", "cyberpunk"):
                     with self.subTest(factor=factor, theme=key):
                         found = result[key]
                         self.assertLessEqual(found["content"], limit)
@@ -3253,7 +3253,7 @@ class MainWindowTests(UiTestCase):
         self._store_earlier_runs(2)
         app, w = self.open("Runs")
         page = w.runs_page
-        for key in ("gold", "blue", "violet", "breach"):
+        for key in ("gold", "blue", "violet", "breach", "cyberpunk"):
             app.set_theme("main", key)
             self.qt.processEvents()
             head = page.table.horizontalHeader()

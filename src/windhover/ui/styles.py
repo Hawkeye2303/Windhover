@@ -27,12 +27,21 @@ def main_qss(t: Theme) -> str:
                       _legacy(t)))
 
 
+def _kpi(t: Theme) -> str:
+    """Cyberpunk's big numbers in their own colours, every other tile's in the second."""
+    if not t.kpi_inks:
+        return ""
+    return (f'QLabel[fontRole="kpi"] {{ color: {t.kpi_inks[0]}; }}\n'
+            f'QLabel[fontRole="kpi"][odd="true"] {{ color: {t.kpi_inks[1]}; }}')
+
+
 def _base(t: Theme) -> str:
     return f"""
 QWidget#mainRoot {{ background: {t.bg}; }}
 QStackedWidget#pageArea {{ background: transparent; }}
 QWidget {{ color: {t.text}; }}
 QLabel {{ color: {t.text}; background: transparent; }}
+{_kpi(t)}
 QLabel[role="muted"] {{ color: {t.muted}; }}
 QLabel[role="help"] {{ color: {t.help}; }}
 QLabel[role="accent"] {{ color: {t.accent_hi}; }}
@@ -86,12 +95,13 @@ QFrame#navStatus {{ background: transparent; }}
 
 
 def _panels(t: Theme) -> str:
+    surface = rgba(t.surface, t.surface_alpha) if t.surface_alpha < 1 else t.surface
     panel = {"open": "background: transparent; border: none;",
-             "card": f"background: {t.surface}; border: none; border-radius: {t.radius}px;",
+             "card": f"background: {surface}; border: none; border-radius: {t.radius}px;",
              "plate": "background: transparent; border: none;"}[t.panel]
     card = {"open": f"background: {t.surface}; border: 1px solid {t.line}; "
                     f"border-radius: {t.radius}px;",
-            "card": f"background: {t.surface}; border: none; border-radius: {t.radius}px;",
+            "card": f"background: {surface}; border: none; border-radius: {t.radius}px;",
             "plate": "background: transparent; border: none;"}[t.panel]
     return f"""
 QFrame[role="panel"] {{ {panel} }}

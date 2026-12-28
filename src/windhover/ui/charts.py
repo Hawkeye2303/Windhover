@@ -120,6 +120,10 @@ class ShareBar(Chart):
     def draw(self, p, t, data) -> None:
         part, whole = data
         w, h = self.width(), self.height()
+        if t.cyber and whole > 0:
+            from . import cyber
+            cyber.paint_share(p, w, h, t, min(1.0, part / whole))
+            return
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(QColor(t.raised))
         p.drawRoundedRect(QRectF(0, 0, w, h), h / 2, h / 2)
@@ -288,6 +292,9 @@ class MapTimesChart(Chart):
                 p.setPen(QPen(QColor(t.graphic), 1.2))
                 p.setBrush(Qt.BrushStyle.NoBrush)
                 p.drawPath(path)
+            elif t.cyber:
+                from . import cyber
+                cyber.paint_bar(p, r, t, bool(data.median) and s > data.median)
             elif t.chart_gradient:
                 g = QLinearGradient(0, r.top(), 0, r.bottom())
                 g.setColorAt(0, QColor(themes.mix(t.series, t.accent_hi, 0.25)))

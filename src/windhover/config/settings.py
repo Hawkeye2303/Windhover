@@ -14,7 +14,7 @@ DEFAULT_CONTACT = PROFILE_CONTACT
 """The User-Agent's contact until the user sets another: the repository owner's GitHub
 profile (v0.71.2, the maintainer's prompt of 2026-12-10; the repository's issues page from v0.61.1
 to v0.71.1, which no one else could open while the repository was private)."""
-THEME_KEYS = ("gold", "blue", "violet", "yule", "breach")
+THEME_KEYS = ("gold", "blue", "violet", "yule", "breach", "cyberpunk")
 """The looks of Settings > Appearance (ui/themes.py; config has no Qt, so the keys are here)."""
 
 # Usual Client.txt locations (Steam and standalone). Only checked for existence.
@@ -543,10 +543,10 @@ class Settings:
     active in the PoB file. Ours only: applied in memory, never written to the PoB file."""
 
     theme_main: str = "gold"
-    """Settings > Appearance "Main window": gold, blue, violet, yule or breach (ui/themes.py,
+    """Settings > Appearance "Main window": gold, blue, violet, yule, breach or cyberpunk (ui/themes.py,
     v0.33.0; yule since 1.0.0.44, breach since 1.0.9.5)."""
     theme_ingame: str = "gold"
-    """Settings > Appearance "In-game windows": the same five."""
+    """Settings > Appearance "In-game windows": the same six."""
     reduce_motion: bool = False
     """Settings > Appearance "Reduce motion" (1.0.9.5): every theme animation off: Yule's
     snowfall and twinkling and Breach's opening and search glow; each is drawn still, in its

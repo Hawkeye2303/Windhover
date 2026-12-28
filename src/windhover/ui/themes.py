@@ -1,4 +1,4 @@
-"""The five looks: Gold, Blue, Violet, the Christmas theme Yule and Breach (docs/ui.md).
+"""The six looks: Gold, Blue, Violet, the Christmas theme Yule, Breach and Cyberpunk (docs/ui.md).
 
 A theme is a set of tokens: colours, fonts, spacing details, the panel style, control shapes,
 the chart style and the kind of menu. It never decides what is on a page or where: every page
@@ -14,6 +14,7 @@ panel surface. Green and red are only used for good and bad.
 """
 from dataclasses import dataclass, field, replace
 from functools import lru_cache
+from pathlib import Path
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QPalette
 
@@ -36,7 +37,8 @@ class FontSpec:
 
 @dataclass(frozen=True)
 class Theme:
-    key: str                      # settings value: "gold", "blue", "violet", "yule", "breach"
+    key: str                      # settings value: "gold", "blue", "violet", "yule", "breach",
+                                  # "cyberpunk"
     name: str                     # shown in Settings > Appearance
     blurb: str
     # ---- surfaces ----
@@ -126,6 +128,11 @@ class Theme:
                                   # the stone border above the first line
     title_indent: int = 0         # the price window's title starts this far right: room for
                                   # the top left corner's chitin
+    # ---- Cyberpunk (ui/cyber.py); off in the other themes ----
+    cyber: bool = False           # ui/cyber.py paints the frames, cards, menu edge and bars
+    second: str = ""              # its second colour: edges, maps slower than the median
+    surface_alpha: float = 1.0    # the cards let this much less of the backdrop through
+    kpi_inks: tuple[str, ...] = ()   # the number tiles' figures, in turn (() = the text's)
 
     @property
     def graphic(self) -> str:
@@ -317,7 +324,29 @@ BREACH = Theme(
     frame_art="stone", stone_light="#262528", voice=True, frame_top=13, title_indent=28,
 )
 
-THEMES: dict[str, Theme] = {t.key: t for t in (GOLD, BLUE, VIOLET, YULE, BREACH)}
+_CHAKRA = ("Chakra Petch",) + _UI
+CYBERPUNK = Theme(
+    key="cyberpunk", name="Cyberpunk", blurb="Cyan and magenta light, cut corners, a grid behind.",
+    # the colours of cyberdream.nvim (THIRD_PARTY_NOTICES.md), on a darker ground
+    bg="#070a12", nav_bg="#05070d", surface="#0e1521", raised="#182434", well="#05070d",
+    line="#22364c", edge="#35597a",
+    text="#ffffff", muted="#b4c6dc", help="#9db1c9", disabled="#5f7186",
+    accent="#5ef1ff", accent_hi="#5ef1ff", accent_dim="#17505c", on_accent="#061018",
+    accent_hover="#a6f7ff",
+    good="#5eff6c", bad="#ff7768", warn="#f1ff5e",
+    fonts=_fonts(_CHAKRA, _CHAKRA, _CHAKRA, _MONO, figure_weight=600, title_px=26,
+                 title_weight=700, heading=FontSpec(_CHAKRA, 13, 600), kpi_px=34, item_px=20)
+    | {"small": FontSpec(_CHAKRA, 12, 500)},
+    radius=0, radius_control=0, radius_chip=0, panel="card", nav="rail", tabs="underline",
+    series="#5ef1ff", second="#ff5ef1", cyber=True, surface_alpha=0.88,
+    kpi_inks=("#5ef1ff", "#ff7af4"),
+    time_colors={"maps": "#5ef1ff", "league": "#ff5ef1", "hideout": "#5ea1ff",
+                 "campaign": "#bd5eff"},
+    not_playing="#6f8097", pattern_ink="#33445a",
+    panel_fill="#080c14", logo_ink="#00707a",
+)
+
+THEMES: dict[str, Theme] = {t.key: t for t in (GOLD, BLUE, VIOLET, YULE, BREACH, CYBERPUNK)}
 DEFAULT_MAIN = "gold"     # v0.79.13: Gold for both (blue and violet before); config/settings.py too
 DEFAULT_INGAME = "gold"
 LEGACY = GOLD
@@ -355,8 +384,25 @@ def theme_of(widget) -> Theme:
 
 # ---- fonts ------------------------------------------------------------------------------
 
+FONT_FILES = Path(__file__).with_name("assets") / "fonts"
+BUNDLED = {
+    "Chakra Petch": ("ChakraPetch-Regular", "ChakraPetch-Medium",
+                     "ChakraPetch-SemiBold", "ChakraPetch-Bold"),
+}
+"""Cyberpunk's font, in the app's own folder (THIRD_PARTY_NOTICES.md): read when a theme
+first asks for one, never installed on the PC."""
+
+
+@lru_cache(maxsize=None)
+def _load_bundled(family: str) -> None:
+    for name in BUNDLED.get(family, ()):
+        QFontDatabase.addApplicationFont(str(FONT_FILES / f"{name}.ttf"))
+
+
 @lru_cache(maxsize=None)
 def _family(families: tuple[str, ...]) -> str:
+    for family in families:
+        _load_bundled(family)
     installed = set(QFontDatabase.families())
     return next((f for f in families if f in installed), families[-1])
 

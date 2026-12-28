@@ -108,6 +108,13 @@ class _FontRoles(QObject):
                 font = role_font(obj, role)
                 if obj.font() != font:
                     obj.setFont(font)
+        elif event.type() == QEvent.Type.Paint and isinstance(obj, QLabel):
+            t = theme_of(obj)
+            if t.cyber:   # Cyberpunk: light under titles and big numbers
+                from . import cyber
+                role = obj.property("fontRole")
+                if role in cyber.GLOWING:
+                    cyber.paint_text_glow(obj, t, role)
         return False
 
 
@@ -302,6 +309,9 @@ def paint_panel(widget: QWidget, p: QPainter, t: Theme, ornaments: bool = False)
     if t.frame_art == "stone":   # Breach (1.0.9.5): the card's stone edge
         from . import breach
         breach.paint_card_edge(widget, p, t)
+    elif t.cyber:
+        from . import cyber
+        cyber.paint_card(widget, p, t)
     elif t.panel == "plate":
         paint_sized(widget, p, f"plate:{t.key}", lambda q, w, h: paint_plate(q, w, h, t))
     elif ornaments and t.header_rule:   # the bordered cards of the older pages (Gold)
@@ -1317,6 +1327,9 @@ class ThemePreview(Themed, QAbstractButton):
         nav = {"sidebar": QRectF(0, 0, 34, h), "rail": QRectF(0, 0, 14, h),
                "topbar": QRectF(0, 0, w, 13)}.get(t.nav, QRectF(0, 0, 14, h))
         p.fillRect(nav, QColor(t.nav_bg))
+        if t.cyber:
+            from . import cyber
+            cyber.paint_preview_back(p, w, h, t, nav)
         if t.frame_art == "stone":   # Breach: the menu's darker stone
             from . import breach
             p.fillRect(nav, breach.tile_brush("stone"))
@@ -1372,7 +1385,10 @@ class ThemePreview(Themed, QAbstractButton):
 
     @staticmethod
     def _panel(p: QPainter, t: Theme, r: QRectF) -> None:
-        if t.panel == "open":          # no fill, a hairline on top
+        if t.cyber:
+            from . import cyber
+            cyber.paint_preview_panel(p, r, t)
+        elif t.panel == "open":        # no fill, a hairline on top
             p.setPen(QPen(QColor(t.line), 1))
             p.drawLine(r.topLeft(), r.topRight())
         elif t.panel == "plate":       # a cut-corner plate with an edge
@@ -1684,6 +1700,7 @@ class NumberTile(Panel):
 
     def set_gift(self, index: int | None) -> None:
         self.gift = index
+        set_prop(self.value, "odd", "true" if index is not None and index % 2 else "false")
         self.update()
 
     def paint_decoration(self, p: QPainter, t: Theme) -> None:
@@ -1747,6 +1764,10 @@ def paint_backdrop(widget: QWidget, p: QPainter, t: Theme, rect: QRectF | None =
     if t.backdrop == "stone":   # Breach (1.0.9.5): ui/breach.py (its stone covers everything)
         from . import breach
         breach.paint_backdrop(widget, p, t, rect)
+        return
+    if t.cyber:
+        from . import cyber
+        cyber.paint_backdrop(widget, p, t, rect)
         return
     p.fillRect(rect, QColor(t.bg))
     if t.backdrop == "pine":
@@ -2270,6 +2291,9 @@ class IngamePreview(ThemePreview):
             from . import breach
             r = QRectF(w - 82, 4, 78, 62)
             breach.paint_mini_frame(p, r, 0.32)
+        elif t.cyber:
+            from . import cyber
+            cyber.paint_preview_panel(p, r, t)
         elif t.panel == "plate":
             p.setPen(QPen(QColor(t.edge), 1))
             p.drawPath(chamfer(r.adjusted(0.5, 0.5, -0.5, -0.5), 5))

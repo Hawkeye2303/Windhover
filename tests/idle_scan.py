@@ -39,7 +39,8 @@ SAVED = {
 }
 """Where the Saved tab went from one column more to one less without end (1.0.15.17): the
 window, grown from 1024 wide, and whether the editor is open."""
-THEME_STEP = {"gold": 0, "blue": 5, "violet": 10, "yule": 15, "breach": 20}
+THEME_STEP = {"gold": 0, "blue": 5, "violet": 10, "yule": 15, "breach": 20,
+              "cyberpunk": 3}
 """Each theme's sweep starts this much wider, so together they try more widths."""
 SWEEP = [(1040, 700), (1220, 800), (1370, 728), (1600, 860), (1840, 1000)]
 """The Saved tab apart, each theme takes every other one of these."""

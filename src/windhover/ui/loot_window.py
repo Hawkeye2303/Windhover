@@ -176,9 +176,7 @@ class SmallWindow(QWidget):
 
     def showEvent(self, event) -> None:   # noqa: N802
         super().showEvent(event)
-        if self.window_theme.frame_art:   # Breach's opening (off with Reduce motion)
-            from .breach import open_window
-            open_window(self)
+        ingame.opening(self)
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)
