@@ -17,16 +17,12 @@ import json
 import os
 import queue
 import subprocess
-import sys
 import threading
 import time
 from pathlib import Path
 
+from .. import system
 from ..config.paths import FROZEN
-from ..winjob import KillOnCloseJob, base_interpreter
-
-CREATE_NO_WINDOW = 0x08000000
-BELOW_NORMAL_PRIORITY_CLASS = 0x4000
 
 START_TIMEOUT = 60.0       # boot PoB (cold disk cache: several seconds)
 LOAD_TIMEOUT = 60.0        # load a build
@@ -46,8 +42,8 @@ def python_for_worker() -> str:
     """The real interpreter, not a virtual environment's python.exe: on Windows that one is
     only a launcher that starts the interpreter as a child process, so killing it would leave
     the worker running. The worker needs only the standard library (and our src/).
-    Never pythonw: the worker needs its pipes (winjob.base_interpreter)."""
-    return base_interpreter(windowless=False)
+    Never pythonw: the worker needs its pipes (system/windows/processes.py)."""
+    return system.processes.base_interpreter(windowless=False)
 
 
 def worker_command(pob_folder: Path) -> list[str]:
@@ -60,10 +56,6 @@ def worker_command(pob_folder: Path) -> list[str]:
     return helper_command(POB_WORKER, args, windowless=False, executable=python_for_worker())
 
 
-_KillOnCloseJob = KillOnCloseJob
-"""Moved to winjob.py (v0.56.3, shared with the keyboard helper)."""
-
-
 class PobWorker:
     """One worker process. `command` replaces the real worker in tests."""
 
@@ -74,7 +66,7 @@ class PobWorker:
         self.command = command or worker_command(Path(pob_folder))
         self.env = env
         self.proc: subprocess.Popen | None = None
-        self._job: _KillOnCloseJob | None = None
+        self._job = None   # system.processes.KillOnCloseJob
         self.info: dict = {}
         self.stderr_tail: collections.deque[str] = collections.deque(maxlen=40)
         self._answers: queue.Queue = queue.Queue()
@@ -101,14 +93,13 @@ class PobWorker:
             src = str(Path(__file__).resolve().parents[2])
             env["PYTHONPATH"] = src + os.pathsep + env.get("PYTHONPATH", "")
         env["PYTHONIOENCODING"] = "utf-8"
-        flags = (CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS) if sys.platform == "win32" else 0
         self._closing = False
         self._answers = queue.Queue()
         self.started_at = time.monotonic()
-        self.proc = subprocess.Popen(
+        self.proc = system.processes.start_quietly(
             self.command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            env=env, creationflags=flags, close_fds=True)
-        self._job = _KillOnCloseJob()
+            env=env, close_fds=True)
+        self._job = system.processes.KillOnCloseJob()
         self._job.add(self.proc)
         proc = self.proc
         threading.Thread(target=self._read_stdout, args=(proc, self._answers),

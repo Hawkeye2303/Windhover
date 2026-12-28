@@ -53,6 +53,8 @@ def answers(number: int) -> list[dict]:
             out.append({"at": (c - 1, r - 1), "size": (w, h), "name": m.group(5),
                         "greyed": "GREYED OUT" in rest and "NOT greyed" not in rest,
                         "deferred": "DEFERRED" in rest,
+                        "marks": [] if "DEFERRED" not in rest else ["marker"] if (
+                            "NO silver frame" in rest) else ["marker", "frame"],
                         "stack": int(stack.group(1)) if stack else None})
     return out
 
@@ -143,7 +145,7 @@ def live(_numbers, library: Library, marks: Marks) -> None:
 
 
 if __name__ == "__main__":
-    what, numbers = sys.argv[1], [int(n) for n in sys.argv[2:]] or list(range(1, 8))
+    what, numbers = sys.argv[1], [int(n) for n in sys.argv[2:]] or list(range(1, 9))
     lib = Library.load(ROOT / "data/item_fingerprints.json")
     lib_marks = Marks.load(ROOT / "data/item_marks.json")
     sys.stdout.reconfigure(encoding="utf-8")

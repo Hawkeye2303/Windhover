@@ -25,7 +25,9 @@ EXPECTED = {"OverlayWindow", "MainWindow", "PriceWindow", "ItemTooltip", "Compar
 """The app's own windows (class names). Anything else shown as a window is a flash."""
 
 
-def scan() -> list[dict]:
+def scan(look=None) -> list[dict]:
+    """`look(app)`: the app starts with the system's own parts instead of the tests' hotkeys and
+    login entry, and is looked at before it quits (tests/test_system_parts.py: no parts at all)."""
     from PySide6.QtCore import QEvent, QObject, Qt
     from PySide6.QtWidgets import QApplication, QWidget
     qt = QApplication.instance() or QApplication([])
@@ -70,9 +72,9 @@ def scan() -> list[dict]:
         settings = d / "settings.json"
         Settings(client_txt=str(log), league="Standard", pob_builds_folder=str(builds),
                  pob_build=str(builds / "Test.xml")).save(settings)
-        app = OverlayApp(qt, settings_path=settings, db_path=d / "test.db",
-                         hotkey_backend=FakeBackend(),
-                         startup=StartWithWindows(FakeRunKey(), command='"x" -m y'))
+        fakes = {} if look else {"hotkey_backend": FakeBackend(),
+                                 "startup": StartWithWindows(FakeRunKey(), command='"x" -m y')}
+        app = OverlayApp(qt, settings_path=settings, db_path=d / "test.db", **fakes)
         app.samples_dir = d / "samples"
         from tests.pricing_fakes import OfflineTransport
         app._http = OfflineTransport()   # the tooltip's pictures, the exchange file: offline
@@ -154,6 +156,8 @@ def scan() -> list[dict]:
             step[0] = "exchange window"
             app.toggle_exchange_window()
             settle()
+            if look:
+                look(app)
         finally:
             app.quit()
             settle()

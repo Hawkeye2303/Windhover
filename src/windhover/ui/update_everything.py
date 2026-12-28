@@ -10,10 +10,14 @@ from __future__ import annotations
 
 from PySide6.QtCore import QObject, Signal
 
+from .. import screen
+
 PARTS = (("Trade data", "trade_data_task", "start_trade_data_update", 0.2),
          ("Item names", "names_task", "start_names_update", 0.6),
          ("Item data", "item_data_task", "start_item_data_update", 0.2))
 """(name, the app's task, what starts it, its part of the bar)."""
+SCREEN_PARTS = ("item_data_task",)
+"""Only the Ritual prices use these: left out where this system has no picture of the game."""
 CANCELLED = "Cancelled. What had arrived before stays."
 
 
@@ -23,6 +27,7 @@ class UpdateEverything(QObject):
     def __init__(self, app):
         super().__init__()
         self.app = app
+        self.parts = tuple(p for p in PARTS if p[1] not in SCREEN_PARTS or not screen.missing())
         self.at: int | None = None
         """The part that runs; None: not running."""
         self.results: list[tuple[str, bool, str]] = []
@@ -31,7 +36,7 @@ class UpdateEverything(QObject):
         self.ok: bool | None = None
         """As `UpdateTask.ok`."""
         self._cancelled = self._starting = False
-        for _name, task, _start, _share in PARTS:
+        for _name, task, _start, _share in self.parts:
             getattr(app, task).changed.connect(self._task_changed)
 
     @property
@@ -42,15 +47,16 @@ class UpdateEverything(QObject):
     def fraction(self) -> float:
         if self.at is None:
             return 1.0 if self.results else 0.0
-        done = sum(share for *_, share in PARTS[:self.at])
-        return done + PARTS[self.at][3] * self._task().fraction
+        whole = sum(share for *_, share in self.parts)
+        done = sum(share for *_, share in self.parts[:self.at])
+        return (done + self.parts[self.at][3] * self._task().fraction) / whole
 
     def _task(self):
-        return getattr(self.app, PARTS[self.at][1])
+        return getattr(self.app, self.parts[self.at][1])
 
     def start(self) -> str | None:
         """Why it couldn't start, or None."""
-        if self.running or any(getattr(self.app, task).running for _, task, *_ in PARTS):
+        if self.running or any(getattr(self.app, task).running for _, task, *_ in self.parts):
             return "An update is already running."
         problem = self.app._contact_problem() or self.app.trade_busy_reason()
         if problem:
@@ -67,7 +73,7 @@ class UpdateEverything(QObject):
     def _begin(self) -> None:
         """Starts the part at `self.at`; the ones that can't start are noted and passed."""
         while self.at is not None:
-            name, _task, start, _share = PARTS[self.at]
+            name, _task, start, _share = self.parts[self.at]
             self._starting = True       # it tells its start at once
             problem = getattr(self.app, start)()
             self._starting = False
@@ -90,16 +96,16 @@ class UpdateEverything(QObject):
 
     def _ended(self, ok: bool, text: str) -> None:
         """The part at `self.at` is over: the next one, or the end."""
-        self.results.append((PARTS[self.at][0], ok, text))
+        self.results.append((self.parts[self.at][0], ok, text))
         self.at = None if (self._cancelled or self.app._quitting
-                           or self.at + 1 == len(PARTS)) else self.at + 1
+                           or self.at + 1 == len(self.parts)) else self.at + 1
         if self.at is None:
             self.ok = not self._cancelled and all(ok for _, ok, _ in self.results)
             self.text = CANCELLED if self._cancelled else self.summary()
         self.changed.emit()
 
     def _show(self) -> None:
-        self.text = f"{self.at + 1} of {len(PARTS)}, {PARTS[self.at][0].lower()}: " + (
+        self.text = f"{self.at + 1} of {len(self.parts)}, {self.parts[self.at][0].lower()}: " + (
             self._task().text or "starting…")
         self.changed.emit()
 

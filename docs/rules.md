@@ -8,6 +8,10 @@ enforced by tests (`tests/test_hotkeys.py`, `tests/test_pricing_rules.py`,
 `tests/test_browser_extension.py`, `tests/test_no_network.py` and others). A change that
 would bend one of them is not made.
 
+They hold on every system Windhover runs on. The code that talks to Windows, macOS or Linux is in one
+folder (`src/windhover/system/`); the rules are kept by the shared code outside it, so a port can't
+skip them ([porting.md](porting.md)).
+
 Sources, worth re-reading before any change that touches input, the clipboard, the screen or
 a network API (GGG rewords them from time to time):
 
@@ -32,7 +36,7 @@ a network API (GGG rewords them from time to time):
   reacts to and swallows only this tool's own key combinations. Every other key passes
   through at once and untouched; no key is stored, logged or sent anywhere. The tool's own
   injected keys never trigger its hotkeys.
-- **On macOS** the same rules hold with macOS' own calls (`src/windhover/hotkeys/macos.py`): a
+- **On macOS** the same rules hold with macOS' own calls (`src/windhover/system/macos/keys.py`): a
   command or a copy is one run of `CGEventPost` events (`CGEventPostToPid`, to the game's process
   alone, when the player allowed only chosen apps), sent only from a hotkey press and only with
   the permission the player gave. There is no keyboard hook and no event tap:
@@ -42,7 +46,8 @@ a network API (GGG rewords them from time to time):
 ## Reading data
 
 - **The game's log (`Client.txt`)** may be read and watched, but **only to update this tool's
-  own display and data**. A log event never causes input to be sent to the game. Chat lines
+  own display and data**. It is the only file of the game that is ever opened, and it is never
+  written to or changed. A log event never causes input to be sent to the game. Chat lines
   and server addresses are dropped and never stored. Other players' names aren't stored
   either, with one exception: the names in level-up lines (a party member's too), with their
   class and levels, for Settings → Tracking → Manage characters' "Seen in your log". They stay
@@ -80,7 +85,7 @@ a network API (GGG rewords them from time to time):
   never shown, stored or logged. Every press reaches the game as always, and nothing seen
   causes any input.
 - **Clicks outside a small window (macOS):** while one is open, macOS reports left presses in
-  other apps (`NSEvent`'s global monitor, `src/windhover/ui/macos_mouse.py`), only to close it.
+  other apps (`NSEvent`'s global monitor, `src/windhover/system/macos/mouse.py`), only to close it.
 - The player can see what is read and why: the in-app page "What this tool reads"
   (`src/windhover/ui/pages/reads.py`) lists everything the tool reads, sends and writes.
 

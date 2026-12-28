@@ -4,11 +4,13 @@ import os
 import sys
 import tempfile
 import time
+import types
 import unittest
 import uuid
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from tests import system_fakes
 
 try:
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -713,7 +715,8 @@ class PriceCheckTests(UiTestCase):
         self.assertTrue(w.isVisible())
         self.assertEqual(w.title.text(), "No item")
         self.assertEqual(w.subtitle.text(),
-                         "Nothing was copied (the game didn't respond in time)")
+                         "Nothing was copied (the game didn't respond in time).\n"
+                         "Ritual and Runeshape prices are off: Settings → Hotkeys.")
         self.assertIsNone(w.view)
         self.assertFalse(w.search_button.isVisible())
         self.assertFalse(w.trade_button.isVisible())
@@ -859,7 +862,10 @@ class KeyHookStoppedTests(UiTestCase):
 
             def close(self):
                 pass
-        with mock.patch("windhover.hotkeys.hook_client.KeyboardHookProcess", RecordedHelper),                 mock.patch("windhover.hotkeys.win32.Win32Backend", FakeBackend),                 mock.patch.object(QApplication, "platformName", lambda *a: platform):
+        from PySide6.QtGui import QGuiApplication
+        with mock.patch("windhover.system.windows.hook_client.KeyboardHookProcess", RecordedHelper), \
+                mock.patch("windhover.system.windows.keys.Win32Backend", FakeBackend), \
+                mock.patch.object(QGuiApplication, "platformName", lambda *a: platform):
             self.app = OverlayApp(self.qt, settings_path=self.settings_path, db_path=self.db,
                                   startup=StartWithWindows(FakeRunKey(), command='"x" -m y'))
         self.app.timer.stop()
@@ -935,7 +941,7 @@ class KeyHookStoppedTests(UiTestCase):
         # refused after 3 s, `_sent` None) and waits for the helper's signals, not 10 s
         import time as _time
         import uuid
-        from windhover.hotkeys.hook_client import KeyboardHookProcess
+        from windhover.system.windows.hook_client import KeyboardHookProcess
         from tests.hook_wait import wait_ready, wait_signal
         from tests.test_hotkeys import GAME
 
@@ -1548,7 +1554,6 @@ class PriceWindowTests(UiTestCase):
 
     def test_outside_clicks_watched_only_while_open(self):
         from PySide6.QtCore import QByteArray
-        from windhover.ui.outside_click import RIDEV_INPUTSINK, RIDEV_REMOVE
         from tests.test_outside_click import FakeClicks, message
         w = self.window()
         w.outside_clicks = clicks = FakeClicks(cursor=(50, 50))
@@ -1563,7 +1568,7 @@ class PriceWindowTests(UiTestCase):
         self.qt.processEvents()                                     # closes on the next pass
         self.assertFalse(w.isVisible())
         self.assertFalse(clicks.active)
-        self.assertEqual([flags for flags, _h in clicks.calls], [RIDEV_INPUTSINK, RIDEV_REMOVE])
+        self.assertEqual(clicks.calls, [1, None])
 
     def test_opacity_fades_background_and_tooltip_and_keeps_text_opaque(self):
         import json
@@ -3260,14 +3265,18 @@ class KeyFieldTextTests(unittest.TestCase):
     def test_ctrl_is_the_control_key_everywhere(self):
         from PySide6.QtGui import QKeySequence
         from windhover.hotkeys.bindings import check_binding
+        from windhover.system.macos import desktop as mac
         from windhover.ui.pages.settings import key_field_text
-        for key in ("Ctrl+D", "Ctrl+Alt+O", "F5", ""):
-            self.assertEqual(key_field_text(key, "win32"), key)
-            field = QKeySequence(key_field_text(key, "darwin")).toString(
+        keys = ("Ctrl+D", "Ctrl+Alt+O", "F5", "")
+        system_fakes.use(self, desktop=types.SimpleNamespace(QT_KEY_NAMES={}))   # Windows
+        self.assertEqual([key_field_text(key) for key in keys], list(keys))
+        system_fakes.use(self, desktop=mac)
+        for key in keys:
+            field = QKeySequence(key_field_text(key)).toString(
                 QKeySequence.SequenceFormat.PortableText)
             self.assertNotIn("Ctrl", field)
-            self.assertEqual(key_field_text(field, "darwin"), key)
-        command_d = key_field_text("Ctrl+D", "darwin")     # Command+D typed into the field
+            self.assertEqual(key_field_text(field), key)
+        command_d = key_field_text("Ctrl+D")     # Command+D typed into the field
         self.assertIn("can't be used", check_binding(command_d, "price_check", {}))
 
 

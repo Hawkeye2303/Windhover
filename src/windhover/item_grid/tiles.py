@@ -6,8 +6,8 @@ what the game draws over it (docs/ritual-prices.md "How the game draws an item")
 - Uniques have an ornament in their top left and bottom right corners, orange, or grey when
   the item is greyed out. Its place gives the item's size. Omens and currency have none and
   take one square; their stack number is in the top left corner.
-- A deferred item has a silver frame just inside its edge and a round marker in its bottom
-  right corner.
+- A deferred item has a round marker in its bottom right corner, and once it has come back in
+  a later ritual also a silver frame just inside its edge. Each is looked for by itself.
 - Sockets are drawn over the picture, up to three, at known places.
 
 Everything drawn over the item is left out of the comparison (`Tile.keep`).
@@ -17,8 +17,8 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from math import sumprod
 
-from .fingerprints import (BACK_GREY, BACKGROUND, FULL, Library, Match, Tile, draw, grey, in_rows,
-                           placed, points, shrink)
+from .fingerprints import (BACK_GREY, BACKGROUND, FULL, Library, Match, Tile, _alike, draw, grey,
+                           in_rows, placed, points, shrink)
 from .grid import Grid
 
 AT_1080 = 52.65
@@ -28,6 +28,12 @@ LINE = 2.5
 ORNAMENT = 18
 NUMBER = (15.0, 18.0)
 MARKER, FRAME = 23.0, 5.5
+MARKER_DISC = (12.4, 12.6, 9.6)
+"""The round marker in its drawing (data/item_marks.json, which ends at the item's corner): its
+middle and radius."""
+MARKER_FROM = 0.5
+"""A corner this alike has the marker: 0.95 and more on full-size pictures, 0.78 on one made
+smaller; at most 0.28 on every other item, real or drawn (docs/ritual-prices.md)."""
 SOCKET_RADIUS = 20.0
 SOCKETS = ((), ((0, 0),), ((-0.5, 0), (0.5, 0)), ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5)))
 """Their middles from the item's, in squares (seen: 1 on boots, gloves and a crossbow, 2 on
@@ -63,6 +69,8 @@ class Marks:
     top_left: list[list[int]]
     bottom_right: list[list[int]]
     digits: dict[str, list[str]] = field(default_factory=dict)
+    marker: list[list[int]] = field(default_factory=list)
+    """The deferral marker, up to the item's bottom right corner."""
     _shapes: dict[float, list] = field(default_factory=dict)
 
     def shapes(self, scale: float) -> list[tuple[str, list[list[float]], float]]:
@@ -87,7 +95,7 @@ class Marks:
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         rows = lambda key: [[int(r[i:i + 2], 16) for i in range(0, len(r), 2)]   # noqa: E731
                             for r in data[key]]
-        return cls(rows("top_left"), rows("bottom_right"), data["digits"])
+        return cls(rows("top_left"), rows("bottom_right"), data["digits"], rows("marker"))
 
 
 class Reader:
@@ -98,6 +106,7 @@ class Reader:
         self.data, self.width, self.height = data, width, height
         self.grid, self.library, self.marks = grid, library, marks
         self.scale = grid.square / AT_1080
+        self._markers: dict[tuple[int, int], float] = {}
 
     # ---- pixels ----
 
@@ -118,8 +127,8 @@ class Reader:
                 out[k].append(row[2 - k::4])
         return out
 
-    def tile(self, col: int, row: int, w: int, h: int, unique: bool, deferred: bool,
-             number: float = 0.0, sockets=()) -> Tile:
+    def tile(self, col: int, row: int, w: int, h: int, unique: bool, framed: bool,
+             marked: bool, number: float = 0.0, sockets=()) -> Tile:
         x, y, pw, ph = self.edges(col, row, w, h)
         fx, fy = points(w, h)
         nx, ny = (pw if pw <= fx * 1.12 else fx), (ph if ph <= fy * 1.12 else fy)
@@ -134,7 +143,8 @@ class Reader:
             rects[shape] = ((left - x) * nx / pw, (top - y) * ny / ph, width * nx / pw,
                             height * ny / ph)
         return Tile(w, h, nx, ny, red, green, blue,
-                    *keep_mask(w, h, nx, ny, unique, deferred, number, tuple(sockets)), rects, (pw, ph))
+                    *keep_mask(w, h, nx, ny, unique, framed, marked, number, tuple(sockets)),
+                    rects, (pw, ph))
 
     # ---- what is there ----
 
@@ -173,26 +183,51 @@ class Reader:
         size2 = sum((a - ms) ** 2 for a in seen) * sum((b - mf) ** 2 for b in flat)
         return top / math.sqrt(size2) if size2 > 0 else 0.0
 
-    def framed(self, col: int, row: int, w: int, h: int) -> bool:
-        """The deferral frame: a light line about two pixels inside every edge."""
+    def marker(self, col: int, row: int, w: int, h: int) -> float:
+        """How alike the item's bottom right corner is to the deferral marker (1 = the same),
+        with or without a frame. The corner may be a pixel off."""
         x, y, pw, ph = self.edges(col, row, w, h)
-        rows = [grey(*r) for r in zip(*self.channels(x, y, pw, ph))]
-        if len(rows) < ph:
+        at = x + pw, y + ph
+        if at not in self._markers:
+            self._markers[at] = self._marker(*at)
+        return self._markers[at]
+
+    def _marker(self, right: int, bottom: int) -> float:
+        size, s = len(self.marks.marker), self.scale
+        n, end = round((size + 2) * s), round(s)       # one pixel more on every side
+        x, y = right + end - n, bottom + end - n
+        if not size or x < 0 or y < 0 or right + end > self.width or bottom + end > self.height:
+            return 0.0
+        rows = [grey(*r) for r in zip(*self.channels(x, y, n, n))]
+        if n != size + 2:
+            rows = in_rows(shrink(rows, size + 2, size + 2), size + 2)
+        a, b, radius = MARKER_DISC
+        disc = [(j, i) for j in range(size) for i in range(size)
+                if (i - a) ** 2 + (j - b) ** 2 <= radius ** 2]
+        want = [self.marks.marker[j][i] for j, i in disc]
+        return max(_alike([rows[j + dy][i + dx] for j, i in disc], want)
+                   for dy in range(3) for dx in range(3))
+
+    def framed(self, col: int, row: int, w: int, h: int) -> bool:
+        """The deferral frame: a light line about two pixels inside every edge. Each edge may
+        be rounded to the pixel beside it, so it is looked at from those two as well."""
+        x, y, pw, ph = self.edges(col, row, w, h)
+        if x < 1 or y < 1 or x + pw + 1 > self.width or y + ph + 1 > self.height:
             return False
-        reach = max(3, round(4 * self.scale))
+        rows = [grey(*r) for r in zip(*self.channels(x - 1, y - 1, pw + 2, ph + 2))]
         columns = list(zip(*rows))
-        for lines in (rows, rows[::-1], columns, columns[::-1]):
-            length = len(lines[0])
-            span = range(length // 8, length - length // 8)
-            hits = 0
-            for i in span:
-                line = max(lines[d][i] for d in range(1, reach))
-                hits += line > 38 and line > 1.8 * min(lines[0][i], lines[1][i]) + 8
-            steady = [max(lines[d][i] for d in range(1, reach)) for i in span]
-            steps = sorted(abs(a - b) for a, b in zip(steady, steady[1:]))
-            if hits < 0.85 * len(span) or steps[len(steps) // 2] > 6:
-                return False   # an item's own edge, not an even line
-        return True
+        return all(any(self._even_line(lines[start:]) for start in (1, 0, 2))
+                   for lines in (rows, rows[::-1], columns, columns[::-1]))
+
+    def _even_line(self, lines: list) -> bool:
+        reach = max(3, round(4 * self.scale))
+        length = len(lines[0]) - 2
+        span = range(1 + length // 8, 1 + length - length // 8)
+        steady = [max(lines[d][i] for d in range(1, reach)) for i in span]
+        hits = sum(line > 38 and line > 1.8 * min(lines[0][i], lines[1][i]) + 8
+                   for i, line in zip(span, steady))
+        steps = sorted(abs(a - b) for a, b in zip(steady, steady[1:]))
+        return hits >= 0.85 * len(span) and steps[len(steps) // 2] <= 6   # else an item's own edge
 
     def items(self) -> list[Item]:
         taken, out, used = self.taken(), [], set()
@@ -207,9 +242,9 @@ class Reader:
 
     def item(self, col: int, row: int, free: set[tuple[int, int]]) -> Item:
         """The item whose top left square this is. Of a unique the ornament at its other end
-        gives the size, but the picture may cover it, or it may be the next item's: the sizes
-        are tried, the likeliest first, until one is a known item. An unknown one never
-        reaches over another item's ornament, so that one is still read."""
+        (or a deferral marker over it) gives the size, but the picture may cover it, or it may
+        be the next item's: the sizes are tried, the likeliest first, until one is a known item.
+        An unknown one never reaches over another item's ornament, so that one is still read."""
         x, y, _, _ = self.edges(col, row, 1, 1)
         if self.corner(x, y, self.marks.top_left) < TOP_FROM:
             return self.read(col, row, 1, 1, False)
@@ -218,8 +253,8 @@ class Reader:
         for w, h in self.library.by_size:
             if all((col + i, row + j) in free for i in range(w) for j in range(h)):
                 bx, by, bw, bh = self.edges(col, row, w, h)
-                sizes.append((self.corner(bx + bw - n, by + bh - n, self.marks.bottom_right),
-                              w, h))
+                sizes.append((max(self.corner(bx + bw - n, by + bh - n, self.marks.bottom_right),
+                                  self.marker(col, row, w, h)), w, h))
         sizes.sort(key=lambda s: -s[0])
         unknown = []
         for _, w, h in sizes:
@@ -241,12 +276,13 @@ class Reader:
 
     def read(self, col: int, row: int, w: int, h: int, unique: bool) -> Item:
         box = self.edges(col, row, w, h)
-        deferred = self.framed(col, row, w, h)
-        number, digits = (0.0, None) if unique else self.number(col, row, deferred)
+        framed = self.framed(col, row, w, h)
+        marked = self.marker(col, row, w, h) >= MARKER_FROM
+        number, digits = (0.0, None) if unique else self.number(col, row, framed)
 
         def look(sockets=(), among=None):
             return self.library.match(
-                self.tile(col, row, w, h, unique, deferred, number, sockets), unique or None,
+                self.tile(col, row, w, h, unique, framed, marked, number, sockets), unique or None,
                 among)
         match = look()
         unsure = match.best is None or match.score < (
@@ -258,8 +294,8 @@ class Reader:
                 if look(sockets, [match.first]).score > max(match.score, self.library.rules.close):
                     match = look(sockets)
                     break
-        return Item(col, row, w, h, match, unique, self.greyed(box, unique), deferred, digits,
-                    number > 0, box)
+        return Item(col, row, w, h, match, unique, self.greyed(box, unique, marked),
+                    framed or marked, digits, number > 0, box)
 
     def rounded(self, match: Match, col: int, row: int, w: int, h: int, look) -> Match:
         """The same with the corners that are nearly half a pixel off rounded the other way:
@@ -278,13 +314,13 @@ class Reader:
             self.grid = grid
         return match
 
-    def greyed(self, box: tuple[int, int, int, int], unique: bool) -> bool:
-        """Can't be afforded: a unique's ornaments have lost their orange, a number its
-        white."""
+    def greyed(self, box: tuple[int, int, int, int], unique: bool, marked: bool = False) -> bool:
+        """Can't be afforded: a unique's ornaments have lost their orange (one may be under the
+        deferral marker), a number its white."""
         x, y, w, h = box
         if unique:
             n = max(4, round(14 * self.scale))
-            for left, top in ((x, y), (x + w - n, y + h - n)):
+            for left, top in ((x, y), (x + w - n, y + h - n))[:1 if marked else 2]:
                 red, _, blue = self.channels(left, top, n, n)
                 if max(max(a - b for a, b in zip(r, s)) for r, s in zip(red, blue)) >= 40:
                     return False
@@ -294,7 +330,7 @@ class Reader:
 
     # ---- the stack number ----
 
-    def number(self, col: int, row: int, deferred: bool = False) -> tuple[float, int | None]:
+    def number(self, col: int, row: int, framed: bool = False) -> tuple[float, int | None]:
         """(how far right the number reaches, 1080p pixels; 0: there is none, its value or
         None when a digit isn't sure)."""
         x, y, w, _ = self.edges(col, row, 1, 1)
@@ -305,7 +341,7 @@ class Reader:
         low = [[min(p) for p in zip(*rows)] for rows in zip(*planes)]   # white: all three high
         if not low or not low[0]:
             return 0.0, None
-        if deferred:                   # its silver frame isn't a number
+        if framed:                     # its silver frame isn't a number
             edge = round(2 * s)
             low = [[0] * len(v) if j < edge else [0] * edge + v[edge:]
                    for j, v in enumerate(low)]
@@ -335,8 +371,8 @@ TOP_FROM, NEARLY = 0.5, 0.5
 
 
 @lru_cache(maxsize=64)
-def keep_mask(w: int, h: int, nx: int, ny: int, unique: bool, deferred: bool, number: float,
-              sockets=()) -> tuple[list[bool], list[bool]]:
+def keep_mask(w: int, h: int, nx: int, ny: int, unique: bool, framed: bool, marked: bool,
+              number: float, sockets=()) -> tuple[list[bool], list[bool]]:
     """Which points of a tile belong to the item's picture, and which are under something
     drawn over it (the grid's lines and the frame belong to neither)."""
     s = AT_1080
@@ -359,8 +395,9 @@ def keep_mask(w: int, h: int, nx: int, ny: int, unique: bool, deferred: bool, nu
             if number and u < number and v < NUMBER[1] + 1:
                 over = True
             line = not (ok_x and ok_y)
-            if deferred:
+            if marked:
                 over = over or (width - u < MARKER and height - v < MARKER)
+            if framed:
                 line = line or min(u, v, width - u, height - v) < FRAME
             if any((u - a) ** 2 + (v - b) ** 2 < SOCKET_RADIUS ** 2 for a, b in rings):
                 over = True

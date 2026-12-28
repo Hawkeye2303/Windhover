@@ -1,6 +1,6 @@
 """Makes data/item_marks.json: the game's own marks over items, from the maintainer's own
-screenshots (samples/ritual, git-ignored): the uniques' corner ornaments and the digits of
-its number font. Run by hand. The digits come from the gold, life and shield counters, never
+screenshots (samples/ritual, git-ignored): the uniques' corner ornaments, the deferral marker and
+the digits of its number font. Run by hand. The digits come from the gold, life and shield counters, never
 from a stack number, so the stack numbers in the samples stay a test of them."""
 import json
 import sys
@@ -21,6 +21,8 @@ CORNERS = {4: [(0, 0, 2, 2), (0, 2, 2, 2), (2, 4, 2, 2), (0, 7, 2, 2)],
 """Uniques in colour, read off by eye: column, row, width, height."""
 COUNTERS = [(2, (1311, 871, 60, 20), "5075167"), (6, (1306, 871, 64, 20), "5218127"),
             (6, (112, 818, 95, 18), "34653465"), (6, (112, 839, 95, 18), "23952395")]
+MARKER = "live/ritual-20261228-135336-915407.png", 35, 34, 24
+"""A just deferred item (no frame around the marker): x, y, size; it ends at the item's corner."""
 
 
 def part(image, x, y, w, h):
@@ -91,6 +93,9 @@ def main() -> None:
                 corners[key].append([fp.grey(*rows) for rows in zip(*part(image, x, y, n, n))])
     marks = {k: ["".join(f"{round(sorted(s[j][i] for s in v)[len(v) // 2]):02x}"
                          for i in range(n)) for j in range(n)] for k, v in corners.items()}
+    name, x, y, n = MARKER
+    marks["marker"] = ["".join(f"{round(v):02x}" for v in fp.grey(*rows))
+                       for rows in zip(*part(QImage(str(SAMPLES / name)), x, y, n, n))]
     digits: dict[str, list[str]] = {}
     for number, box, text in COUNTERS:
         image = QImage(str(SAMPLES / f"Ritual_{number}.png"))
@@ -117,8 +122,8 @@ def main() -> None:
             if cells not in digits.setdefault(digit, []):
                 digits[digit].append(cells)
     data = {"_comment": "The game's marks over items at 1080p (docs/ritual-prices.md): the "
-                        "uniques' corner ornaments (grey, two hex digits a pixel) and the "
-                        "digits of its number font (how white each pixel is, 0-f, row by row). "
+                        "uniques' corner ornaments and the deferral marker (grey, two hex digits "
+                        "a pixel) and the digits of its number font (how white each pixel is, 0-f, row by row). "
                         "Made by tools/ritual_marks.py.",
             **marks, "digits": dict(sorted(digits.items()))}
     OUT.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8", newline="\n")

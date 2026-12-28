@@ -1,18 +1,16 @@
-"""Connect HotkeyManager to the Qt event loop: a focus poll timer and the WM_HOTKEY message (on
-macOS the backend's own `listen`, hotkeys/macos.py), plus the short clipboard wait after a
+"""Connect HotkeyManager to the Qt event loop: a focus poll timer and the presses of its keys (a
+native message on Windows, the backend's own `listen` on macOS), plus the short clipboard wait after a
 price-check press (CopyWaiter)."""
 import logging
 import time
-from ctypes import wintypes
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QCoreApplication, QObject, QTimer, Signal
 
+from .. import system
 from .clipboard import POLL_MS, WAIT_SECONDS, ClipboardWait, CopyStarted
 from .manager import Backend, HotkeyManager
 
-WM_HOTKEY = 0x0312
 FOCUS_POLL_MS = 250
-_MSG_TYPES = (b"windows_dispatcher_MSG", b"windows_generic_MSG")
 log = logging.getLogger("windhover.copy")
 """Each copy's time at debug level (v0.76.12): seen only when debug logging is on
 (WINDHOVER_DEBUG=1 at start, ui/app.main); never the item text."""
@@ -24,6 +22,11 @@ class HotkeyBridge(QAbstractNativeEventFilter):
         super().__init__()
         self.manager = manager
         self._qt_app = qt_app
+        self._pressed = system.keys.pressed_hotkey
+        self._listen = getattr(manager.backend, "listen", None)
+        """macOS: the backend reports its hotkeys itself, there is no native message."""
+        if self._listen is not None:   # first: where it is refused, nothing else has begun
+            self._listen(manager.on_hotkey)
         qt_app.installNativeEventFilter(self)
         self.timer = QTimer(interval=poll_ms)
         self.timer.timeout.connect(manager.update_focus)
@@ -31,20 +34,13 @@ class HotkeyBridge(QAbstractNativeEventFilter):
         hook = manager.hook
         if hook is not None and hasattr(hook, "hit"):   # the keyboard hook helper's presses
             hook.hit.connect(manager.on_hook_hit)
-        self._listen = getattr(manager.backend, "listen", None)
-        """macOS: the backend reports its hotkeys itself, there is no WM_HOTKEY."""
-        if self._listen is not None:
-            self._listen(manager.on_hotkey)
 
     def nativeEventFilter(self, event_type, message):
-        if bytes(event_type) in _MSG_TYPES:
-            msg = wintypes.MSG.from_address(int(message))
-            # Our hotkeys are registered without a window: their WM_HOTKEY has no hWnd.
-            if msg.message == WM_HOTKEY and not msg.hWnd:
-                self.manager.on_hotkey(int(msg.wParam), vk=(msg.lParam >> 16) & 0xFFFF,
-                                       modifiers=msg.lParam & 0xFFFF)
-                return True, 0
-        return False, 0
+        press = self._pressed(event_type, message)
+        if press is None:
+            return False, 0
+        self.manager.on_hotkey(press[0], vk=press[1], modifiers=press[2])
+        return True, 0
 
     def close(self) -> None:
         self.timer.stop()

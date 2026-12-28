@@ -54,7 +54,7 @@ def wait_signal(qt, done, signals, limit: float = HELPER_LIMIT_S) -> bool:
 def wait_ready(test: unittest.TestCase, qt, client, limit: float = HELPER_LIMIT_S) -> None:
     """Waits for a KeyboardHookProcess's helper to say "ready"; skips if another helper holds
     its lock; fails with the reason if it ended or didn't answer within the limit."""
-    from windhover.hotkeys.keyboard_hook import LOCK_REFUSED
+    from windhover.system.windows.keyboard_hook import LOCK_REFUSED
     errors: list[str] = []
     stopped: list[bool] = []
     on_error, on_stop = errors.append, (lambda: stopped.append(True))
@@ -88,7 +88,7 @@ def read_line(test: unittest.TestCase, proc, limit: float = HELPER_LIMIT_S) -> s
 def read_ready(test: unittest.TestCase, proc, lock: str = "",
                limit: float = HELPER_LIMIT_S) -> None:
     """A raw helper's first line must be "ready"; skips if another helper holds `lock`."""
-    from windhover.hotkeys.keyboard_hook import LOCK_REFUSED
+    from windhover.system.windows.keyboard_hook import LOCK_REFUSED
     line = read_line(test, proc, limit)
     if line == f"error {LOCK_REFUSED}":
         test.skipTest(LOCK_SKIP.format(lock=lock))

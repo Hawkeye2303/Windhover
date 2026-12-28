@@ -304,6 +304,9 @@ the tests.
   of Building's Windows files), the Ritual and Runeshape prices, the browser extension and the
   Discord status.
 
+What works on which system, and what is still missing: [docs/porting.md](docs/porting.md). Ports are
+experimental and supported by the community.
+
 When something doesn't work, `.venv/bin/python tools/show_foreground_window.py` says whether the
 permission is there, which Client.txt was found and whether the game is recognised.
 

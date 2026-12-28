@@ -1,4 +1,4 @@
-"""The maintainer's 7 screenshots as other resolutions would show them (docs/ritual-prices.md
+"""The maintainer's 8 screenshots as other resolutions would show them (docs/ritual-prices.md
 "Other resolutions"): the window enlarged, and every item drawn anew from its own picture at
 the new size, greyed out where it was, under its enlarged ornaments, number and marker.
 
@@ -57,7 +57,7 @@ def window(number: int, height: int, wide: float, sampling: str, library) -> QIm
                 *([shown(v) for v in plane] for plane in light))]
             planes = [[v + b * (1 - k) for v, k in zip(level, alpha)]    # its square stays blue
                       for b in fp.BACKGROUND]
-        keep, _ = keep_mask(w, h, pw, ph, a["name"] in unique, a["deferred"],
+        keep, _ = keep_mask(w, h, pw, ph, a["name"] in unique, "frame" in a["marks"], "marker" in a["marks"],
                             0.0 if a["name"] in unique else 15.0)
         for j in range(ph):
             at = ((y0 + j) * width + x0) * 4
@@ -83,7 +83,7 @@ def main() -> None:
     library = fp.Library.load(ROOT / "data/item_fingerprints.json")
     marks = Marks.load(ROOT / "data/item_marks.json")
     count, times, low = {}, [], []
-    for n in [int(v) for v in sys.argv[4:]] or range(1, 8):
+    for n in [int(v) for v in sys.argv[4:]] or range(1, 9):
         image = window(n, height, wide, sampling, library)
         part = image.copy(0, 0, image.width() - round(0.62 * height), int(0.8 * height))
         start = time.perf_counter()

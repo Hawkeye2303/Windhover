@@ -211,6 +211,17 @@ SCREEN_KEYS = ("runeshape_read", "ritual_read")
 or can't be read, take them as off, so an update never turns the screen reading on."""
 
 
+def _screen_off_where_missing(settings: "Settings") -> "Settings":
+    """What this system can't do (`windhover.screen`) is off, also in a new install; the one-time
+    note about it still comes once this system can."""
+    from .. import screen
+    if screen.missing():
+        settings.ritual_read = False
+    if screen.runeshape_missing():
+        settings.runeshape_read = settings.screen_note_shown = False
+    return settings
+
+
 PRICE_KEY_OLD, PRICE_KEY = "Ctrl+Alt+D", "Ctrl+D"
 """The price key's old and new default (1.0.0.41, the maintainer's report of 2026-12-15): while
 Ctrl+Alt is held over a small item (a currency, a rune) the game shows its own "ALT Inspect /
@@ -688,7 +699,7 @@ class Settings:
             settings._unread = path.is_file() or full_copy_path(path).is_file()
             if there:   # not a new install: nobody was asked
                 settings.runeshape_read = settings.ritual_read = False
-            return settings
+            return _screen_off_where_missing(settings)
         known = {f.name for f in fields(cls)}
         for key, value in _read_json(full_copy_path(path)).items():
             if key in known and key not in data:
@@ -719,6 +730,7 @@ class Settings:
             settings.price_key_moved = "done"
         if settings.copy_release_ms not in COPY_RELEASE_CHOICES:
             settings.copy_release_ms = 30
+        _screen_off_where_missing(settings)
         low, high = RUNESHAPE_CLOSE_RANGE
         settings.runeshape_close_seconds = min(high, max(low, settings.runeshape_close_seconds))
         if settings.trade_pacing not in TRADE_PACING_CHOICES:

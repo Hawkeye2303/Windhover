@@ -52,6 +52,25 @@ NO_RITUAL = "No Ritual window was found on screen."
 NO_PANEL_OR_RITUAL = "No Runeshape panel or Ritual window was found on screen."
 
 
+def readers_off(settings) -> str:
+    """Which of the two prices a press can't show now, and where to turn them on, for the
+    message when nothing was copied; "" when both are on."""
+    from .. import screen
+    off, never = [], []
+    for name, on, missing in (("Ritual", settings.ritual_read, screen.missing()),
+                              ("Runeshape", settings.runeshape_read, screen.runeshape_missing())):
+        if missing:
+            never.append(name)
+        elif not on:
+            off.append(name)
+    lines = []
+    if off:
+        lines.append(f"{' and '.join(off)} prices are off: Settings → Hotkeys.")
+    if never:
+        lines.append(f"{' and '.join(never)} prices aren't available on this system yet.")
+    return "\n".join(lines)
+
+
 # ---- placing the labels: the picture's physical pixels -> Qt's logical coordinates ----
 
 def to_logical(x: float, y: float) -> tuple[QPointF, float]:
@@ -464,6 +483,8 @@ class RuneshapeCheck(QObject):
         self._catalogue: Catalogue | None = None
         self._catalogue_key = None
         self._reason = ""
+        self._looked_for = ""
+        """What the last picture was searched for, as the message says it."""
         self._was_shown = False
         """Prices were showing when the price key was pressed: a press that then finds no
         panel only closes them (1.0.15.41)."""
@@ -568,6 +589,8 @@ class RuneshapeCheck(QObject):
         if not runes and not settings.ritual_read:
             self._not_installed()   # no picture it couldn't read; one clear line instead
             return
+        self._looked_for = (NO_RITUAL if not runes else
+                            NO_PANEL_OR_RITUAL if settings.ritual_read else NO_PANEL)
         files = self.ritual_prices().files if settings.ritual_read else None
         self.captures += 1
         try:
@@ -597,16 +620,18 @@ class RuneshapeCheck(QObject):
 
     def _no_panel(self, why: str) -> None:
         """No panel (or no picture): the usual "nothing copied" message, with the one-time
-        price key note when it is due (1.0.1.32), and the reason in one more line."""
+        price key note when it is due (1.0.1.32), the reason in one more line, and which of the
+        two prices is off."""
         from .app import plain_reason
-        self.app.price_window_widget().show_problem(
-            f"{plain_reason(self._reason)}.\n{why}", self.app.pricing_league(),
-            note=self.app.price_key_note())
+        text = "\n".join(filter(None, (f"{plain_reason(self._reason)}.", why,
+                                       readers_off(self.app.settings))))
+        self.app.price_window_widget().show_problem(text, self.app.pricing_league(),
+                                                    note=self.app.price_key_note())
 
     def _not_installed(self) -> None:
         from ..screen import ocr
-        self.app.price_window_widget().show_problem(ocr.NOT_INSTALLED,
-                                                    self.app.pricing_league())
+        text = "\n".join(filter(None, (ocr.NOT_INSTALLED, readers_off(self.app.settings))))
+        self.app.price_window_widget().show_problem(text, self.app.pricing_league())
 
     def _read_failed(self, gen, exc) -> None:
         from ..screen import ocr
@@ -652,10 +677,12 @@ class RuneshapeCheck(QObject):
             self.app.price_window.close_window()
 
     def _nothing_found(self) -> str:
-        settings = self.app.settings
-        if not settings.ritual_read:
-            return NO_PANEL
-        return NO_PANEL_OR_RITUAL if settings.runeshape_read else NO_RITUAL
+        """What was looked for; with the Runeshape prices on but no text recognition, why they
+        weren't."""
+        from ..screen import ocr
+        if self._looked_for == NO_RITUAL and self.app.settings.runeshape_read:
+            return f"{NO_RITUAL}\n{ocr.NOT_INSTALLED}"
+        return self._looked_for
 
     def labels_window(self) -> RuneshapeLabels:
         self.labels = self.make_labels(self.labels, RuneshapeLabels)
@@ -665,8 +692,8 @@ class RuneshapeCheck(QObject):
         """`labels`, built on the first use, with the theme, keys and time limit of now."""
         if labels is None:
             backend = self.app._backend() if hasattr(self.app, "_backend") else None
-            make = getattr(backend, "press_watch", None)
-            watch = make() if make is not None else None
+            from .press_watch import watch_for
+            watch = watch_for(backend)
             labels = kind(self.app.settings.theme_ingame, presses=watch,
                           game_in_front=self._game_in_front)
             if watch is not None:

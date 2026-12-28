@@ -6,7 +6,7 @@ first argument:
     <APP_NAME>.exe                                   the app
     <APP_NAME>.exe --userdata-from <folder>          the app, bringing a source checkout's
                                                     userdata over first (userdata_move.py)
-    <APP_NAME>.exe --keyboard-hook <pid> --lock <n>  the keyboard helper (hotkeys/keyboard_hook.py)
+    <APP_NAME>.exe --keyboard-hook <pid> --lock <n>  the keyboard helper (system/windows/keyboard_hook.py)
     <APP_NAME>.exe --pob-worker --pob <f> --parent <pid>   the PoB worker (pob/worker.py)
     <APP_NAME>.exe --quit / --end-all              close the running copy of this exe, for
                                                     the (un)installer (app_control.py)
@@ -21,11 +21,12 @@ first argument:
                                                     extension → Install writes (v1.0.0.5)
 
 From the source tree the helpers keep running as `python -m windhover.<module>` on the real
-interpreter (winjob.base_interpreter); `helper_command` gives either form. One process per
+interpreter (system/windows/processes.py); `helper_command` gives either form. One process per
 helper either way: PyInstaller's one-folder exe runs in its own process, without a child.
 """
 import sys
 
+from . import system
 from .config.paths import FROZEN
 
 KEYBOARD_HOOK = "--keyboard-hook"
@@ -37,7 +38,7 @@ TLS_CHECK = "--tls-check"
 OCR_CHECK = "--ocr-check"
 BROWSER_HOST = "--browser-host"
 
-_MODULES = {KEYBOARD_HOOK: "windhover.hotkeys.keyboard_hook", POB_WORKER: "windhover.pob.worker"}
+POB_WORKER_MODULE = "windhover.pob.worker"
 
 
 def helper_command(kind: str, args: list[str], *, windowless: bool,
@@ -45,8 +46,9 @@ def helper_command(kind: str, args: list[str], *, windowless: bool,
     """[program, *arguments] that runs the helper `kind` (KEYBOARD_HOOK or POB_WORKER)."""
     if frozen:
         return [executable or sys.executable, kind, *args]
-    from .winjob import base_interpreter
-    return [executable or base_interpreter(windowless=windowless), "-m", _MODULES[kind], *args]
+    from . import system
+    module = system.keyboard_helper.module if kind == KEYBOARD_HOOK else POB_WORKER_MODULE
+    return [executable or system.processes.base_interpreter(windowless=windowless), "-m", module, *args]
 
 
 def userdata_from(argv: list[str]) -> str | None:
@@ -62,8 +64,7 @@ def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv if argv is None else argv)
     kind = argv[1] if len(argv) > 1 else ""
     if kind == KEYBOARD_HOOK:
-        from .hotkeys.keyboard_hook import main as hook_main
-        return hook_main([argv[0], *argv[2:]])      # it expects the program name first
+        return system.keyboard_helper.main([argv[0], *argv[2:]])   # it expects the program name first
     if kind == POB_WORKER:
         from .pob.worker import main as worker_main
         return worker_main(argv[2:])
@@ -85,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
         from .browser.host import run, stop_watch
         if sys.stdin is None or sys.stdout is None:   # started without Chrome's pipes
             return 2
-        # it ends by itself when an update or uninstall sets the stop event (browser/stop.py)
+        # it ends by itself when an update or uninstall sets the stop event
         return run([argv[0], *argv[2:]], sys.stdin.buffer, sys.stdout.buffer,
                    watch=stop_watch)
     from .ui.app import main as app_main

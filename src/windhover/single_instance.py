@@ -9,15 +9,15 @@ Since v0.73.0 (the installed app, docs/installer.md) the lock file alone isn't e
 installed app keeps its userdata in %LOCALAPPDATA%, a source checkout in its own folder, so
 their lock files differ. A copy that finds another one already listening on the pipe (or on
 the old name's pipe) counts as a second copy too, and the first copy also holds a named
-mutex "<pipe name>-app" that the installer checks before it replaces the program files.
+mutex "<pipe name>-app" (the system's `one_copy` part) that the installer checks before it
+replaces the program files.
 """
-import ctypes
-import sys
 from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QLockFile, QObject, QThread, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
+from . import system
 from .browser import pipe as browser_pipe
 from .config.paths import USERDATA_DIR
 from .local_pipe import SERVER_NAME
@@ -26,23 +26,6 @@ LOCK_PATH = USERDATA_DIR / "app.lock"
 _MESSAGE = b"show\n"
 MUTEX_SUFFIX = "-app"
 """The running app's named mutex: "<pipe name>-app" (the installer's [Code] checks it)."""
-
-
-def _take_mutex(name: str):
-    """A named mutex held while the app runs (Windows; None elsewhere or on failure)."""
-    if sys.platform != "win32":
-        return None
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateMutexW.restype = ctypes.c_void_p
-    kernel32.CreateMutexW.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_wchar_p)
-    return kernel32.CreateMutexW(None, False, name) or None
-
-
-def _drop_mutex(handle) -> None:
-    if handle and sys.platform == "win32":
-        kernel32 = ctypes.WinDLL("kernel32")
-        kernel32.CloseHandle.argtypes = (ctypes.c_void_p,)
-        kernel32.CloseHandle(handle)
 
 
 class SingleInstance(QObject):
@@ -72,7 +55,7 @@ class SingleInstance(QObject):
         if self._another_copy_listening():   # another copy with another userdata folder
             self._lock.unlock()
             return False
-        self._mutex = _take_mutex(self.server_name + MUTEX_SUFFIX)
+        self._mutex = system.one_copy.take(self.server_name + MUTEX_SUFFIX)
         self._server = QLocalServer(self)
         self._server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         QLocalServer.removeServer(self.server_name)
@@ -112,8 +95,9 @@ class SingleInstance(QObject):
                 socket.abort()
             self._server.close()
             self._server = None
-        _drop_mutex(self._mutex)
-        self._mutex = None
+        if self._mutex is not None:
+            system.one_copy.drop(self._mutex)
+            self._mutex = None
         self._lock.unlock()
 
     def _another_copy_listening(self) -> bool:

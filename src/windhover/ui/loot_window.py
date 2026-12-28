@@ -26,7 +26,7 @@ from . import ingame, theme, themes
 from .fresh_show import show_fresh
 from .loot_picture import LootPicture, picture_side
 from .number_field import NumberField
-from .macos_window import on_a_real_screen, over_the_game
+from ..system import game_windows
 from .outside_click import OutsideClicks
 from .widgets import Label
 
@@ -98,7 +98,7 @@ class SmallWindow(QWidget):
         self.title = title
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        over_the_game(self)
+        game_windows.over_the_game(self)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.window_theme = t = themes.get(theme_key, themes.DEFAULT_INGAME)
         self.setStyleSheet(self.STYLE(t))
@@ -149,7 +149,7 @@ class SmallWindow(QWidget):
         self._keep_on_screen()
         show_fresh(self)   # 1.0.6.5: never the previous item's picture for a frame
         self.raise_()
-        if on_a_real_screen():   # a real native window
+        if game_windows.on_a_real_screen():   # a real native window
             self.outside_clicks.start(int(self.winId()))
 
     def _fit(self) -> None:

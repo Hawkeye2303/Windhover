@@ -1,4 +1,5 @@
-"""Stopping the browser extension's native host cleanly, for an update or an uninstall
+"""What the browser extension's native host (browser/host.py) needs from Windows: the app's pipe
+(`open_app`), and stopping it cleanly for an update or an uninstall
 (1.0.1.40, the audit of 2026-12-16, finding 4; docs/installer.md "Closing the app").
 
 The host (browser/host.py, `<APP_NAME>.exe --browser-host` when installed) is started by
@@ -27,7 +28,6 @@ from __future__ import annotations
 
 import ctypes
 import os
-import sys
 import threading
 from collections.abc import Callable
 from ctypes import wintypes
@@ -41,8 +41,14 @@ _held: list[int] = []
 """Handles this process keeps open for its whole life (a host's stop event and marker)."""
 
 
+def open_app(name: str):
+    """The running app's pipe, for writing (QLocalServer's full name on Windows). Raises
+    FileNotFoundError when the app isn't running, another OSError when it is busy."""
+    return open("\\\\.\\pipe\\" + name, "wb", buffering=0)
+
+
 def _pipe_name() -> str:
-    from ..local_pipe import SERVER_NAME
+    from ...local_pipe import SERVER_NAME
     return SERVER_NAME
 
 
@@ -74,9 +80,7 @@ def watch(on_stop: Callable[[], None], server_name: str | None = None) -> bool:
     """For the host, at its start: hold this host's marker, and call `on_stop` (from a
     thread) when the stop event is set. Returns False when it is already set (an update or
     an uninstall is under way): the host should end at once. True also when the events
-    can't be made (not Windows, or a failure): the host then runs as before."""
-    if sys.platform != "win32":
-        return True
+    can't be made: the host then runs as before."""
     k = _kernel32()
     event = k.CreateEventW(None, True, False, stop_event_name(server_name))
     if not event:
@@ -102,8 +106,6 @@ class Stop:
 
     def __init__(self, server_name: str | None = None):
         self.handle = None
-        if sys.platform != "win32":
-            return
         k = _kernel32()
         handle = k.CreateEventW(None, True, True, stop_event_name(server_name))
         if handle:
@@ -122,8 +124,6 @@ class Stop:
 
 def is_host(pid: int, server_name: str | None = None) -> bool:
     """True while process `pid` is one of our browser hosts (it holds its marker)."""
-    if sys.platform != "win32":
-        return False
     k = _kernel32()
     handle = k.OpenEventW(SYNCHRONIZE, False, marker_name(pid, server_name))
     if not handle:
@@ -135,8 +135,6 @@ def is_host(pid: int, server_name: str | None = None) -> bool:
 def end_hosts(pids, server_name: str | None = None) -> list[int]:
     """The last resort: ends those of `pids` that are our browser hosts (is_host), nothing
     else. Returns the ids ended."""
-    if sys.platform != "win32":
-        return []
     k = _kernel32()
     ended = []
     for pid in pids:

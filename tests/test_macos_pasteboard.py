@@ -1,16 +1,16 @@
-"""The macOS clipboard (hotkeys/clipboard.py MacPasteboard) with its Objective-C calls faked."""
+"""The macOS clipboard (system/macos/clipboard.py MacPasteboard) with its Objective-C calls faked."""
 import contextlib
 import unittest
 from unittest import mock
 
 import tests  # noqa: F401  (adds src/ to sys.path)
-from windhover.hotkeys import clipboard
-from windhover.hotkeys.clipboard import (MAC_TEXT, MAX_TEXT_CHARS, ClipboardBusy, ClipboardWait,
-                                         CopyStarted, MacPasteboard)
+from windhover.hotkeys.clipboard import MAX_TEXT_CHARS, ClipboardBusy, ClipboardWait, CopyStarted
+from windhover.system.macos import clipboard
+from windhover.system.macos.clipboard import MAC_TEXT, MacPasteboard
 
 
 class FakeMacos:
-    """windhover/macos.py's functions over one pasteboard; strings stand for NSStrings."""
+    """system/macos/objc.py's functions over one pasteboard; strings stand for NSStrings."""
 
     def __init__(self):
         self.types: list[str] = [MAC_TEXT]

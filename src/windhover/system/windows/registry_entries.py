@@ -9,13 +9,13 @@ another folder) stays.
 
 Any new place the app writes to the registry gets its line here first; tests/test_installer.py
 fails when code writes to the registry outside the modules named in WRITERS. The browser
-extension's native messaging hosts (v0.76.0, browser/install.py) are whole keys: value None.
+extension's native messaging hosts (v0.76.0, browser_install.py) are whole keys: value None.
 """
 from dataclasses import dataclass
 
-from . import APP_NAME
-from .browser.install import BROWSERS
-from .config.startup import RUN_KEY
+from ... import APP_NAME
+from .browser_install import BROWSERS
+from .login import RUN_KEY
 
 
 @dataclass(frozen=True)
@@ -35,5 +35,5 @@ ENTRIES = (
       for browser, key in BROWSERS.items()),
 )
 
-WRITERS = {"config/startup.py": ENTRIES[:1], "browser/install.py": ENTRIES[1:]}
+WRITERS = {"system/windows/login.py": ENTRIES[:1], "system/windows/browser_install.py": ENTRIES[1:]}
 """The modules that write registry entries, each with its entries."""

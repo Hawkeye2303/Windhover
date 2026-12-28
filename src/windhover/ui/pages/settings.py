@@ -6,7 +6,6 @@ Hotkeys and the Tracking fields with Save, everything else at once. Typed change
 aren't saved stay in their fields when you switch section or page: their section is marked
 "Unsaved changes" and the Save bar stays in view until you Save or Revert.
 """
-import sys
 from dataclasses import replace
 
 from PySide6.QtCore import QEvent, Qt
@@ -17,7 +16,7 @@ from PySide6.QtWidgets import (
     QSlider, QVBoxLayout, QWidget,
 )
 
-from ... import APP_NAME
+from ... import APP_NAME, screen, system
 from ...config.settings import (
     RUNESHAPE_CLOSE_RANGE,
     COPY_RELEASE_CHOICES, POB_KEEP_CHOICES, Settings, pob_keep_minutes, price_key_alt_warning,
@@ -33,8 +32,7 @@ from .common import page_column
 APPEARANCE, OVERLAY, HOTKEYS, LEAGUE, POB, TRACKING, GAME_DATA, BROWSER, DISCORD, DIAGNOSTICS = (
     "Appearance", "Overlay", "Hotkeys", "League and price checks", "Path of Building",
     "Tracking", "Game data", "Browser extension", "Discord", "Diagnostics")
-SYSTEM = "macOS" if sys.platform == "darwin" else "Windows"
-START_AT_LOGIN = "Start at login" if sys.platform == "darwin" else "Start with Windows"
+SYSTEM, START_AT_LOGIN = system.desktop.NAME, system.desktop.START_AT_LOGIN
 SECTIONS = (   # name, what is in it, how it applies
     (APPEARANCE, "This window and the in-game windows", "Applies at once"),
     (OVERLAY, "Show, position, opacity, picker size", "Applies at once"),
@@ -648,6 +646,12 @@ class SettingsPage(QWidget):
         kit.font_role(self.runeshape_crops, "body")
         self.runeshape_crops.toggled.connect(self.app.set_runeshape_save_crops)
         self.runeshape_problem = _Line("error")
+        no_picture, no_runeshape = screen.missing(), screen.runeshape_missing()
+        for part in (self.ritual_read, self.runeshape_close, self.runeshape_crops):
+            part.setEnabled(not no_picture)
+        self.runeshape_read.setEnabled(not no_runeshape)
+        missing = ((_hint(f"Ritual and Runeshape prices: {no_picture}"),) if no_picture else
+                   (_hint(f"Runeshape prices: {no_runeshape}"),) if no_runeshape else ())
         box = QWidget()
         column = QVBoxLayout(box)
         column.setContentsMargins(0, 0, 0, 0)
@@ -656,7 +660,8 @@ class SettingsPage(QWidget):
         self.other_apps_note = _hint(OTHER_APPS_NOTE)
         column.addWidget(self.other_apps_note)
         column.addSpacing(6)
-        for w in (self.runeshape_read,
+        for w in (*missing,
+                  self.runeshape_read,
                   _hint("When the price key copies nothing, read the Expedition Runeshape "
                         "panel instead (reads the game window once per press)."),
                   self.runeshape_problem,
@@ -934,8 +939,11 @@ class SettingsPage(QWidget):
         self.item_data_shipped.clicked.connect(self._use_shipped_item_data)
         self.app.item_data_task.changed.connect(self.sync_item_data)
         self.app.update_everything.changed.connect(self.sync_item_data)
-        s.add(_hint("The items Ritual prices can recognise. Update it when a new item shows "
-                    "\"?\"."),
+        here = not screen.missing()
+        for part in (self.item_data_update, self.item_data_state, self.item_data_shipped):
+            part.setEnabled(here)
+        s.add(_hint("The items Ritual prices can recognise. " + (
+                        "Update it when a new item shows \"?\"." if here else screen.missing())),
               self.item_data_update, self.item_data_state,
               kit.BaselineRow(self.item_data_shipped, spacing=12, stretch_at=1),
               _hint("Item lists and pictures: "
@@ -948,6 +956,9 @@ class SettingsPage(QWidget):
     def sync_item_data(self) -> None:
         """What can be recognised now, how much of it the button added, and the way back while
         there is something to take back."""
+        if screen.missing():
+            self.item_data_shipped.hide()
+            return
         data, busy = self.app.item_data(), (self.app.item_data_task.running
                                             or self.app.update_everything.running)
         if not self.app.item_data_task.running:
@@ -974,7 +985,7 @@ class SettingsPage(QWidget):
         """Settings → Browser extension (v0.74.0, browser/): Install / Remove the native
         messaging host for this Windows user, its state, and how to load the extension."""
         from ...browser import messages
-        from ...browser.install import BROWSERS, extension_folder
+        from ...browser.install import extension_folder
         s = self.sections[BROWSER] = _Section()
         folder = extension_folder()   # the installed app ships it too (v1.0.0.5)
         s.add(_hint("The browser extension passes the trade-site listings your own browser "
@@ -996,12 +1007,13 @@ class SettingsPage(QWidget):
         s.add(kit.BaselineRow(self.browser_install, self.browser_remove, spacing=12,
                               stretch_at=2), self.browser_state, self.browser_contact,
               self.browser_note)
-        keys = "; ".join(f"HKCU\\{key}" for key in BROWSERS.values())
-        s.add(_hint("<b>Install</b> writes a small start file and the helper's description "
-                    "into userdata/browser_host and one registry entry per browser for your "
-                    f"Windows user: {keys}. Brave reads Chrome's entry. No administrator "
-                    "rights. <b>Remove</b> takes all of it away again. If you move this "
-                    "tool's folder, click Install again.", rich=True))
+        if not system.browser_install.missing:
+            keys = "; ".join(f"HKCU\\{key}" for key in system.browser_install.BROWSERS.values())
+            s.add(_hint("<b>Install</b> writes a small start file and the helper's description "
+                        "into userdata/browser_host and one registry entry per browser for your "
+                        f"Windows user: {keys}. Brave reads Chrome's entry. No administrator "
+                        "rights. <b>Remove</b> takes all of it away again. If you move this "
+                        "tool's folder, click Install again.", rich=True))
         # 1.0.1.14: the steps in Chrome, Edge or Brave, and the folder they end with
         # (1.0.1.16: Install as step 1, Brave named)
         s.part("Load it in Chrome, Edge or Brave")
@@ -1101,6 +1113,7 @@ class SettingsPage(QWidget):
         s = self.sections[DISCORD] = _Section()
         self.discord_on = QCheckBox("Show what I'm playing in Discord")
         kit.font_role(self.discord_on, "body")
+        self.discord_on.setEnabled(not system.discord.missing)
         self.discord_on.toggled.connect(lambda on: self._set_discord(discord_presence=on))
         self.discord_status = _status()
         form = _Form()
@@ -1145,10 +1158,11 @@ class SettingsPage(QWidget):
         self.discord_no_characters.setText(
             NO_CHARACTERS if settings.discord_presence and settings.discord_show_character
             and not settings.my_characters else "")
-        state = self.app.discord_state()
+        missing = system.discord.missing
+        state = missing or self.app.discord_state()
         _set_status(self.discord_status, state,   # green shown, red a problem, else quiet
                     True if state == SHOWN
-                    else None if state in (OFF, CLEARED, NOT_RUNNING) else False)
+                    else None if missing or state in (OFF, CLEARED, NOT_RUNNING) else False)
 
     def _build_diagnostics(self) -> None:
         s = self.sections[DIAGNOSTICS] = _Section()
@@ -1373,10 +1387,6 @@ class SettingsPage(QWidget):
                               (self.price_opacity, self.app.settings.price_window_opacity),
                               (self.picker_size, self.app.settings.picker_size)):
             slider.show_value(value)
-        from ...screen import capture, ocr
-        reads_screen = capture.SUPPORTED   # macOS: these boxes can't be ticked
-        for box in (self.runeshape_read, self.ritual_read, self.runeshape_crops):
-            box.setEnabled(reads_screen)
         for box, value in ((self.overlay_visible, self.app.overlay_visible),
                            (self.catch_up, self.app.settings.catch_up_on_start),
                            (self.map_timer_pauses, self.app.settings.map_timer_pauses),
@@ -1384,8 +1394,8 @@ class SettingsPage(QWidget):
                            (self.mods_ticked, self.app.settings.price_mods_ticked),
                            (self.req_level_ticked, self.app.settings.price_req_level_ticked),
                            (self.collapse_accounts, self.app.settings.price_collapse_accounts),
-                           (self.runeshape_read, reads_screen and self.app.settings.runeshape_read),
-                           (self.ritual_read, reads_screen and self.app.settings.ritual_read),
+                           (self.runeshape_read, self.app.settings.runeshape_read),
+                           (self.ritual_read, self.app.settings.ritual_read),
                            (self.runeshape_crops, self.app.settings.runeshape_save_crops),
                            (self.save_samples, self.app.settings.save_trade_samples)):
             box.blockSignals(True)
@@ -1394,9 +1404,8 @@ class SettingsPage(QWidget):
         self.runeshape_close.set_value(self.app.settings.runeshape_close_seconds)
         self.startup_note.setText(self._startup_text())
         self._sync_discord()
-        if not reads_screen:
-            self.runeshape_problem.setText(ocr.NOT_INSTALLED)
-        elif self.app.settings.runeshape_read:   # on, but English removed from Windows since
+        if self.app.settings.runeshape_read:   # on, but English removed from Windows since
+            from ...screen import ocr
             self.runeshape_problem.setText("" if ocr.english_available()
                                            else ocr.NOT_INSTALLED)
         for which, key in (("main", self.app.settings.theme_main),
@@ -1591,12 +1600,10 @@ def _fixed_key(text: str) -> QLineEdit:
     return field
 
 
-def key_field_text(key: str, platform: str = sys.platform) -> str:
+def key_field_text(key: str) -> str:
     """A hotkey as a key field has it, and back. On macOS Qt calls the Command key "Ctrl" and
     the Control key "Meta"; everywhere else in this tool "Ctrl" is the Control key."""
-    if platform != "darwin":
-        return key
-    names = {"Ctrl": "Meta", "Meta": "Ctrl"}
+    names = system.desktop.QT_KEY_NAMES
     return "+".join(names.get(part, part) for part in key.split("+"))
 
 

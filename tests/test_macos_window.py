@@ -1,4 +1,4 @@
-"""How the in-game windows are set up on macOS (ui/macos_window.py), with AppKit faked."""
+"""How the in-game windows are set up on macOS (system/macos/game_windows.py), with AppKit faked."""
 import contextlib
 import os
 import re
@@ -13,9 +13,9 @@ import tests  # noqa: E402,F401  (adds src/ to sys.path)
 from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication, QWidget  # noqa: E402
 
-from windhover.ui import macos_window  # noqa: E402
+from windhover.system.macos import game_windows as macos_window  # noqa: E402
 
-UI = Path(macos_window.__file__).parent
+UI = Path(tests.__file__).resolve().parents[1] / "src" / "windhover" / "ui"
 CAN_JOIN_ALL_SPACES, MOVE_TO_ACTIVE_SPACE, FULL_SCREEN_AUXILIARY = 1 << 0, 1 << 1, 1 << 8
 
 
@@ -102,7 +102,7 @@ class MacWindowTests(unittest.TestCase):
             shown = len(re.findall(r"setAttribute\(Qt\.WidgetAttribute\.WA_ShowWithoutActivating\)",
                                    text))
             if shown and path.name != "runeshape.py":
-                self.assertEqual(len(re.findall(r"^ +over_the_game\(", text, re.M)), shown, path)
+                self.assertEqual(len(re.findall(r"^ +game_windows\.over_the_game\(", text, re.M)), shown, path)
 
 
 if __name__ == "__main__":

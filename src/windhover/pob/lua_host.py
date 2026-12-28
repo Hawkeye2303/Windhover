@@ -5,13 +5,16 @@
 # directory is set once for the whole worker process; no curl DLLs are preloaded (PoB's
 # network is switched off); one `call(name, text)` instead of ExileLens's dispatch; values are
 # returned with their length (lua_tolstring), so text with NUL bytes isn't cut.
+# Changed again on 2026-12-28: the system layer opens the library
+# (system/windows/path_of_building.py).
 """Runs Lua code inside the user's installed Path of Building: loads PoB's own `lua51.dll`
 (LuaJIT) with ctypes. Used only inside the PoB worker process (pob/worker.py), never in the
 app's process."""
 import ctypes
-import os
 from ctypes import c_char_p, c_int, c_size_t, c_void_p
 from pathlib import Path
+
+from .. import system
 
 
 class LuaError(RuntimeError):
@@ -24,8 +27,7 @@ class LuaHost:
 
     def __init__(self, pob_folder: Path):
         self.folder = Path(pob_folder)
-        os.add_dll_directory(str(self.folder))
-        lua = ctypes.CDLL(str(self.folder / "lua51.dll"))
+        lua = system.path_of_building.open_lua(self.folder)
         lua.luaL_newstate.restype = c_void_p
         lua.luaL_openlibs.argtypes = [c_void_p]
         lua.luaL_loadfile.argtypes = [c_void_p, c_char_p]

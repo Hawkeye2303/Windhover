@@ -9,7 +9,7 @@ from pathlib import Path
 
 # --- No test hooks the keyboard (v0.56.3) ----------------------------------------------
 # A keyboard helper started by a test (tests/test_keyboard_hook.py starts real ones) runs
-# its protocol but never installs the hook: windhover/hotkeys/keyboard_hook.py NO_HOOK_ENV.
+# its protocol but never installs the hook: windhover/system/windows/keyboard_hook.py NO_HOOK_ENV.
 # The app itself never starts a helper offscreen (ui/app.py).
 os.environ["WINDHOVER_KEY_HOOK_OFF"] = "1"
 
@@ -127,11 +127,6 @@ _SRC = Path(__file__).resolve().parent.parent / "src"
 if str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))
 
-# The Ritual and Runeshape tests give the app made-up pictures, on any system; on macOS the app
-# itself never takes one (the tests of that set it back).
-from windhover.screen import capture as _capture  # noqa: E402
-_capture.SUPPORTED = True
-
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 
 GAME_DATA_CHANGED = (
@@ -173,3 +168,19 @@ def _no_picture(*_args):
 import windhover.screen.capture as _capture  # noqa: E402
 
 _capture._copy_screen = _no_picture
+
+# On a system without these parts yet the suite has made-up ones, so the Ritual and Runeshape
+# tests, which bring their own pictures, run on every system (plgagnon's idea). What the app does
+# without the parts is tested by taking them away: tests/system_fakes.py.
+from windhover import system as _system  # noqa: E402
+
+MADE_UP = tuple(name for name in ("picture", "text_recognition") if _system.PARTS[name].missing)
+"""The parts this system doesn't have, but its tests do."""
+if MADE_UP:
+    class _Reader(_system._stand_ins.text_recognition):
+        @staticmethod
+        def english_available() -> bool:
+            return True
+
+    _system._table.update({"picture": _system._stand_ins.picture, "text_recognition": _Reader})
+    _system.use(None)

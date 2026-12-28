@@ -1,22 +1,24 @@
 """Settings → Game data's "Update everything" (ui/update_everything.py), and the one-time note to
 players from before the two screen settings were on by default (ui/screen_note.py)."""
 import json
-import sys
 import unittest
 from unittest import mock
 
 import tests
 
 try:
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QLabel
 except ImportError:
     raise unittest.SkipTest("PySide6 is not installed") from None
 
+from tests import system_fakes
 from tests.test_first_setup import _wait_for
 from tests.test_ui import UiTestCase
 from windhover.config.settings import Settings, full_copy_path
+from windhover.screen import ocr
+from windhover.system import NOT_HERE
 from windhover.ui import screen_note
-from windhover.ui.update_everything import CANCELLED, PARTS
+from windhover.ui.update_everything import CANCELLED, PARTS, UpdateEverything
 
 
 class UpdateEverythingTests(UiTestCase):
@@ -178,19 +180,6 @@ class ScreenSettingsTests(UiTestCase):
         self.assertTrue(note.isHidden())
         self.assertFalse(app.settings.runeshape_save_crops)
 
-    def test_on_macos_no_note_and_nothing_to_tick(self):
-        from windhover.screen import capture
-        app = self.make_app()
-        with mock.patch.object(capture, "SUPPORTED", False):
-            self.assertTrue(self.note(app, runeshape=True).isHidden())
-            page = app.main_window.settings_page
-            page.sync_immediate()
-            for box in (page.runeshape_read, page.ritual_read, page.runeshape_crops):
-                self.assertFalse(box.isEnabled() or box.isChecked())
-            self.assertIn("macOS" if sys.platform == "darwin" else "Windows",
-                          page.runeshape_problem.text())
-        self.assertTrue(app.settings.runeshape_read)                     # kept as it was
-
     def test_not_now_and_the_next_start(self):
         app = self.make_app()
         note = self.note(app)
@@ -212,7 +201,6 @@ class ScreenSettingsTests(UiTestCase):
         self.assertTrue(app.settings.ritual_read and app.settings.runeshape_read)
 
     def test_without_english_text_recognition(self):
-        from windhover.screen.ocr import NOT_INSTALLED
         app = self.make_app()
         note = self.note(app)
         with mock.patch("windhover.screen.ocr.english_available", return_value=False):
@@ -220,9 +208,108 @@ class ScreenSettingsTests(UiTestCase):
         self.assertTrue(app.settings.ritual_read)
         self.assertFalse(app.settings.runeshape_read)
         self.assertFalse(note.isHidden())
-        self.assertIn(NOT_INSTALLED, note.problem.text())
+        self.assertIn(ocr.NOT_INSTALLED, note.problem.text())
         note.later.click()
         self.assertTrue(note.isHidden())
+
+
+class NoPictureOfTheGameTests(UiTestCase):
+    """A system without a picture of the game (macOS and Linux so far): the Ritual and Runeshape
+    prices are off everywhere, and every place that offers them says so."""
+
+    def setUp(self):
+        super().setUp()
+        system_fakes.use(self, "picture", "text_recognition")
+
+    def test_off_in_a_new_install_and_with_settings_from_another_system(self):
+        for data in (None, {"runeshape_read": True, "ritual_read": True,
+                            "screen_note_shown": True}):
+            path = self.settings_path.with_name("other.json")
+            if data is not None:
+                path.write_text(json.dumps(data), encoding="utf-8")
+            s = Settings.load(path)
+            # the note about them still comes the day this system has them
+            self.assertEqual((s.runeshape_read, s.ritual_read, s.screen_note_shown),
+                             (False, False, False))
+
+    def test_they_cant_be_turned_on_and_no_note_comes(self):
+        app = self.make_app()
+        app.settings.runeshape_read = app.settings.ritual_read = False
+        app.settings.screen_note_shown = False
+        self.assertEqual(app.screen_note_wanted(), "")
+        self.assertEqual(app.set_runeshape_read(True), NOT_HERE)
+        app.set_ritual_read(True)
+        self.assertEqual((app.settings.runeshape_read, app.settings.ritual_read), (False, False))
+        self.assertEqual(app.start_item_data_update(), NOT_HERE)
+
+    def test_settings_say_so(self):
+        app = self.make_app()
+        app.open_main_window()
+        page = app.main_window.settings_page
+        for box in (page.runeshape_read, page.ritual_read, page.runeshape_close,
+                    page.runeshape_crops, page.item_data_update):
+            self.assertFalse(box.isEnabled())
+        words = " ".join(label.text() for label in page.findChildren(QLabel))
+        self.assertEqual(words.count(NOT_HERE), 2)          # Hotkeys and Game data
+
+    def test_the_setup_says_so(self):
+        from windhover.ui import first_setup
+        app = self.make_app()
+        app.settings.runeshape_read = app.settings.ritual_read = False
+        window = first_setup.open_window(app)
+        self.addCleanup(window.close)
+        window.go(first_setup.SCREEN)
+        self.assertIn("not available on this system yet", window.screen_intro.text())
+        self.assertTrue(window.screen_how.isHidden())
+        for box in (window.ritual_read, window.runeshape_read):
+            self.assertFalse(box.isEnabled() or box.isChecked())
+        window.next.click()
+        self.assertFalse(app.settings.runeshape_read or app.settings.ritual_read)
+
+    def test_update_everything_leaves_the_item_data_out(self):
+        run = UpdateEverything(self.make_app())
+        self.assertEqual([name for name, *_ in run.parts], ["Trade data", "Item names"])
+        run.at = 1
+        self.assertAlmostEqual(run.fraction, 0.25 + 0.75 * run._task().fraction)
+
+
+class NoTextRecognitionTests(UiTestCase):
+    """A system with a picture of the game but nothing to read text with: the Ritual prices work,
+    the Runeshape check is off and says so."""
+
+    def setUp(self):
+        super().setUp()
+        system_fakes.use(self, "text_recognition")
+
+    def test_only_the_runeshape_check_is_off(self):
+        app = self.make_app()
+        app.settings.screen_note_shown = False
+        app.settings.ritual_read = app.settings.runeshape_read = False
+        self.assertEqual(app.screen_note_wanted(), "ritual")
+        app.set_ritual_read(True)
+        self.assertEqual(app.set_runeshape_read(True), NOT_HERE)
+        self.assertEqual((app.settings.ritual_read, app.settings.runeshape_read), (True, False))
+        self.assertEqual(app.screen_note_wanted(), "")
+        self.assertIn("Item data", [name for name, *_ in UpdateEverything(app).parts])
+        app.open_main_window()
+        page = app.main_window.settings_page
+        self.assertTrue(page.ritual_read.isEnabled() and page.item_data_update.isEnabled())
+        self.assertFalse(page.runeshape_read.isEnabled())
+        words = [label.text() for label in page.findChildren(QLabel)]
+        self.assertIn(f"Runeshape prices: {NOT_HERE}", words)
+
+    def test_the_setup_and_a_new_install(self):
+        from windhover.ui import first_setup
+        s = Settings.load(self.settings_path.with_name("new.json"))
+        self.assertEqual((s.ritual_read, s.runeshape_read), (True, False))
+        app = self.make_app()
+        app.settings.runeshape_read = False
+        window = first_setup.open_window(app)
+        self.addCleanup(window.close)
+        window.go(first_setup.SCREEN)
+        self.assertTrue(window.ritual_read.isEnabled())
+        self.assertFalse(window.runeshape_read.isEnabled())
+        self.assertEqual(window.runeshape_problem.text(), NOT_HERE)
 
 
 assert tests   # src/ is on the path

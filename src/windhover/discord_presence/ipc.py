@@ -1,6 +1,7 @@
 """Discord's local connection (feature/discord-presence; docs/discord-presence.md).
 
-The Discord desktop app listens on a named pipe on this PC, `\\\\?\\pipe\\discord-ipc-0`
+The Discord desktop app listens on this PC only; how it is reached is the system's `discord`
+part. On Windows that is a named pipe, `\\\\?\\pipe\\discord-ipc-0`
 (up to `-9` when several Discord apps run). Each message is a frame: two little-endian
 32-bit numbers, the opcode and the length of what follows, then that much UTF-8 JSON. The
 client says hello once (opcode 0, `{"v": 1, "client_id": …}`), Discord answers READY, and
@@ -20,9 +21,9 @@ import struct
 import threading
 import uuid
 
+from .. import system
+
 OP_HANDSHAKE, OP_FRAME, OP_CLOSE, OP_PING, OP_PONG = range(5)
-PIPE_PREFIX = "\\\\?\\pipe\\discord-ipc-"
-PIPE_COUNT = 10
 PIPE_ENV = "WINDHOVER_DISCORD_PIPE"
 """A different pipe name prefix (tests: never the real Discord, tests/__init__.py)."""
 MAX_FRAME = 64 * 1024
@@ -43,19 +44,12 @@ class IpcError(Exception):
 
 
 def pipe_prefix() -> str:
-    return os.environ.get(PIPE_ENV) or PIPE_PREFIX
+    return os.environ.get(PIPE_ENV) or ""
 
 
-def open_pipe(prefix: str | None = None):
-    """The first of the Discord app's pipes that opens, as a binary stream; None when none
-    does (Discord isn't running). Opening a missing pipe fails at once: nothing waits."""
-    prefix = prefix or pipe_prefix()
-    for i in range(PIPE_COUNT):
-        try:
-            return open(f"{prefix}{i}", "r+b", buffering=0)
-        except OSError:
-            continue
-    return None
+def open_pipe(prefix: str = ""):
+    """The Discord app's local connection as a binary stream; None when it isn't running."""
+    return system.discord.open_pipe(prefix or pipe_prefix())
 
 
 def encode(op: int, payload: dict) -> bytes:

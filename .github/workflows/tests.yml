@@ -1,0 +1,47 @@
+# Runs the tests for each pull request and each change on main. It only reads the code: no secrets,
+# no write access, nothing published. Linux and macOS are experimental (docs/porting.md): their result
+# is shown, but a failure there doesn't fail the check.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.may_fail }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, may_fail: false }
+          - { name: Linux (may fail), os: ubuntu-latest, may_fail: true }
+          - { name: macOS (may fail), os: macos-latest, may_fail: true }
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Libraries Qt needs
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libglib2.0-0 libdbus-1-3 libfontconfig1 libxkbcommon0
+      - name: Install
+        run: python -m pip install PySide6==6.12.1 -e .
+      - name: Run the tests
+        run: python -m tests.run_all --known

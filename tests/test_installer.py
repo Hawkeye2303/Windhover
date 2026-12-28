@@ -12,7 +12,9 @@ from types import SimpleNamespace
 
 import tests  # noqa: F401  (adds src/ to sys.path)
 from windhover import APP_NAME, APP_VERSION, app_control, crashlog
-from windhover.registry_entries import ENTRIES, WRITERS
+if sys.platform != "win32":
+    raise unittest.SkipTest("Windows' installer")
+from windhover.system.windows.registry_entries import ENTRIES, WRITERS
 
 ROOT = Path(tests.__file__).resolve().parents[1]
 SRC = ROOT / "src" / "windhover"
@@ -43,7 +45,7 @@ class RegistryListTests(unittest.TestCase):
     def test_browser_extension_keys_are_in_the_list(self):
         """v0.76.0: Settings → Browser extension → Install's two keys, removed whole by the
         uninstaller when they point into its folders."""
-        from windhover.browser.install import BROWSERS
+        from windhover.system.windows.browser_install import BROWSERS
         for key in BROWSERS.values():
             self.assertIn((key, None), [(e.key, e.value) for e in ENTRIES])
         code = _tool("installer_lists").entries()
@@ -51,7 +53,7 @@ class RegistryListTests(unittest.TestCase):
             self.assertIn(f"RemoveKeyIfOurs('{key}', AppDir, DataDir);", code)
 
     def test_start_with_windows_is_in_the_list(self):
-        from windhover.config.startup import RUN_KEY
+        from windhover.system.windows.login import RUN_KEY
         self.assertIn((RUN_KEY, APP_NAME), [(e.key, e.value) for e in ENTRIES])
 
     def test_uninstaller_code_is_generated_from_the_list(self):

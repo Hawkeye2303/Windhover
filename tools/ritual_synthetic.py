@@ -2,7 +2,8 @@
 samples: docs/ritual-prices.md "How the game draws an item"):
 
     .venv\\Scripts\\python tools\\ritual_synthetic.py <window height> <colour|grey> <part/parts>
-                             [omen|unique|exchange] [half|full|mixed|area (`drawn`)]
+                             [omen|unique|exchange|all] [half|full|mixed|area (`drawn`)]
+                             [marker,frame,socket: what the game draws over it, any of them]
 
 For each: is it recognised, and what happens when its own fingerprint is taken out? Prints only
 what isn't as it should be, then the counts. Needs the pictures of tools/ritual_download.py;
@@ -23,7 +24,7 @@ from ritual_download import RAW                                      # noqa: E40
 from windhover.item_grid import fingerprints as fp                   # noqa: E402
 from windhover.item_grid.grid import Grid, expected_square           # noqa: E402
 from windhover.item_grid.pictures import LINEAR, _shown as shown      # noqa: E402
-from windhover.item_grid.tiles import Marks, Reader                  # noqa: E402
+from windhover.item_grid.tiles import AT_1080, MARKER_DISC, Marks, Reader   # noqa: E402
 
 GREY = 0.57
 """How bright an item that can't be afforded is left (samples)."""
@@ -81,8 +82,43 @@ def half(path: Path, full: bool = False):
     return [fp.in_rows(fp.shrink(p, nx, ny), nx) for p in (*planes, alpha)]
 
 
+def draw_over(planes: list, width: int, x: float, y: float, print_, square: float, marks: Marks,
+              over, light: float) -> None:
+    """The deferral marker and frame as the samples have them, and one socket in the middle, on
+    the red, green and blue planes. `light`: how bright (1: as on a greyed item)."""
+    s = square / AT_1080
+    x0, y0 = math.floor(x + .5), math.floor(y + .5)
+    x1, y1 = math.floor(x + print_.w * square + .5), math.floor(y + print_.h * square + .5)
+
+    def put(i, j, value):
+        for plane in planes:
+            plane[j * width + i] = min(255.0, value * light)
+    if "socket" in over:
+        mx, my = x + print_.w * square / 2, y + print_.h * square / 2
+        for j in range(y0, y1):
+            for i in range(x0, x1):
+                far = math.hypot(i + .5 - mx, j + .5 - my) / s
+                if far < 19:
+                    put(i, j, 95 if far > 15 else 12 + 3 * far)
+    if "frame" in over:
+        for j in range(y0, y1):
+            for i in range(x0, x1):
+                inside = min(i + .5 - x0, j + .5 - y0, x1 - i - .5, y1 - j - .5) / s
+                if 1 < inside < 5.5:
+                    put(i, j, 65 if inside < 2.5 else 19 if inside < 3.5 else
+                        110 if inside < 4.5 else 15)
+    if "marker" in over:
+        size, (a, b, radius) = len(marks.marker), MARKER_DISC
+        n = round(size * s)
+        rows = fp.in_rows(fp.draw(marks.marker, n, n, 0, 0, size * s, size * s), n)
+        for j in range(n):
+            for i in range(n):
+                if math.hypot((i + .5) / s - a - .5, (j + .5) / s - b - .5) <= radius:
+                    put(x1 - n + i, y1 - n + j, rows[j][i])
+
+
 def scene(print_: fp.Fingerprint, height: int, grey: bool, dice: random.Random,
-          sampling: str = "half", number: bool = True):
+          sampling: str = "half", number: bool = True, over=(), marks: Marks | None = None):
     """(data, width, height, the grid as found: up to 0.08 px off)."""
     square = expected_square(height)
     x, y = 6 + dice.random(), 6 + dice.random()
@@ -96,7 +132,9 @@ def scene(print_: fp.Fingerprint, height: int, grey: bool, dice: random.Random,
         planes[k] = [shown(v + back * (1 - a)) for v, a in zip(light[k], alpha)]
     if grey:
         level = [v * GREY for v in fp.grey(*planes)]
-        planes = [level, level, level]
+        planes = [level, list(level), list(level)]
+    if over:
+        draw_over(planes, width, x, y, print_, square, marks, over, 1.0 if grey else 1 / GREY)
     data = bytearray(4 * width * tall)
     for k in range(3):
         data[2 - k::4] = bytes(max(0, min(255, round(v))) for v in planes[k])
@@ -114,17 +152,23 @@ def main() -> None:
     part, parts = map(int, sys.argv[3].split("/"))
     kind = sys.argv[4] if len(sys.argv) > 4 else ""
     sampling = sys.argv[5] if len(sys.argv) > 5 else "half"
+    over = tuple(sys.argv[6].split(",")) if len(sys.argv) > 6 else ()
     library = fp.Library.load(ROOT / "data/item_fingerprints.json")
     marks = Marks.load(ROOT / "data/item_marks.json")
-    prints = [p for p in library.prints if not kind or any(
+    prints = [p for p in library.prints if kind in ("", "all") or any(
         (n["name"].startswith("Omen of") if kind == "omen" else n["kind"] == kind)
         for n in p.items)]
     count, low = Counter(), (2.0, "")
     for p in prints[part - 1::parts]:
         dice = random.Random(f"{p.key} {height}")
-        data, w, h, grid = scene(p, height, grey, dice, sampling)
+        data, w, h, grid = scene(p, height, grey, dice, sampling, over=over, marks=marks)
         unique = any(i["kind"] == "unique" for i in p.items)
-        m = Reader(data, w, h, grid, library, marks).read(0, 0, p.w, p.h, unique).match
+        item = Reader(data, w, h, grid, library, marks).read(0, 0, p.w, p.h, unique)
+        m = item.match
+        if item.deferred != bool({"marker", "frame"} & set(over)):
+            count["DEFERRED NOT RIGHT"] += 1
+        if item.greyed != grey:
+            count["greyed not right"] += 1
         word = "right" if m.best is p else "wrong" if m.best else "missed"
         count[word] += 1
         low = min(low, (m.score, p.names[0]))
@@ -139,7 +183,8 @@ def main() -> None:
         if m.best is not None:
             print("TAKEN OUT", height, "grey" if grey else "colour", "|", p.names[0], "| read as",
                   m.best.names[0], f"{m.score:.3f}", "colour", m.colour and round(m.colour, 2))
-    print("COUNTS", height, "grey" if grey else "colour", kind, sampling, dict(count),
+    print("COUNTS", height, "grey" if grey else "colour", kind, sampling, "+".join(over),
+          dict(count),
           f"lowest {low[0]:.3f} {low[1]}")
 
 

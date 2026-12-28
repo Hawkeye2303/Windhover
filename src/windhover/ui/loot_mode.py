@@ -27,10 +27,10 @@ and its one clipboard read are the hotkey's (hotkeys/), the pricing is ui/loot_f
 """
 from __future__ import annotations
 
-import sys
 import time
 from dataclasses import dataclass
 
+from .. import system
 from ..hotkeys.manager import LOOT_KEY
 from .view_model import OverlayNote
 
@@ -46,12 +46,7 @@ NOT_STORED = "The map isn't stored yet: try again in a moment."
 KEY_OFF = ("Loot mode's key (Ctrl+Alt+C) is Disabled in Settings → Hotkeys: loot mode stays "
            "off.")
 KEY_OFF_SHORT = "Loot key disabled: loot off"
-KEY_TAKEN = ("Loot mode needs the keyboard helper, which isn't running: loot mode stays "
-             "off. Restart the app.") if sys.platform != "darwin" else (
-    "Loot mode isn't available on macOS yet: its key is the game's own Ctrl+Alt+C, which macOS "
-    "would keep from the game.")
-KEY_TAKEN_SHORT = ("No key helper: loot off" if sys.platform != "darwin"
-                   else "Not on macOS yet: loot off")
+KEY_TAKEN, KEY_TAKEN_SHORT = system.keys.NO_SHARED_KEY
 HELPER_STOPPED = "Loot mode off: the keyboard helper stopped. Restart the app."
 HELPER_STOPPED_SHORT = "Key helper stopped: loot off"
 OFF_NEW_RUN = "Loot mode off: a new map started."

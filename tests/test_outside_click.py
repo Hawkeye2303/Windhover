@@ -2,18 +2,21 @@
 input, only while the window is open). The Windows calls are replaced; no real input."""
 import ast
 import ctypes
+import sys
 import unittest
 from ctypes import wintypes
 from pathlib import Path
 from unittest import mock
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from windhover import system
+from windhover.system.macos import mouse as macos_mouse
 from windhover.ui import outside_click
-from windhover.ui.outside_click import (
-    RIDEV_INPUTSINK, RIDEV_REMOVE, USAGE_MOUSE, USAGE_PAGE_GENERIC, WM_INPUT, OutsideClicks,
-)
+from windhover.ui.outside_click import OutsideClicks
 
 SOURCE = Path(outside_click.__file__)
+WINDOWS = SOURCE.parents[1] / "system" / "windows" / "mouse.py"
+WM_INPUT = 0x00FF
 
 
 class FakeClicks(OutsideClicks):
@@ -21,12 +24,12 @@ class FakeClicks(OutsideClicks):
         super().__init__(group)
         self.calls, self.pressed, self.cursor, self.rect = [], pressed, cursor, rect
 
-    def _register(self, flags, hwnd):
-        self.calls.append((flags, hwnd))
+    def _watch(self, hwnd):
+        self.calls.append(hwnd)   # None: nobody gets the presses any more
         return True
 
-    def _button_pressed(self, handle):
-        return self.pressed
+    def _button_pressed(self, message_address):
+        return self.pressed and wintypes.MSG.from_address(message_address).message == WM_INPUT
 
     def _cursor(self):
         return self.cursor
@@ -57,16 +60,16 @@ class OutsideClickTests(unittest.TestCase):
         self.assertFalse(price.is_outside_press(address))   # not the target now
         picker.stop()
         self.assertTrue(price.active)
-        self.assertEqual(price.calls, [(RIDEV_INPUTSINK, 1), (RIDEV_INPUTSINK, 1)])
-        self.assertEqual(picker.calls, [(RIDEV_INPUTSINK, 2)])   # no REMOVE: price still open
+        self.assertEqual(price.calls, [1, 1])
+        self.assertEqual(picker.calls, [2])   # not None: price still open
         price.stop()
-        self.assertEqual(price.calls[-1], (RIDEV_REMOVE, None))
+        self.assertEqual(price.calls[-1], None)
         # closing a window that isn't the target leaves the target alone
         price.start(1)
         picker.start(2)
         price.stop()
         self.assertTrue(picker.active)
-        self.assertEqual(picker.calls[-1], (RIDEV_INPUTSINK, 2))
+        self.assertEqual(picker.calls[-1], 2)
     def test_peers_never_close_each_other_and_close_together(self):
         """The price window and the build comparison window (v0.29.0): a press in one is not
         outside for the other; a press outside both closes both."""
@@ -102,7 +105,7 @@ class OutsideClickTests(unittest.TestCase):
         clicks.stop()
         clicks.stop()
         self.assertFalse(clicks.active)
-        self.assertEqual(clicks.calls, [(RIDEV_INPUTSINK, 1234), (RIDEV_REMOVE, None)])
+        self.assertEqual(clicks.calls, [1234, None])
 
     def test_press_outside_inside_and_other_messages(self):
         clicks = FakeClicks(cursor=(150, 50))
@@ -127,9 +130,11 @@ class OutsideClickTests(unittest.TestCase):
             clicks.cursor = cursor
             self.assertEqual(clicks.is_outside_press(address), outside, cursor)
 
+    @unittest.skipUnless(sys.platform == "win32", "Windows' raw records")
     def test_only_a_left_press_closes(self):
         """Decided by the maintainer 2026-12-06: right, middle and side buttons (skills) never close
         the window; nor do releases or the wheel. Runs the real flag check on a raw record."""
+        from windhover.system.windows import mouse
         clicks = OutsideClicks()
         clicks.hwnd = 1   # as if started; nothing is registered with Windows
         outside_click._open.append(clicks)
@@ -138,14 +143,13 @@ class OutsideClickTests(unittest.TestCase):
         class FakeUser32:
             @staticmethod
             def GetRawInputData(handle, command, data, size, header_size):
-                clicks._buffer.header.dwType = outside_click.RIM_TYPEMOUSE
-                clicks._buffer.mouse.usButtonFlags = flags["value"]
-                return ctypes.sizeof(clicks._buffer)
+                mouse._buffer.header.dwType = mouse.RIM_TYPEMOUSE
+                mouse._buffer.mouse.usButtonFlags = flags["value"]
+                return ctypes.sizeof(mouse._buffer)
 
-        original, outside_click._user32 = outside_click._user32, FakeUser32
         clicks._cursor = lambda: (500, 50)           # outside the window
         clicks._window_rect = lambda: (0, 0, 100, 100)
-        try:
+        with mock.patch.object(mouse, "_user32", FakeUser32):
             _msg, address = message()
             names = {0x0001: "left down", 0x0002: "left up", 0x0004: "right down",
                      0x0008: "right up", 0x0010: "middle down", 0x0020: "middle up",
@@ -155,21 +159,24 @@ class OutsideClickTests(unittest.TestCase):
             for value, name in names.items():
                 flags["value"] = value
                 self.assertEqual(clicks.is_outside_press(address), bool(value & 0x0001), name)
-        finally:
-            outside_click._user32 = original
+            flags["value"] = 0x0001
+            _msg2, other = message(0x0200)
+            self.assertFalse(clicks.is_outside_press(other))     # not raw input: not looked at
 
 
 class MacPressTests(unittest.TestCase):
-    """macOS (macos_mouse.PressMonitor instead of raw input): each reported press is outside
+    """macOS (its PressMonitor instead of raw input): each reported press is outside
     all of our windows, so the target and its peers close, and a window under it stays."""
 
     def setUp(self):
         outside_click._open.clear()
         self.addCleanup(outside_click._open.clear)
         self.monitor = mock.Mock(**{"start.return_value": True})
-        patch = mock.patch.object(outside_click, "_monitor", self.monitor)
+        patch = mock.patch.object(macos_mouse, "_monitor", self.monitor)
         patch.start()
         self.addCleanup(patch.stop)
+        self.addCleanup(system.use, None)
+        system.use({"mouse": macos_mouse})
         self.closed = []
 
     def window(self, name, group=None):
@@ -197,11 +204,14 @@ class MacPressTests(unittest.TestCase):
 
 class OutsideClickRulesTests(unittest.TestCase):
     """CLAUDE.md section 1: mouse only, nothing stored or sent, no hook."""
-    tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
+    trees = [ast.parse(path.read_text(encoding="utf-8")) for path in (SOURCE, WINDOWS)]
+
+    def walk(self):
+        return [node for tree in self.trees for node in ast.walk(tree)]
 
     def code_names(self):
         names = set()
-        for node in ast.walk(self.tree):
+        for node in self.walk():
             if isinstance(node, ast.Name):
                 names.add(node.id)
             elif isinstance(node, ast.Attribute):
@@ -209,21 +219,22 @@ class OutsideClickRulesTests(unittest.TestCase):
         return names
 
     def test_mouse_usage_only(self):
-        self.assertEqual((USAGE_PAGE_GENERIC, USAGE_MOUSE), (0x01, 0x02))
-        constants = {n.value for n in ast.walk(self.tree)
+        source = WINDOWS.read_text(encoding="utf-8")
+        self.assertIn("USAGE_PAGE_GENERIC = 0x01\nUSAGE_MOUSE = 0x02\n", source)
+        constants = {n.value for n in self.walk()
                      if isinstance(n, ast.Constant) and isinstance(n.value, int)}
         self.assertNotIn(0x06, constants)   # the keyboard usage never appears
 
     def test_only_these_windows_calls_and_no_files_logging_or_network(self):
         imports = set()
-        for node in ast.walk(self.tree):
+        for node in self.walk():
             if isinstance(node, ast.Import):
                 imports |= {a.name.split(".")[0] for a in node.names}
             elif isinstance(node, ast.ImportFrom):
                 imports.add((node.module or "").split(".")[0])
-        self.assertEqual(imports, {"ctypes", "sys", "macos_mouse"})
+        self.assertEqual(imports, {"ctypes", ""})
         names = self.code_names()
-        user32 = {n.attr for n in ast.walk(self.tree) if isinstance(n, ast.Attribute)
+        user32 = {n.attr for n in self.walk() if isinstance(n, ast.Attribute)
                   and isinstance(n.value, ast.Name) and n.value.id == "_user32"}
         self.assertEqual(user32, {"RegisterRawInputDevices", "GetRawInputData",
                                   "GetCursorPos", "GetWindowRect"})
@@ -232,7 +243,7 @@ class OutsideClickRulesTests(unittest.TestCase):
 
     def test_movement_fields_are_never_read(self):
         """Only usButtonFlags of the raw mouse record is read (lLastX/lLastY are only declared)."""
-        read = {n.attr for n in ast.walk(self.tree)
+        read = {n.attr for n in self.walk()
                 if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Load)}
         self.assertIn("usButtonFlags", read)
         self.assertFalse(read & {"lLastX", "lLastY", "ulRawButtons", "usButtonData",

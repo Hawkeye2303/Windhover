@@ -1,5 +1,5 @@
 """Is the window in front the PoE2 game? Decided from its title and class only; on macOS from
-the bundle id of its app, which hotkeys/macos.py gives as the class (the title stays empty).
+the bundle id of its app, which system/macos/keys.py gives as the class (the title stays empty).
 
 Values live in data/game_window.json so they can be fixed after a patch.
 """

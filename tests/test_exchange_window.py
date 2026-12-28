@@ -186,7 +186,7 @@ class ExchangeWindowTests(unittest.TestCase):
         import ctypes
         from ctypes import wintypes
         from windhover.ui import outside_click
-        from tests.test_outside_click import FakeClicks
+        from tests.test_outside_click import WM_INPUT, FakeClicks
         outside_click._open.clear()
         self.addCleanup(outside_click._open.clear)
         w = self.opened()
@@ -195,7 +195,7 @@ class ExchangeWindowTests(unittest.TestCase):
         w.outside_clicks = FakeClicks(cursor=(500, 500), rect=(0, 0, 100, 100))
         w.outside_clicks.start(1)
         msg = wintypes.MSG()
-        msg.message = outside_click.WM_INPUT
+        msg.message = WM_INPUT
         w.nativeEvent(b"windows_generic_MSG", ctypes.addressof(msg))
         _ = [QApplication.processEvents() for _ in range(3)]
         self.assertEqual(closed, [True])

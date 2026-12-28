@@ -1,5 +1,5 @@
 """The one screen read (CLAUDE.md section 1 "Screen", docs/remnant-ocr.md): only
-screen/capture.py touches the screen, only the Runeshape check calls it, nothing there talks
+screen/capture.py asks for the screen, only the Runeshape check calls it, nothing there talks
 to the game, and Windows' text recognition reads a picture made here end to end.
 
 Pictures from the game (the maintainer's samples) go under tests/fixtures/remnant/, cropped to
@@ -14,8 +14,10 @@ import sys
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from tests import system_fakes
 from windhover.pricing.exchange_ids import ExchangeIds
 from windhover.runeshape.panel import find_panel
 from windhover.runeshape.rewards import Catalogue, Settings
@@ -30,20 +32,68 @@ SCREEN_CALLS = re.compile(r"\b(BitBlt|StretchBlt|PrintWindow|CreateDIBSection|Ge
                           r"IDXGIOutputDuplication|GraphicsCapture)\b")
 
 
+SCREEN_FILES = [*(SRC / "screen").glob("*.py"), *(SRC / "system").glob("*/picture.py"),
+                *(SRC / "system").glob("*/text_recognition.py")]
+
+
 def sources():
     for path in SRC.rglob("*.py"):
         yield path, path.read_text(encoding="utf-8")
 
 
 class RuleTests(unittest.TestCase):
-    def test_only_capture_py_touches_the_screen(self):
-        found = sorted(str(p.relative_to(SRC)) for p, text in sources()
+    def test_only_the_picture_part_touches_the_screen_and_only_capture_py_asks_it(self):
+        found = sorted(p.relative_to(SRC).as_posix() for p, text in sources()
                        if SCREEN_CALLS.search(text))
-        self.assertEqual(found, [str(Path("screen") / "capture.py")])
+        self.assertEqual(found, ["system/windows/picture.py"])
+        users = sorted(p.relative_to(SRC).as_posix() for p, text in sources()
+                       if re.search(r"system\.picture\.(?!missing\b)", text))
+        self.assertEqual(users, ["screen/capture.py"])
+        text = (SRC / "screen" / "capture.py").read_text(encoding="utf-8")
+        self.assertEqual(text.count("system.picture.pixels("), 1)
+
+    def test_the_rules_are_kept_whatever_the_system_part_does(self):
+        """A part made up here: one picture of the window in front, only when it is the game,
+        and only of its content."""
+        class Picture:
+            front, area, asked = (7, "Path of Exile 2", "game"), (100, 50, 1000, 800), []
+
+            def window_in_front(self):
+                return self.front
+
+            def client_area(self, window):
+                return self.area
+
+        part = Picture()
+        system_fakes.use(self, picture=part)
+
+        def is_game(window):
+            return window == ("Path of Exile 2", "game")
+
+        def pixels(window, x, y, w, h):
+            part.asked.append((window, x, y, w, h))
+            return bytes([90, 90, 90, 255]) * (w * h)
+
+        with mock.patch("windhover.screen.capture._copy_screen", pixels):
+            got = capture_game_left(is_game, 0.45, 0.8)
+            self.assertEqual(part.asked, [(7, 100, 50, 450, 640)])
+            self.assertEqual((got.left, got.top, got.window), (100, 50, part.area))
+            capture_game_left(is_game, 0.45, 0.8, lambda w, h: 5000)   # never past the window
+            self.assertEqual(part.asked[1:], [(7, 100, 50, 1000, 640)])
+            for part.front in ((8, "Something else", "game"), None):
+                with self.assertRaises(CaptureError) as caught:
+                    capture_game_left(is_game, 0.45, 0.8)
+                self.assertEqual(str(caught.exception), NOT_IN_FRONT)
+            self.assertEqual(len(part.asked), 2)
+
+    def test_a_system_without_the_part_takes_no_picture(self):
+        system_fakes.use(self, "picture")
+        with self.assertRaises(CaptureError):
+            capture_game_left(lambda window: True, 0.45, 0.8)
 
     def test_print_window_is_never_used(self):
         """PrintWindow would ask the game's window to draw itself: a message to the game."""
-        text = (SRC / "screen" / "capture.py").read_text(encoding="utf-8")
+        text = (SRC / "system" / "windows" / "picture.py").read_text(encoding="utf-8")
         code = text.split('"""', 2)[2]   # the docstring may name it
         self.assertNotIn("PrintWindow(", code)
         self.assertNotIn("_user32.PrintWindow", code)
@@ -59,7 +109,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(users, ["ocr_check.py", str(Path("ui") / "runeshape.py")])
 
     def test_the_screen_package_never_sends_input_or_reads_the_clipboard(self):
-        for path in (SRC / "screen").glob("*.py"):
+        for path in SCREEN_FILES:
             text = path.read_text(encoding="utf-8")
             with self.subTest(path.name):
                 self.assertNotRegex(text, r"\bimport\b.*\bhotkeys\b|from \.\.hotkeys")
@@ -67,13 +117,13 @@ class RuleTests(unittest.TestCase):
                                           r"SendMessage|OpenClipboard|GetClipboardData")
 
     def test_the_screen_package_has_no_network(self):
-        for path in (SRC / "screen").glob("*.py"):
+        for path in SCREEN_FILES:
             text = path.read_text(encoding="utf-8")
             with self.subTest(path.name):
                 self.assertNotRegex(text, r"\b(socket|urllib|http\.client|requests|pricing\.http)\b")
 
     def test_the_picture_is_never_written_by_the_screen_package(self):
-        for path in (SRC / "screen").glob("*.py"):
+        for path in SCREEN_FILES:
             text = path.read_text(encoding="utf-8")
             with self.subTest(path.name):
                 self.assertNotRegex(text, r"\.save\(|write_bytes|open\([^)]*['\"]w")

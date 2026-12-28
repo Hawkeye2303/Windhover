@@ -26,7 +26,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QFrame, QLabel, QSizePolicy, QVBoxLayout, QWidget
 
 from . import ingame, kit
-from .macos_window import over_the_game
+from ..system import game_windows
 from .item_card import FRAME_MARGINS, ItemCard, fitting_card, place_beside
 from .item_view import ItemView
 from .picture_fit import draw_centred
@@ -578,7 +578,7 @@ class ItemTip(kit.Themed, QFrame):
         self.setProperty("role", "itemTip")
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        over_the_game(self)
+        game_windows.over_the_game(self)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         col = QVBoxLayout(self)

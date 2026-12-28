@@ -5,12 +5,12 @@ import unittest
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
-from windhover.hotkeys import macos
+from windhover.system.macos import keys as macos
 from windhover.hotkeys.chat import chat_command_events
 from windhover.hotkeys.copy import item_copy_batches
 from windhover.hotkeys.game_window import GameWindowMatcher
-from windhover.hotkeys.macos import (ANY_APP, CHOSEN_APPS, FLAG_CONTROL, FLAG_OPTION, KEYCODES,
-                                     NO_APP, NOT_ALLOWED, TEXT_KEYCODE, MacBackend, Stroke,
+from windhover.system.macos.keys import (ANY_APP, CHOSEN_APPS, FLAG_CONTROL, FLAG_OPTION, KEYCODES,
+                                     NO_APP, NOT_ALLOWED, NOT_CHOSEN, TEXT_KEYCODE, MacBackend, Stroke,
                                      carbon_modifiers, to_strokes)
 from windhover.hotkeys.manager import (MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, HotkeyManager,
                                        parse_hotkey)
@@ -223,6 +223,13 @@ class MacBackendTests(unittest.TestCase):
         self.assertEqual(set(self.api.posted_to), {4242})
         self.assertEqual(self.api.asked, 0)
 
+    def test_a_copy_that_brought_nothing_may_be_the_wrong_chosen_app(self):
+        hints = []
+        for self.api.access in (ANY_APP, CHOSEN_APPS):
+            hints.append(self.backend.nothing_copied_hint())
+        self.assertEqual(hints, ["", NOT_CHOSEN])
+        self.assertIn("Path of Exile 2", NOT_CHOSEN)
+
     def test_chosen_apps_but_nothing_in_front_sends_nothing(self):
         self.api.access, self.api.pid = CHOSEN_APPS, 0
         self.assertEqual(self.backend.send_inputs(chat_command_events("/hideout")), 0)
@@ -268,14 +275,15 @@ class MacRulesTests(unittest.TestCase):
                    and isinstance(n.value, str) and id(n) not in docs})
 
     def test_each_call_only_where_it_belongs(self):
-        places = {"CGEventPost": "macos.py", "CGEventPostToPid": "macos.py",
-                  "RegisterEventHotKey": "macos.py",
-                  "NSPasteboard": "clipboard.py", "generalPasteboard": "clipboard.py",
-                  "addGlobalMonitorForEventsMatchingMask:handler:": "macos_mouse.py"}
+        places = {"CGEventPost": "system/macos/keys.py", "CGEventPostToPid": "system/macos/keys.py",
+                  "RegisterEventHotKey": "system/macos/keys.py",
+                  "NSPasteboard": "system/macos/clipboard.py",
+                  "generalPasteboard": "system/macos/clipboard.py",
+                  "addGlobalMonitorForEventsMatchingMask:handler:": "system/macos/mouse.py"}
         for path in SRC.rglob("*.py"):
             used = self.code_strings(path)
             for call, home in places.items():
-                if path.name != home:
+                if path != SRC / home:
                     self.assertNotIn(call, used, path)
 
     def test_no_event_tap_no_screen_no_window_titles(self):

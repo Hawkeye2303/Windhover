@@ -5,9 +5,9 @@ message, but Windows still marks the key as held (GetAsyncKeyState) and delivers
 raw-input key-up, so PoE2 still sees e.g. the D of Ctrl+Alt+D (a movement key). A
 WH_KEYBOARD_LL hook that swallows the key hides it completely.
 
-Runs as its own small process (`pythonw -m windhover.hotkeys.keyboard_hook <parent pid>
-[--lock <name>]`, started by hotkeys/hook_client.py on the real interpreter, in a job object
-Windows ends with the app: winjob.py) so the hook callback never waits for the app's
+Runs as its own small process (`pythonw -m windhover.system.windows.keyboard_hook <parent pid>
+[--lock <name>]`, started by hook_client.py on the real interpreter, in a job object
+Windows ends with the app: processes.py) so the hook callback never waits for the app's
 Python interpreter lock, its UI or its log parsing: nothing else runs here. Its main
 thread owns the message loop and the hook; the callback only compares the key with the
 configured hotkeys and returns at once.
@@ -17,7 +17,7 @@ Rules (CLAUDE.md section 3; tests/test_keyboard_hook.py checks them):
   "off", and gone when the app closes this process's input (or the process ends).
 - Only real key presses count: injected keys (other tools, our own Ctrl+Alt+C) pass.
   Our own keys are recognised twice over: Windows' injected flag, and OWN_INPUT_MARKER in
-  their extra information (v0.51.7: every event this tool sends carries it, hotkeys/win32.py).
+  their extra information (v0.51.7: every event this tool sends carries it, keys.py).
 - One helper at a time (v0.56.3): with `--lock <name>` it holds the named mutex
   Local\\<name> (the app passes its pipe's name plus -keyboard-helper); when another helper
   holds it for more than LOCK_WAIT_MS it says "error another keyboard helper is running"
@@ -41,12 +41,10 @@ import queue
 import sys
 import threading
 
-MOD_ALT, MOD_CONTROL, MOD_SHIFT = 0x0001, 0x0002, 0x0004
+from ...hotkeys.own_input import MOD_ALT, MOD_CONTROL, MOD_SHIFT, OWN_INPUT_MARKER
+
 WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP = 0x0100, 0x0101, 0x0104, 0x0105
 LLKHF_INJECTED = 0x10
-OWN_INPUT_MARKER = 0x57484F56
-"""The extra information ("WHOV") of every key event this tool sends (hotkeys/win32.py
-`to_inputs`), so the hook can tell our own keystrokes from the user's (v0.51.7)."""
 VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN = 0x10, 0x11, 0x12, 0x5B, 0x5C
 
 

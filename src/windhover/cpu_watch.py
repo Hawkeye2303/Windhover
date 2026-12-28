@@ -14,12 +14,13 @@ Started only by `ui/app.main`, stopped when the app quits.
 """
 from __future__ import annotations
 
-import ctypes
 import sys
 import threading
 import time
 import traceback
 from pathlib import Path
+
+from . import system
 
 INTERVAL_S = 5.0
 THRESHOLD = 0.5
@@ -54,37 +55,12 @@ class BusyCheck:
         return False
 
 
-def _thread_cpu_seconds(native_id: int) -> float | None:
-    """A thread's CPU time so far (Windows; None elsewhere or when it can't be read)."""
-    if sys.platform != "win32" or not native_id:
-        return None
-    from ctypes import wintypes
-    k32 = ctypes.windll.kernel32
-    k32.OpenThread.restype = wintypes.HANDLE
-    k32.OpenThread.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    k32.GetThreadTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
-    k32.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = k32.OpenThread(0x0800, False, native_id)   # THREAD_QUERY_LIMITED_INFORMATION
-    if not handle:
-        return None
-    try:
-        times = [wintypes.FILETIME() for _ in range(4)]
-        if not k32.GetThreadTimes(handle, *[ctypes.byref(t) for t in times]):
-            return None
-        kernel, user = times[2], times[3]
-        ticks = ((kernel.dwHighDateTime << 32) + kernel.dwLowDateTime
-                 + (user.dwHighDateTime << 32) + user.dwLowDateTime)
-        return ticks / 1e7
-    finally:
-        k32.CloseHandle(handle)
-
-
 def busy_report(samples: int = 3, pause: float = 0.5) -> str:
     """Which part of the app is busy: each Python thread's CPU time and its stacks."""
     names = {t.ident: t for t in threading.enumerate()}
     lines = ["Threads (CPU seconds since they started):"]
     for ident, thread in names.items():
-        seconds = _thread_cpu_seconds(getattr(thread, "native_id", 0) or 0)
+        seconds = system.processes.thread_cpu_seconds(getattr(thread, "native_id", 0) or 0)
         shown = "?" if seconds is None else f"{seconds:.1f}"
         lines.append(f"  {thread.name}: {shown}")
     me = threading.get_ident()

@@ -40,7 +40,7 @@ from PySide6.QtWidgets import QWidget
 
 from ..regex_store import RegexEntry, strip_kind
 from . import themes
-from .macos_window import on_a_real_screen, over_the_game
+from ..system import game_windows
 from .outside_click import OutsideClicks
 
 PER_PAGE = 8
@@ -290,7 +290,7 @@ class RegexPicker(QWidget):
         self.setWindowTitle("Regex picker")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        over_the_game(self)
+        game_windows.over_the_game(self)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setMouseTracking(True)
         self.scale = ZOOM
@@ -382,7 +382,7 @@ class RegexPicker(QWidget):
         self.move(x, y)
         self.show()
         self.raise_()   # on top, never activated: the game keeps the keyboard
-        if on_a_real_screen():   # a real native window
+        if game_windows.on_a_real_screen():   # a real native window
             self.outside_clicks.start(int(self.winId()))
         self.update()
 

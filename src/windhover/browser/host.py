@@ -18,7 +18,8 @@ install.py) and ends it when the extension disconnects:
   disk except userdata/browser_host.log, short fixed lines (what went wrong, never any
   listing data; since v0.74.2 with fixed reason words and counts: why a message was
   dropped, and the extension's "dropped" notes, which go nowhere else), at most about 64 KB.
-- It ends by itself when the app is being updated or removed (1.0.1.40, browser/stop.py):
+- It ends by itself when the app is being updated or removed (1.0.1.40, the system's
+  `browser_host` part):
   the installer, the uninstaller and the app before an update set a named stop event;
   the host waits on it and ends with code 0 (a host started while it is set ends at once).
   The extension reconnects at its next message.
@@ -34,6 +35,7 @@ import time
 from pathlib import Path
 from typing import BinaryIO, Callable
 
+from .. import system
 from . import messages, pipe
 
 LOG_LIMIT = 64 * 1024
@@ -78,11 +80,11 @@ def write_log(code: str, detail: str = "", path: Path | None = None) -> None:
 def send_to_app(data: bytes, path: str | None = None, tries: int = 5) -> bool:
     """Writes one frame to the app's pipe. False when it isn't there (the app isn't
     running) or busy too long."""
-    from ..local_pipe import PIPE_PATH
-    path = path or PIPE_PATH
+    from ..local_pipe import SERVER_NAME
     for attempt in range(tries):
         try:
-            with open(path, "wb", buffering=0) as handle:
+            with (open(path, "wb", buffering=0) if path
+                  else system.browser_host.open_app(SERVER_NAME)) as handle:
                 handle.write(data)
             return True
         except FileNotFoundError:
@@ -109,9 +111,8 @@ def reply(stream: BinaryIO, answer: dict) -> None:
 
 
 def stop_watch(on_stop: Callable[[], None]) -> bool:
-    """The real stop (browser/stop.py): False when an update or uninstall is under way."""
-    from .stop import watch
-    return watch(on_stop)
+    """The real stop: False when an update or uninstall is under way."""
+    return system.browser_host.watch(on_stop)
 
 
 def run(argv: list[str], stdin: BinaryIO, stdout: BinaryIO,

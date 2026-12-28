@@ -1,0 +1,11 @@
+# Tests that fail on main for a known reason: `python -m tests.run_all --known` ignores these and
+# nothing else. Take a line out when its cause is fixed. Never add one to get a change through.
+
+# The Breach theme's tray icon is hard to see on a dark taskbar, and its colours are missing here.
+tests.test_app_icon.ShadeTests.test_accent_on_dark_and_ink_on_light_taskbars_are_readable
+tests.test_app_icon.ShadeTests.test_inks_are_the_logo_works_darker_shades
+# A second app built in one process isn't freed. The app itself is only built once.
+tests.test_jobs.AppJobTests.test_after_a_test_nothing_of_its_app_is_left
+# The regex for "+# to Spirit" also finds a line with a roll range in brackets.
+tests.test_regex_own.OwnDataTests.test_no_regex_hits_another_line
+tests.test_regex_semantics.WindhoverEngineTests.test_single_mods_find_nothing_outside

@@ -42,7 +42,7 @@ from . import breach, ingame, kit, theme, themes, voice
 from .number_field import NumberField, parse_number
 from .price_view import CANT_SEARCH, NOT_RECOGNISED, Chip, PriceView, StatRow
 from .fresh_show import show_fresh
-from .macos_window import on_a_real_screen, over_the_game
+from ..system import game_windows
 from .outside_click import OutsideClicks
 from .unique_picker import PictureBox, UniquePicker
 from .item_card import FRAME_MARGINS, ItemCard, fitting_card, place_beside
@@ -832,7 +832,7 @@ class ItemTooltip(QWidget):
                          | Qt.WindowType.WindowDoesNotAcceptFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        over_the_game(self)
+        game_windows.over_the_game(self)
         self.window_theme = themes.get(theme_key, themes.DEFAULT_INGAME)
         self.icon_source: Callable[[str, "ItemTooltip"], None] | None = None
         self.bonded_source: Callable[[], bool | None] | None = None
@@ -1852,7 +1852,7 @@ class PriceWindow(QWidget):
         self.setWindowTitle("Price check")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        over_the_game(self)
+        game_windows.over_the_game(self)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)   # also while unfocused
         self.window_theme = themes.get(theme_key, themes.DEFAULT_INGAME)
         self.base_style = style(self.window_theme)
@@ -2210,7 +2210,7 @@ class PriceWindow(QWidget):
         self.reading = False
         show_fresh(self)   # 1.0.6.5: hidden, it shows nothing until the new item is painted
         self.raise_()   # on top, never activated: the game keeps focus and the hotkeys
-        if on_a_real_screen():   # a real native window
+        if game_windows.on_a_real_screen():   # a real native window
             self.outside_clicks.start(int(self.winId()))
         QTimer.singleShot(0, self, self._refit)   # once more after Qt's next event pass
 
@@ -2227,7 +2227,7 @@ class PriceWindow(QWidget):
         self.reading = False
         show_fresh(self)
         self.raise_()
-        if on_a_real_screen():
+        if game_windows.on_a_real_screen():
             self.outside_clicks.start(int(self.winId()))
         QTimer.singleShot(0, self, self._refit)
 

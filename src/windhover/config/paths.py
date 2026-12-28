@@ -14,7 +14,7 @@ import os
 import sys
 from pathlib import Path
 
-from .. import APP_NAME
+from .. import APP_NAME, system
 
 FROZEN = bool(getattr(sys, "frozen", False))
 """True when running from the installed exe (PyInstaller sets sys.frozen)."""
@@ -31,10 +31,8 @@ def bundle_root(frozen: bool = FROZEN) -> Path:
 
 
 def installed_userdata(environ=None) -> Path:
-    """%LOCALAPPDATA%\\<APP_NAME>: the installed app's userdata."""
-    environ = os.environ if environ is None else environ
-    base = environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
-    return Path(base) / APP_NAME
+    """The installed app's userdata, on Windows %LOCALAPPDATA%\\<APP_NAME> (the system's `folders`)."""
+    return system.folders.app_data(os.environ if environ is None else environ) / APP_NAME
 
 
 def userdata_dir(frozen: bool = FROZEN, environ=None) -> Path:

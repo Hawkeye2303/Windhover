@@ -16,11 +16,11 @@ for our own thread: `GetGUIThreadInfo`, no key or mouse state is read), it looks
 The kept pictures (`kept`) live only as long as the drag; a change of the theme or the
 screen's scale drops them too.
 """
-import sys
-
 from PySide6.QtCore import QCoreApplication, QEvent, QObject, QPointF, QRectF, QSize, QTimer, Signal
 from PySide6.QtGui import QPainter, QPixmap
 from PySide6.QtWidgets import QWidget
+
+from .. import system
 
 SETTLE_MS = 120
 """This long after the last step the drag counts as over (unless the edge is still held)."""
@@ -29,11 +29,8 @@ HELD_MS = 250
 
 
 def edge_held() -> bool:
-    """Whether this thread is in Windows' own move or resize loop (an edge is held)."""
-    if sys.platform != "win32":
-        return False
-    from ..hotkeys.win32 import in_move_size
-    return in_move_size()
+    """Whether one of our windows is held by its edge or title bar right now."""
+    return system.desktop.edge_held()
 
 
 class LiveResize(QObject):

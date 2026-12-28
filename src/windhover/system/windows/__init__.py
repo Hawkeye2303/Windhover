@@ -1,0 +1,21 @@
+"""Windows' parts, by name (../parts.py): this folder's module for each."""
+PARTS: dict[str, str] = {
+    "clipboard": "clipboard",
+    "keys": "keys",
+    "game_windows": "game_windows",
+    "mouse": "mouse",
+    "picture": "picture",
+    "text_recognition": "text_recognition",
+    "keyboard_helper": "keyboard_hook",
+    "game_log": "game_log",
+    "login": "login",
+    "one_copy": "one_copy",
+    "discord": "discord",
+    "browser_install": "browser_install",
+    "browser_host": "browser_host",
+    "processes": "processes",
+    "path_of_building": "path_of_building",
+    "updates": "updates",
+    "folders": "folders",
+    "desktop": "desktop",
+}

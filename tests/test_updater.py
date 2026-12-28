@@ -7,15 +7,18 @@ import hashlib
 import json
 import tempfile
 import time
+import types
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest import mock
 
 import tests
+from tests import system_fakes
 from windhover import APP_NAME, APP_VERSION, ed25519, updater
 from windhover.pricing.http import (project_agent, ALLOWED_HOSTS, NAME_SOURCE_HOSTS, PICTURE_HOSTS,
                                     UPDATE_HOSTS, HttpError, HttpResponse, check_request)
+from windhover.system.windows import updates
 
 SRC = Path(__file__).resolve().parent.parent / "src" / "windhover"
 SEED = bytes(range(32))                      # a test key, never the release key
@@ -329,28 +332,43 @@ class DownloadTests(unittest.TestCase):
 
 
 class InstallerLaunchTests(unittest.TestCase):
+    """Windows' start of the installer, with the process faked, and the app's use of it."""
+
     def test_runs_silently_as_an_update_outside_our_job(self):
         calls = []
-        updater.launch_installer(Path("C:/x/setup.exe"),
-                                 lambda cmd, **kw: calls.append((cmd, kw)))
+        updates.start_installer(Path("C:/x/setup.exe"),
+                                lambda cmd, **kw: calls.append((cmd, kw)))
         cmd, kw = calls[0]
         self.assertEqual(cmd[1:], ["/SILENT", "/UPDATE=1", "/NORESTART"])
-        self.assertTrue(kw["creationflags"] & updater.CREATE_BREAKAWAY_FROM_JOB)
-        self.assertTrue(kw["creationflags"] & updater.DETACHED_PROCESS)
+        self.assertTrue(kw["creationflags"] & updates.CREATE_BREAKAWAY_FROM_JOB)
+        self.assertTrue(kw["creationflags"] & updates.DETACHED_PROCESS)
 
     def test_falls_back_inside_a_job_that_refuses_breaking_away(self):
         calls = []
 
         def popen(cmd, **kw):
             calls.append(kw["creationflags"])
-            if kw["creationflags"] & updater.CREATE_BREAKAWAY_FROM_JOB:
+            if kw["creationflags"] & updates.CREATE_BREAKAWAY_FROM_JOB:
                 raise PermissionError("access denied")
 
-        updater.launch_installer(Path("C:/x/setup.exe"), popen)
+        updates.start_installer(Path("C:/x/setup.exe"), popen)
         self.assertEqual(len(calls), 2)
-        self.assertFalse(calls[1] & updater.CREATE_BREAKAWAY_FROM_JOB)
+        self.assertFalse(calls[1] & updates.CREATE_BREAKAWAY_FROM_JOB)
+
+    def test_the_app_uses_the_systems_part(self):
+        started = []
+        system_fakes.use(self, updates=types.SimpleNamespace(start_installer=started.append))
+        updater.launch_installer(Path("C:/x/setup.exe"))
+        self.assertEqual(started, [Path("C:/x/setup.exe")])
+
+    def test_a_system_without_an_installer_opens_the_release_page(self):
+        system_fakes.use(self, "updates")
+        with mock.patch("sys.frozen", True, create=True):
+            self.assertFalse(updater.can_install())
+        self.assertRaises(OSError, updater.launch_installer, Path("x"))
 
     def test_only_the_installed_app_installs(self):
+        system_fakes.use(self, updates=updates)   # Windows', on every system
         self.assertFalse(updater.can_install())   # tests run from source
         with mock.patch("sys.frozen", True, create=True):
             self.assertTrue(updater.can_install())

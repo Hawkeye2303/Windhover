@@ -24,74 +24,16 @@ so a press on any of them is inside, never one watcher per window.
 Runeshape (1.0.15.49): while the Runeshape prices show, a press of any button closes them
 (press_watch.py, `listen`). It shares the one target too: its hidden window is the target
 while none of these windows is open; else the window that is tells it.
-The stdlib ctypes calls here: RegisterRawInputDevices, GetRawInputData, GetCursorPos,
-GetWindowRect. The only other raw input in the project is press_watch.py's.
-macOS: the same windows, the same rules, with macos_mouse.PressMonitor instead of raw input. It
-reports only left presses in other apps, so `on_press` stands for the whole nativeEvent path
-(no position to compare) and nothing is registered to a window.
+The Windows calls are in system/windows/mouse.py. A system may instead report only left presses
+in other apps, as macOS does (system/macos/mouse.py): then `_pressed_in_another_app` stands for
+the whole nativeEvent path (no position to compare) and nothing is registered to a window.
 """
-import ctypes
-import sys
-from ctypes import wintypes
-
-from .macos_mouse import PressMonitor
-
-WM_INPUT = 0x00FF
-RID_INPUT = 0x10000003
-RIM_TYPEMOUSE = 0
-RIDEV_REMOVE = 0x00000001
-RIDEV_INPUTSINK = 0x00000100
-USAGE_PAGE_GENERIC = 0x01
-USAGE_MOUSE = 0x02
-LEFT_BUTTON_DOWN = 0x0001
-"""RI_MOUSE_LEFT_BUTTON_DOWN: the only press that closes the window (right 0x0004, middle
-0x0010, side buttons 0x0040/0x0100 are left to the game)."""
-ANY_BUTTON_DOWN = 0x0001 | 0x0004 | 0x0010 | 0x0040 | 0x0100
-"""For `listen` only."""
-
-
-class RAWINPUTDEVICE(ctypes.Structure):
-    _fields_ = [("usUsagePage", wintypes.USHORT), ("usUsage", wintypes.USHORT),
-                ("dwFlags", wintypes.DWORD), ("hwndTarget", wintypes.HWND)]
-
-
-class RAWINPUTHEADER(ctypes.Structure):
-    _fields_ = [("dwType", wintypes.DWORD), ("dwSize", wintypes.DWORD),
-                ("hDevice", wintypes.HANDLE), ("wParam", wintypes.WPARAM)]
-
-
-class RAWMOUSE(ctypes.Structure):
-    _fields_ = [("usFlags", wintypes.USHORT), ("_pad", wintypes.USHORT),
-                ("usButtonFlags", wintypes.USHORT), ("usButtonData", wintypes.USHORT),
-                ("ulRawButtons", wintypes.ULONG), ("lLastX", wintypes.LONG),
-                ("lLastY", wintypes.LONG), ("ulExtraInformation", wintypes.ULONG)]
-
-
-class RAWINPUT(ctypes.Structure):
-    _fields_ = [("header", RAWINPUTHEADER), ("mouse", RAWMOUSE)]
-
-
-if sys.platform == "win32":
-    _user32 = ctypes.WinDLL("user32", use_last_error=True)
-    _user32.RegisterRawInputDevices.argtypes = (ctypes.POINTER(RAWINPUTDEVICE), wintypes.UINT,
-                                                wintypes.UINT)
-    _user32.RegisterRawInputDevices.restype = wintypes.BOOL
-    _user32.GetRawInputData.argtypes = (wintypes.HANDLE, wintypes.UINT, ctypes.c_void_p,
-                                        ctypes.POINTER(wintypes.UINT), wintypes.UINT)
-    _user32.GetRawInputData.restype = wintypes.UINT
-    _user32.GetCursorPos.argtypes = (ctypes.POINTER(wintypes.POINT),)
-    _user32.GetCursorPos.restype = wintypes.BOOL
-    _user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
-    _user32.GetWindowRect.restype = wintypes.BOOL
-else:   # pragma: no cover
-    _user32 = None
+from .. import system
 
 
 _open: list["OutsideClicks"] = []
 """The windows watching for outside presses, in the order they opened; the last one is
 the process's raw mouse target."""
-_monitor = PressMonitor(lambda: _pressed_in_another_app()) if sys.platform == "darwin" else None
-"""macOS' presses: runs while a window is in `_open`."""
 _listener = None
 """(hidden window, callback) while the Runeshape prices show, else None."""
 
@@ -113,7 +55,7 @@ def _pressed_in_another_app() -> None:
 def listen(hwnd: int, pressed) -> bool:
     """`pressed()` on a press of any mouse button, until `unlisten`. False if Windows refused."""
     global _listener
-    if not _open and not OutsideClicks._register(RIDEV_INPUTSINK, hwnd):
+    if not _open and not OutsideClicks._watch(hwnd):
         return False
     _listener = (hwnd, pressed)
     return True
@@ -124,7 +66,7 @@ def unlisten() -> None:
     if _listener is not None:
         _listener = None
         if not _open:
-            OutsideClicks._register(RIDEV_REMOVE, None)
+            OutsideClicks._watch(None)
 
 
 class OutsideClicks:
@@ -132,7 +74,6 @@ class OutsideClicks:
 
     def __init__(self, group: str | None = None):
         self.hwnd: int | None = None
-        self._buffer = RAWINPUT()
         self.contains = None
         """Optional (x, y) -> bool in screen pixels: the window's own shape (the round
         regex picker); None = its rectangle."""
@@ -157,10 +98,7 @@ class OutsideClicks:
         """Register for raw mouse input to this window (idempotent). False if Windows refused."""
         if self.hwnd == hwnd and self.active:
             return True
-        if not hwnd or (_user32 is None and _monitor is None
-                        and type(self)._register is OutsideClicks._register):
-            return False
-        if self._register(RIDEV_INPUTSINK, hwnd):
+        if hwnd and self._watch(hwnd):
             self.hwnd = hwnd
             if self in _open:
                 _open.remove(self)
@@ -180,20 +118,17 @@ class OutsideClicks:
             return
         if _open:
             top = _open[-1]
-            top._register(RIDEV_INPUTSINK, top.hwnd)
+            top._watch(top.hwnd)
         elif _listener is not None:
-            self._register(RIDEV_INPUTSINK, _listener[0])
+            self._watch(_listener[0])
         else:
-            self._register(RIDEV_REMOVE, None)
+            self._watch(None)
 
     def is_outside_press(self, message_address: int) -> bool:
         """A native message for the window: True for a left button press outside it."""
         if not self.active:
             return False
-        msg = wintypes.MSG.from_address(message_address)
-        if msg.message != WM_INPUT:
-            return False
-        if not self._button_pressed(msg.lParam):
+        if not self._button_pressed(message_address):
             return False
         x, y = self._cursor()
         peers = [w for w in _open if w is not self and self.group is not None
@@ -214,43 +149,27 @@ class OutsideClicks:
         left, top, right, bottom = self._window_rect()
         return left <= x < right and top <= y < bottom
 
-    # ---- the Windows calls (tests replace these) ----
+    # ---- the system's calls (tests replace these) ----
 
     @staticmethod
-    def _register(flags: int, hwnd) -> bool:
-        if _monitor is not None:
-            if flags == RIDEV_REMOVE:
-                _monitor.stop()
-                return True
-            return _monitor.start()
-        device = RAWINPUTDEVICE(USAGE_PAGE_GENERIC, USAGE_MOUSE, flags, hwnd)
-        return bool(_user32.RegisterRawInputDevices(ctypes.byref(device), 1,
-                                                    ctypes.sizeof(RAWINPUTDEVICE)))
+    def _watch(hwnd: int | None) -> bool:
+        """Presses are reported to this window from now on; None: to nobody."""
+        if hwnd is None:
+            system.mouse.unwatch()
+            return True
+        return system.mouse.watch(hwnd, _pressed_in_another_app)
 
-    def _button_pressed(self, handle) -> bool:
-        """Only the button flags of the raw mouse record are used: a left button press."""
-        size = wintypes.UINT(ctypes.sizeof(self._buffer))
-        got = _user32.GetRawInputData(handle, RID_INPUT, ctypes.byref(self._buffer),
-                                      ctypes.byref(size), ctypes.sizeof(RAWINPUTHEADER))
-        if got in (0, 0xFFFFFFFF) or self._buffer.header.dwType != RIM_TYPEMOUSE:
-            return False
-        flags = self._buffer.mouse.usButtonFlags
-        if flags & ANY_BUTTON_DOWN and _listener is not None:
+    @staticmethod
+    def _button_pressed(message_address: int) -> bool:
+        """This message is a left button press."""
+        pressed = system.mouse.press_in(message_address)
+        if pressed and _listener is not None:
             _listener[1]()
-        return bool(flags & LEFT_BUTTON_DOWN)
+        return pressed == "left"
 
     @staticmethod
     def _cursor() -> tuple[int, int]:
-        point = wintypes.POINT()
-        _user32.GetCursorPos(ctypes.byref(point))
-        return point.x, point.y
+        return system.mouse.cursor()
 
     def _window_rect(self) -> tuple[int, int, int, int]:
-        return self.rect_of(self.hwnd)
-
-    @staticmethod
-    def rect_of(hwnd) -> tuple[int, int, int, int]:
-        """A window's rectangle in screen pixels (GetWindowRect)."""
-        rect = wintypes.RECT()
-        _user32.GetWindowRect(hwnd, ctypes.byref(rect))
-        return rect.left, rect.top, rect.right, rect.bottom
+        return system.mouse.rect_of(self.hwnd)

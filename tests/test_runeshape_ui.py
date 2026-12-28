@@ -21,6 +21,7 @@ try:
 except ImportError:   # no PySide6 in this interpreter
     UiTestCase = None
 
+from tests import system_fakes
 from tests.real_screen import on_a_normal_screen
 from tests.test_runeshape import CATALOGUE, SCREENSHOT, SETTINGS, lines, quote, table
 
@@ -31,10 +32,13 @@ from windhover.runeshape.panel import find_panel
 from windhover.runeshape.value import mark_best, priced, unpriced
 from windhover.screen.capture import CaptureError, Frame
 from windhover.screen.ocr import NOT_INSTALLED, OcrUnavailable
+if sys.platform == "win32":
+    from windhover.system.windows import mouse, presses
+from windhover.hotkeys.clipboard import NOTHING_COPIED
 from windhover.ui import press_watch
 from windhover.ui import runeshape as ui_runeshape
-from windhover.ui.runeshape import (NO_PANEL, Placement, RuneshapeCheck, RuneshapeLabels,
-                                    place, save_crop)
+from windhover.ui.runeshape import (NO_PANEL, NO_PANEL_OR_RITUAL, NO_RITUAL, Placement,
+                                    RuneshapeCheck, RuneshapeLabels, place, readers_off, save_crop)
 
 WIDTH, HEIGHT = 600, 500
 
@@ -127,16 +131,62 @@ class RuneshapeAppTests(UiTestCase):
         self.press(app)
         self.assertEqual(self.eye.captures, 0)
         self.assertEqual(app.price_window.title.text(), "No item")
+        self.assertEqual(app.price_window.subtitle.text(), f"{NOTHING_COPIED}.\n"
+                         "Ritual and Runeshape prices are off: Settings → Hotkeys.")
 
-    def test_on_macos_the_settings_are_on_but_no_picture_is_taken(self):
-        """Both are on in a new install, but only Windows' calls can take the picture: a press
-        beside an item says so as if they were off."""
-        from windhover.screen import capture
-        app = self.ready()
-        with mock.patch.object(capture, "SUPPORTED", False):
+    def said(self, app, **settings):
+        for name, value in settings.items():
+            setattr(app.settings, name, value)
+        with mock.patch.object(app.price_window_widget(), "show_problem") as show:
             self.press(app)
-        self.assertEqual(self.eye.captures, 0)
-        self.assertEqual(app.price_window.title.text(), "No item")
+        self.now += 2.0
+        return show.call_args[0][0].split("\n")
+
+    def test_the_message_says_what_was_looked_for_and_what_is_off(self):
+        """Ritual off and its window open: it said only "No Runeshape panel was found"."""
+        app, copied = self.ready(eye=FakeEye(rows=[])), f"{NOTHING_COPIED}."
+        self.assertEqual(self.said(app, runeshape_read=True, ritual_read=False), [
+            copied, NO_PANEL, "Ritual prices are off: Settings → Hotkeys."])
+        reads = self.eye.reads
+        with mock.patch("windhover.ui.ritual.read_ritual", return_value=None) as looked:
+            self.assertEqual(self.said(app, runeshape_read=False, ritual_read=True), [
+                copied, NO_RITUAL, "Runeshape prices are off: Settings → Hotkeys."])
+            self.assertEqual(self.eye.reads, reads)           # off: its text isn't read
+            self.assertEqual(self.said(app, runeshape_read=True, ritual_read=True), [
+                copied, NO_PANEL_OR_RITUAL])
+            self.assertEqual((looked.call_count, self.eye.captures), (2, 3))
+            self.said(app, runeshape_read=True, ritual_read=False)
+            self.assertEqual(looked.call_count, 2)            # off: not looked for
+            self.eye.has_english = False                      # Windows can't read text
+            self.assertEqual(self.said(app, runeshape_read=True, ritual_read=True), [
+                copied, NO_RITUAL, NOT_INSTALLED])
+            before = self.eye.captures
+            self.assertEqual(self.said(app, runeshape_read=True, ritual_read=False), [
+                NOT_INSTALLED, "Ritual prices are off: Settings → Hotkeys."])
+            self.assertEqual(self.eye.captures, before)       # nothing it could read
+
+    def test_a_system_that_has_only_the_picture(self):
+        system_fakes.use(self, "text_recognition")
+        app = self.ready()
+        self.assertEqual(readers_off(app.settings), (
+            "Ritual prices are off: Settings → Hotkeys.\n"
+            "Runeshape prices aren't available on this system yet."))
+
+    def test_a_system_without_a_picture_of_the_game_says_no_item(self):
+        """macOS so far: no picture, also with settings that have it on, and a short message
+        with the system's own hint, if it has one."""
+        system_fakes.use(self, "picture", "text_recognition")
+        app = self.ready()
+        app.settings.ritual_read = True
+        never = "\nRitual and Runeshape prices aren't available on this system yet."
+        for said in ("No item under the mouse." + never,
+                     "No item under the mouse. Look there." + never):
+            self.press(app)
+            self.assertEqual((self.eye.captures, self.backend.reads), (0, 0))
+            self.assertFalse(app.price_window.isHidden())
+            self.assertIn(said, [w.text() for w in app.price_window.findChildren(QLabel)])
+            self.backend.nothing_copied_hint = lambda: "Look there."
+            self.now += 2.0
 
     @tests.needs_item_names
     def test_on_one_picture_for_a_press_that_read_nothing(self):
@@ -170,7 +220,6 @@ class RuneshapeAppTests(UiTestCase):
         self.assertEqual(self.eye.captures, 0)
 
     def test_only_nothing_copied_with_nothing_read_qualifies(self):
-        from windhover.hotkeys.clipboard import NOTHING_COPIED
         app = self.ready()
         app.copy_waiter().last_reads = 0
         self.assertTrue(app.runeshape_wanted(NOTHING_COPIED))
@@ -223,7 +272,6 @@ class RuneshapeAppTests(UiTestCase):
 
     def test_no_panel_shows_the_usual_message_with_the_price_key_note(self):
         from windhover.config.settings import PRICE_KEY_NOTE
-        from windhover.hotkeys.clipboard import NOTHING_COPIED
         app = self.ready(eye=FakeEye(rows=[]))
         app.settings.price_key_moved = "note"
         self.press(app)
@@ -522,8 +570,9 @@ class RuneshapeAppTests(UiTestCase):
         self.assertTrue(app.price_window.isVisible())
         shown = [w.text() for w in app.price_window.findChildren(QLabel)
                  if w.isVisibleTo(app.price_window)]
-        self.assertIn(NOT_INSTALLED, shown)
-        self.assertFalse(any("Runeshape" in t and t != NOT_INSTALLED for t in shown))
+        said = f"{NOT_INSTALLED}\nRitual prices are off: Settings → Hotkeys."
+        self.assertIn(said, shown)
+        self.assertFalse(any("Runeshape" in t and t != said for t in shown))
 
     def test_recogniser_gone_since_the_check_the_same_line(self):
         app = self.ready()
@@ -534,7 +583,7 @@ class RuneshapeAppTests(UiTestCase):
         self.press(app)
         shown = [w.text() for w in app.price_window.findChildren(QLabel)
                  if w.isVisibleTo(app.price_window)]
-        self.assertIn(NOT_INSTALLED, shown)
+        self.assertIn(f"{NOT_INSTALLED}\nRitual prices are off: Settings → Hotkeys.", shown)
 
     def test_the_settings_page_notes_a_missing_recogniser_when_on(self):
         app = self.ready(on=True)
@@ -547,8 +596,8 @@ class RuneshapeAppTests(UiTestCase):
 
 
 class EnglishCheckTests(unittest.TestCase):
-    """screen.ocr.english_available with Windows' recogniser faked as missing (no OCR runs,
-    nothing is installed)."""
+    """Windows' text recognition with its recogniser faked as missing (no OCR runs, nothing is
+    installed)."""
 
     def fake(self, tags, engine=object()):
         engine_cls = types.SimpleNamespace(
@@ -559,7 +608,7 @@ class EnglishCheckTests(unittest.TestCase):
                 "winrt.windows.globalization": types.SimpleNamespace(Language=lambda t: t)}
 
     def check(self, tags, engine=object()):
-        from windhover.screen import ocr
+        from windhover.system.windows import text_recognition as ocr
         with mock.patch.dict(sys.modules, self.fake(tags, engine)), \
                 mock.patch.object(ocr, "_engine", None):
             return ocr.english_available()
@@ -575,12 +624,12 @@ class EnglishCheckTests(unittest.TestCase):
         self.assertTrue(self.check(["bg-BG", "en-GB"]))
 
     def test_the_engine_says_the_same_line(self):
-        from windhover.screen import ocr
+        from windhover.system.windows import text_recognition as ocr
         with mock.patch.dict(sys.modules, self.fake(["bg-BG"])), \
                 mock.patch.object(ocr, "_engine", None):
-            with self.assertRaises(ocr.OcrUnavailable) as caught:
+            with self.assertRaises(OcrUnavailable) as caught:
                 ocr._get_engine()
-        self.assertEqual(str(caught.exception), NOT_INSTALLED)
+        self.assertEqual(str(caught.exception), ocr.NOT_INSTALLED)
 
 
 class PriceRowsTests(unittest.TestCase):
@@ -712,11 +761,11 @@ class FakeWindows:
 
     def RegisterRawInputDevices(self, device, count, size):   # noqa: N802 (Windows)
         d = device._obj
-        if d.dwFlags & press_watch.RIDEV_REMOVE:
+        if d.dwFlags & presses.RIDEV_REMOVE:
             assert not d.hwndTarget                   # else Windows refuses
             self.registered.pop(d.usUsage, None)
         else:
-            assert d.dwFlags == press_watch.RIDEV_INPUTSINK and d.hwndTarget
+            assert d.dwFlags == presses.RIDEV_INPUTSINK and d.hwndTarget
             self.registered[d.usUsage] = d.hwndTarget
         return True
 
@@ -725,7 +774,7 @@ class FakeWindows:
         batch, self.queue = self.queue, []
         data = b""
         for record in batch:
-            end = (press_watch.RAWINPUT.data.offset
+            end = (presses.RAWINPUT.data.offset
                    + ctypes.sizeof(record.data.mouse if record.header.dwType == 0
                                    else record.data.keyboard))
             record.header.dwSize = end
@@ -763,10 +812,10 @@ class FakeWindows:
     # what the user does; `watch` gets it in one batch
 
     def key(self, vk, down=True, extra=0):
-        record = press_watch.RAWINPUT()
-        record.header.dwType = press_watch.RIM_TYPEKEYBOARD
+        record = presses.RAWINPUT()
+        record.header.dwType = presses.RIM_TYPEKEYBOARD
         record.data.keyboard.VKey, record.data.keyboard.ExtraInformation = vk, extra
-        record.data.keyboard.Flags = 0 if down else press_watch.RI_KEY_BREAK
+        record.data.keyboard.Flags = 0 if down else presses.RI_KEY_BREAK
         self.queue.append(record)
 
     def tap(self, vk, extra=0):
@@ -774,7 +823,7 @@ class FakeWindows:
         self.key(vk, False, extra)
 
     def mouse(self, flags=0, move=(0, 0)):
-        record = self.record = press_watch.RAWINPUT()
+        record = self.record = presses.RAWINPUT()
         record.data.mouse.usButtonFlags = flags
         record.data.mouse.lLastX, record.data.mouse.lLastY = move
         self.queue.append(record)
@@ -788,10 +837,10 @@ class PressTests(UiTestCase):
 
     def setUp(self):
         super().setUp()
-        from windhover.hotkeys.win32 import Win32Backend
+        from windhover.system.windows.keys import Win32Backend
         from windhover.ui import outside_click
         self.windows = FakeWindows()
-        for module in (press_watch, outside_click):
+        for module in (presses, mouse):
             patch = mock.patch.object(module, "_user32", self.windows)
             patch.start()
             self.addCleanup(patch.stop)
@@ -799,7 +848,7 @@ class PressTests(UiTestCase):
         self.addCleanup(outside_click._open.clear)
         self.waits = []
         # the window's thread runs, but the test reads the batches itself (`arrive`)
-        patch = mock.patch.object(press_watch, "BATCH_S", None)
+        patch = mock.patch.object(presses, "BATCH_S", None)
         patch.start()
         self.addCleanup(patch.stop)
         patch = mock.patch.object(press_watch, "QTimer", types.SimpleNamespace(
@@ -834,7 +883,7 @@ class PressTests(UiTestCase):
     def arrive(self):
         """What the user did arrives, in one batch."""
         watch = self.check.labels.presses
-        events = press_watch.read_presses((press_watch.RAWINPUT * 64)())
+        events = presses.read_presses((presses.RAWINPUT * 64)())
         if events and self.windows.registered.get(6):
             watch._came.emit(watch._session, events)
 
@@ -931,7 +980,7 @@ class PressTests(UiTestCase):
                 self.closes(labels)
 
     def test_the_keys_this_tool_sends_never_close_them(self):
-        from windhover.hotkeys.keyboard_hook import OWN_INPUT_MARKER
+        from windhover.hotkeys.own_input import OWN_INPUT_MARKER
         labels = self.show()
         for vk in (CTRL, ALT, C):
             self.windows.tap(vk, extra=OWN_INPUT_MARKER)
@@ -1008,11 +1057,11 @@ class PressTests(UiTestCase):
                 return 0
         windows, sent = Windows(), []
         stop, ready = threading.Event(), threading.Event()
-        with (mock.patch.object(press_watch, "_user32", windows),
-              mock.patch.object(press_watch, "BATCH_S", 0.001)):
-            press_watch.RawWindow()._run(sent.append, stop, ready)
+        with (mock.patch.object(presses, "_user32", windows),
+              mock.patch.object(presses, "BATCH_S", 0.001)):
+            presses.RawWindow(None, None)._run(sent.append, stop, ready)
         self.assertEqual(sent, [[(W, True, 0), None]])
-        self.assertEqual(waits, [(0, None, False, press_watch.INFINITE, 0x0408)] * 3)
+        self.assertEqual(waits, [(0, None, False, presses.INFINITE, 0x0408)] * 3)
         self.assertTrue(ready.is_set())
         self.assertEqual(windows.windows, set())
 
@@ -1021,8 +1070,8 @@ class PressTests(UiTestCase):
         self.windows.mouse(0, (40, -12))
         self.windows.key(W)
         self.windows.mouse(0x0400)
-        buffer = (press_watch.RAWINPUT * 8)()
-        self.assertEqual(press_watch.read_presses(buffer), [(W, True, 0)])
+        buffer = (presses.RAWINPUT * 8)()
+        self.assertEqual(presses.read_presses(buffer), [(W, True, 0)])
         self.assertEqual(bytes(buffer), bytes(ctypes.sizeof(buffer)))
 
     def test_the_mouse_is_shared_with_the_other_windows(self):
@@ -1036,7 +1085,7 @@ class PressTests(UiTestCase):
         clicks.stop()
         self.assertEqual(self.windows.registered, {6: 77, 2: 77})
         clicks.start(5)
-        msg = wintypes.MSG(message=outside_click.WM_INPUT, lParam=1)
+        msg = wintypes.MSG(message=mouse.WM_INPUT, lParam=1)
         for flags in (0, 0x0004):            # movement, then a right click
             self.assertTrue(labels.isVisible())
             self.windows.mouse(flags)
@@ -1061,10 +1110,12 @@ class PressTests(UiTestCase):
 
 class PressWatchRulesTests(unittest.TestCase):
     """CLAUDE.md section 1: raw input only, nothing asked, held back, sent or written."""
-    source = Path(press_watch.__file__).read_text(encoding="utf-8")
+    decides = Path(press_watch.__file__)
+    asks = decides.parents[1] / "system" / "windows" / "presses.py"
 
     def test_only_these_windows_calls(self):
-        tree = ast.parse(self.source)
+        tree = ast.parse("\n".join(path.read_text(encoding="utf-8")
+                                   for path in (self.decides, self.asks)))
         names = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)}
         calls = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)
                  and isinstance(n.value, ast.Name) and n.value.id == "_user32"}
@@ -1076,7 +1127,7 @@ class PressWatchRulesTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_the_press_check_asks_for_no_key_state(self):
-        from windhover.hotkeys import win32
+        from windhover.system.windows import keys as win32
         text = Path(win32.__file__).read_text(encoding="utf-8")
         self.assertEqual(text.count("_user32.GetAsyncKeyState(_VK_"), 2)   # Ctrl, Alt: the copy
         self.assertEqual(text.count("_user32.GetAsyncKeyState("), 2)

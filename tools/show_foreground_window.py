@@ -13,22 +13,20 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from windhover import system  # noqa: E402
 from windhover.hotkeys.game_window import GameWindowMatcher  # noqa: E402
 
 
 def make_backend():
     if sys.platform != "darwin":
-        from windhover.hotkeys.win32 import Win32Backend
-        return Win32Backend(), time.sleep
+        return system.keys.backend(), time.sleep
     from PySide6.QtCore import QEventLoop, QTimer
     from PySide6.QtWidgets import QApplication
     from windhover import client_txt_finder
-    from windhover.hotkeys.macos import MacBackend
-    from windhover.ui import macos_window
-    macos_window.prepare()
+    system.game_windows.prepare()
     qt_app = QApplication([])
-    macos_window.started()
-    backend = MacBackend()
+    system.game_windows.started()
+    backend = system.keys.backend()
     print(f"May send keys (needed to copy items) to: {backend.api.key_access()}")
     print(f"Client.txt: {client_txt_finder.find() or 'not found'}")
 

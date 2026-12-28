@@ -10,19 +10,19 @@
   `cancelled()` is checked between steps, so a new press drops the old comparison.
 - `close()` (the app quits, or the folder or build changed) ends the worker for good.
 """
-import os
 import re
 import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .. import system
 from .build_file import BuildInfo, Fingerprint, WorkingCopy, read_build
 from .client import PobError, PobWorker
 from .rules import PobRules, item_class_of, load_rules, slots_for, to_pob_text, wearable
 from .view import CompareResult, from_raw
 
-REQUIRED_FILES = ("Launch.lua", "lua51.dll", "Modules/Main.lua", "Modules/Build.lua",
+REQUIRED_FILES = ("Launch.lua", "Modules/Main.lua", "Modules/Build.lua",
                   "Classes/Item.lua", "manifest.xml")
 
 
@@ -31,19 +31,21 @@ class Cancelled(Exception):
 
 
 def default_pob_folder() -> Path | None:
-    """Where PoB for PoE2's installer puts it (%APPDATA%), whether or not it exists."""
-    appdata = os.environ.get("APPDATA")
-    return Path(appdata) / "Path of Building Community (PoE2)" if appdata else None
+    """Where PoB for PoE2's installer puts it, whether or not it exists."""
+    return system.path_of_building.default_folder()
 
 
 def check_pob_folder(folder: Path | str | None) -> str:
     """'' when the folder looks like an installed PoB for PoE2, else what is wrong."""
+    if system.path_of_building.missing:
+        return system.path_of_building.missing.rstrip(".")
     if not folder:
         return "No Path of Building folder chosen"
     folder = Path(folder)
     if not folder.is_dir():
         return "The Path of Building folder doesn't exist"
-    missing = [f for f in REQUIRED_FILES if not (folder / f).is_file()]
+    needed = (*REQUIRED_FILES, system.path_of_building.LUA_LIBRARY)
+    missing = [f for f in needed if not (folder / f).is_file()]
     if missing:
         return "Not a Path of Building folder (missing " + ", ".join(missing) + ")"
     manifest = (folder / "manifest.xml").read_text(encoding="utf-8", errors="replace")

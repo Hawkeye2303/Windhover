@@ -19,14 +19,13 @@ shows our window icon instead of Python's and doesn't group us with other Python
 """
 import re
 import struct
-import sys
 from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QRectF, Qt
 from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPixmap
 
-from .. import APP_NAME
+from .. import APP_NAME, system
 
 ASSETS = Path(__file__).with_name("assets")
 FULL = "logo.svg"
@@ -48,11 +47,6 @@ MARK_INK = "#12100e"
 ICO_SIZES = (16, 20, 24, 32, 40, 48, 64, 128, 256)
 """The .ico's sizes (the exe, the setup file, the Start menu, the Apps list): the standard
 ones, 40 px included since v0.79.25 (Windows scaled the 48 px one down, blurred)."""
-
-PERSONALIZE_KEY = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
-TASKBAR_LIGHT_VALUE = "SystemUsesLightTheme"
-"""Settings > Personalisation > Colours > "Choose your default Windows mode": the taskbar's and
-the tray's light or dark background (apps have their own setting, AppsUseLightTheme)."""
 
 
 def variant(px: int) -> str:
@@ -332,15 +326,7 @@ def icon(colour: str, sizes=ICON_SIZES, hat: tuple[str, str] | None = None) -> Q
 def taskbar_is_light() -> bool:
     """True when Windows' taskbar and tray are light. Read-only; False (dark, Windows'
     default) when it can't be read or off Windows."""
-    if sys.platform != "win32":
-        return False
-    try:
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, PERSONALIZE_KEY) as key:
-            value, _kind = winreg.QueryValueEx(key, TASKBAR_LIGHT_VALUE)
-        return bool(value)
-    except (OSError, TypeError, ValueError):
-        return False
+    return system.desktop.tray_is_light()
 
 
 def taskbar_colour(t, light: bool) -> str:
@@ -364,16 +350,7 @@ tools/logo/make_ico.py."""
 def set_app_user_model_id() -> bool:
     """Give this process our own AppUserModelID (before any window is shown), so the taskbar
     button shows our window icon, not Python's. Changes nothing outside this process."""
-    if sys.platform != "win32":
-        return False
-    import ctypes
-    try:
-        fn = ctypes.WinDLL("shell32").SetCurrentProcessExplicitAppUserModelID
-    except (OSError, AttributeError):
-        return False
-    fn.argtypes = (ctypes.c_wchar_p,)
-    fn.restype = ctypes.c_long   # HRESULT
-    return fn(app_user_model_id()) == 0
+    return system.desktop.set_app_id(app_user_model_id())
 
 
 # ---- the .ico for a later .exe --------------------------------------------------------------

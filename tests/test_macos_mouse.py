@@ -1,4 +1,4 @@
-"""A left click into another app on macOS (ui/macos_mouse.py), with the Objective-C calls faked."""
+"""A left click into another app on macOS (system/macos/mouse.py), with the Objective-C calls faked."""
 import contextlib
 import ctypes
 import types
@@ -6,8 +6,8 @@ import unittest
 from unittest import mock
 
 import tests  # noqa: F401  (adds src/ to sys.path)
-from windhover.ui import macos_mouse
-from windhover.ui.macos_mouse import LEFT_MOUSE_DOWN, Block, PressMonitor
+from windhover.system.macos import mouse as macos_mouse
+from windhover.system.macos.mouse import LEFT_MOUSE_DOWN, Block, PressMonitor
 
 
 class BlockTests(unittest.TestCase):

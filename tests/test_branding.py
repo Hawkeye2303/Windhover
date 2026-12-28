@@ -52,7 +52,7 @@ class AppNameTests(unittest.TestCase):
 
     def test_internal_identifiers_follow_the_name(self):
         from windhover.config import paths
-        from windhover.hotkeys.hook_client import LOCK_NAME
+        from windhover.system.windows.hook_client import LOCK_NAME
         from windhover.single_instance import SERVER_NAME
         self.assertEqual(windhover.__name__, "windhover")
         self.assertTrue(SERVER_NAME.startswith("Windhover-"))

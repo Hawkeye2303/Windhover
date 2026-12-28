@@ -21,54 +21,31 @@ repeating much faster than a new press can (a new one starts to repeat after 0.2
 earliest), so in the first moments (LEARN_S) a press counts only when it hasn't repeated for
 SETTLE_MS. A key that one of our shortcuts uses waits as long, for the shortcut to come.
 
-A fast mouse reports up to 8000 times a second. So the hidden window has a thread of its own
-that sleeps until something comes, lets it gather for BATCH_S and reads all of it in one call
-(GetRawInputBuffer); only a press or a release goes on to the app's thread. The mouse has one
-raw input target per program, shared with outside_click.py (`listen`).
+The window and its thread are in system/windows/presses.py. The mouse has one raw input target
+per program, shared with outside_click.py (`listen`).
 """
-import ctypes
-import logging
-import sys
-import threading
 import time
-from ctypes import wintypes
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from ..hotkeys.keyboard_hook import OWN_INPUT_MARKER
+from ..hotkeys.own_input import OWN_INPUT_MARKER
 from . import outside_click
-from .outside_click import (ANY_BUTTON_DOWN, RAWINPUTDEVICE, RAWINPUTHEADER, RAWMOUSE,
-                            RIDEV_INPUTSINK, RIDEV_REMOVE, RIM_TYPEMOUSE, USAGE_PAGE_GENERIC)
 
-log = logging.getLogger("windhover.runeshape")
-
-USAGE_KEYBOARD = 0x06
-RIM_TYPEKEYBOARD = 1
-RI_KEY_BREAK = 1
 QUIET_S = 0.3
 """Presses this soon after the prices appeared don't close them."""
 LEARN_S = 1.5
 """A key held since before repeats for the first time within Windows' longest delay (1 s)."""
 SETTLE_MS = 200
-BATCH_S = 0.05
 MODIFIERS = frozenset((0x10, 0x11, 0x12, 0x5B, 0x5C, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5))
 """Shift, Ctrl, Alt, the Windows keys."""
 NO_KEY = 0xFF
 """Not a key of its own (part of a longer code), or too many keys at once."""
 
 
-class RAWKEYBOARD(ctypes.Structure):
-    _fields_ = [("MakeCode", wintypes.USHORT), ("Flags", wintypes.USHORT),
-                ("Reserved", wintypes.USHORT), ("VKey", wintypes.USHORT),
-                ("Message", wintypes.UINT), ("ExtraInformation", wintypes.ULONG)]
-
-
-class _DATA(ctypes.Union):
-    _fields_ = [("mouse", RAWMOUSE), ("keyboard", RAWKEYBOARD)]
-
-
-class RAWINPUT(ctypes.Structure):
-    _fields_ = [("header", RAWINPUTHEADER), ("data", _DATA)]
+def watch_for(backend) -> "PressWatch | None":
+    """None where the system can't tell of presses: then the prices close in the other ways."""
+    make = getattr(backend, "press_window", None)
+    return PressWatch(make(outside_click.listen, outside_click.unlisten)) if make else None
 
 
 class PressWatch(QObject):
@@ -76,9 +53,10 @@ class PressWatch(QObject):
     pressed = Signal()
     _came = Signal(object, object)
 
-    def __init__(self, window=None, clock=time.monotonic):
+    def __init__(self, window, clock=time.monotonic):
         super().__init__()
-        self._window = window if window is not None else RawWindow()
+        self._window = window
+        """`press_window` of the system's keys (system/parts.py)."""
         self._clock = clock
         self.own_keys = lambda: ()
         """The key codes of this tool's shortcuts that are active now."""
@@ -139,134 +117,3 @@ class PressWatch(QObject):
         if self._waiting.get(vk) is token:
             self._waiting.clear()
             self.pressed.emit()
-
-
-# ---- the hidden window (the only Windows calls here; tests replace them) ----
-
-if sys.platform == "win32":
-    _user32 = ctypes.WinDLL("user32", use_last_error=True)
-    _user32.CreateWindowExW.argtypes = (
-        wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int,
-        ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND, wintypes.HMENU,
-        wintypes.HINSTANCE, wintypes.LPVOID)
-    _user32.CreateWindowExW.restype = wintypes.HWND
-    _user32.DestroyWindow.argtypes = (wintypes.HWND,)
-    _user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM,
-                                     wintypes.LPARAM)
-    _user32.MsgWaitForMultipleObjects.argtypes = (wintypes.DWORD, ctypes.c_void_p, wintypes.BOOL,
-                                                  wintypes.DWORD, wintypes.DWORD)
-    _user32.GetQueueStatus.argtypes = (wintypes.UINT,)
-    _user32.RegisterRawInputDevices.argtypes = (ctypes.POINTER(RAWINPUTDEVICE), wintypes.UINT,
-                                                wintypes.UINT)
-    _user32.RegisterRawInputDevices.restype = wintypes.BOOL
-    _user32.GetRawInputBuffer.argtypes = (ctypes.c_void_p, ctypes.POINTER(wintypes.UINT),
-                                          wintypes.UINT)
-    _user32.GetRawInputBuffer.restype = wintypes.UINT
-HWND_MESSAGE = -3
-"""The parent of a window that only gets messages: never drawn, never in front."""
-WM_NULL = 0
-QS_POSTMESSAGE, QS_RAWINPUT = 0x0008, 0x0400
-INFINITE = 0xFFFFFFFF
-_RECORD = ctypes.sizeof(RAWINPUT)
-_FLAGS = RAWINPUT.data.offset + RAWMOUSE.usButtonFlags.offset
-BUFFER_RECORDS = 1024
-
-
-class RawWindow:
-    """The hidden window with its thread and its two registrations, from `open` to `close`."""
-
-    def __init__(self):
-        self.hwnd = None
-        self._keys = False
-        self._stop = threading.Event()
-        self._thread: threading.Thread | None = None
-
-    def open(self, send, button) -> None:
-        """send([(key, down, extra) or None for a mouse button]) on the window's thread;
-        button() on the app's, for a press another window of ours was told of."""
-        if sys.platform != "win32":
-            return
-        self._stop, ready = threading.Event(), threading.Event()
-        self._thread = threading.Thread(target=self._run, args=(send, self._stop, ready),
-                                        name="runeshape presses", daemon=True)
-        self._thread.start()
-        ready.wait(1.0)
-        if not self.hwnd:
-            log.warning("runeshape: no window for presses")
-            return
-        self._keys = self._register(RIDEV_INPUTSINK, self.hwnd)
-        mouse = outside_click.listen(self.hwnd, button)
-        if not (self._keys and mouse):
-            log.warning("runeshape: raw input refused (keyboard %s, mouse %s)", self._keys, mouse)
-
-    def close(self) -> None:
-        if self._thread is None:
-            return
-        if self._keys:
-            self._register(RIDEV_REMOVE, None)
-        outside_click.unlisten()
-        self._stop.set()
-        if self.hwnd:
-            _user32.PostMessageW(self.hwnd, WM_NULL, 0, 0)   # ends its wait
-        self._thread.join(1.0)
-        self.hwnd, self._keys, self._thread = None, False, None
-
-    @staticmethod
-    def _register(flags: int, hwnd) -> bool:
-        device = RAWINPUTDEVICE(USAGE_PAGE_GENERIC, USAGE_KEYBOARD, flags, hwnd)
-        return bool(_user32.RegisterRawInputDevices(ctypes.byref(device), 1,
-                                                    ctypes.sizeof(RAWINPUTDEVICE)))
-
-    # on the window's own thread
-
-    def _run(self, send, stop: threading.Event, ready: threading.Event) -> None:
-        hwnd = self.hwnd = _user32.CreateWindowExW(0, "Message", None, 0, 0, 0, 0, 0,
-                                                   HWND_MESSAGE, None, None, None)
-        ready.set()
-        if not hwnd:
-            return
-        buffer = (RAWINPUT * BUFFER_RECORDS)()
-        while not stop.is_set():
-            _user32.MsgWaitForMultipleObjects(0, None, False, INFINITE,
-                                              QS_RAWINPUT | QS_POSTMESSAGE)
-            if stop.wait(BATCH_S):   # let it gather; at once when the prices close
-                break
-            _user32.GetQueueStatus(QS_RAWINPUT)   # what comes from here on wakes it again
-            events = read_presses(buffer)
-            if events:
-                send(events)
-        _user32.DestroyWindow(hwnd)
-
-
-def read_presses(buffer) -> list:
-    """What has come: (key, down, extra) for each key, None for each press of a mouse button.
-    Movement, the wheel and buttons let go are dropped, and the buffer is cleared."""
-    events = []
-    size = wintypes.UINT()
-    while True:
-        size.value = ctypes.sizeof(buffer)
-        count = _user32.GetRawInputBuffer(ctypes.byref(buffer), ctypes.byref(size),
-                                          ctypes.sizeof(RAWINPUTHEADER))
-        if count in (0, 0xFFFFFFFF):
-            return events
-        if not only_movement(buffer, count):
-            at = ctypes.addressof(buffer)
-            for _ in range(count):
-                record = RAWINPUT.from_address(at)
-                if record.header.dwType == RIM_TYPEMOUSE:
-                    if record.data.mouse.usButtonFlags & ANY_BUTTON_DOWN:
-                        events.append(None)
-                elif record.header.dwType == RIM_TYPEKEYBOARD:
-                    key = record.data.keyboard
-                    events.append((key.VKey, not key.Flags & RI_KEY_BREAK, key.ExtraInformation))
-                at += (record.header.dwSize + 7) & ~7   # NEXTRAWINPUTBLOCK
-        ctypes.memset(ctypes.byref(buffer), 0, count * _RECORD)
-
-
-def only_movement(buffer, count: int) -> bool:
-    """Mouse reports alone, none with a button or the wheel: told from the three bytes of
-    each that say so, all at once (a fast mouse sends 400 in a batch)."""
-    data = memoryview(buffer).cast("B")[:count * _RECORD]
-    size = RAWINPUTHEADER.dwSize.offset
-    return (bytes(data[size::_RECORD]) == bytes([_RECORD]) * count   # a key's is shorter
-            and not any(data[_FLAGS::_RECORD]) and not any(data[_FLAGS + 1::_RECORD]))

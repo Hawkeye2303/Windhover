@@ -1,5 +1,5 @@
-"""The macOS calls behind HotkeyManager (macOS port): what hotkeys/win32.py is on Windows.
-System frameworks through stdlib ctypes (windhover/macos.py), no extra dependency.
+"""The macOS calls behind HotkeyManager (macOS port): what ../windows/keys.py is on Windows.
+System frameworks through stdlib ctypes (objc.py), no extra dependency.
 
 Exactly these, nothing else:
 - NSWorkspace.frontmostApplication, bundleIdentifier: which app is in front. Its bundle id
@@ -36,11 +36,12 @@ from ctypes import (POINTER, Structure, byref, c_bool, c_double, c_int32, c_int6
                     c_uint32, c_uint64, c_ulong, c_void_p)
 from dataclasses import dataclass
 
-from .. import APP_NAME, macos
-from . import clipboard
-from .chat import KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VK_RETURN, KeyEvent
-from .copy import VK_CONTROL, VK_MENU
-from .keyboard_hook import MOD_ALT, MOD_CONTROL, MOD_SHIFT, OWN_INPUT_MARKER
+from ... import APP_NAME
+from ...hotkeys import clipboard
+from ...hotkeys.chat import KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VK_RETURN, KeyEvent
+from ...hotkeys.copy import VK_CONTROL, VK_MENU
+from ...hotkeys.own_input import MOD_ALT, MOD_CONTROL, MOD_SHIFT, OWN_INPUT_MARKER
+from . import objc as macos
 
 _LETTERS = {"A": 0, "B": 11, "C": 8, "D": 2, "E": 14, "F": 3, "G": 5, "H": 4, "I": 34, "J": 38,
             "K": 40, "L": 37, "M": 46, "N": 45, "O": 31, "P": 35, "Q": 12, "R": 15, "S": 1,
@@ -78,6 +79,10 @@ Access)."""
 NOT_ALLOWED = ("macOS blocked the copy key (nothing was sent to the game). Allow the app that runs "
                f"{APP_NAME} (your terminal, or Python) to control Path of Exile 2 in System "
                f"Settings → Privacy & Security → {PERMISSION}, then restart {APP_NAME}")
+NOT_CHOSEN = ("If there was one: macOS lets this tool control chosen apps only. Check that Path of Exile "
+              f"2 is one of them in System Settings → Privacy & Security → {PERMISSION}.")
+"""Added to "No item under the mouse" then: macOS doesn't say which apps are chosen, and drops keys
+for the others silently."""
 ANY_APP, CHOSEN_APPS, NO_APP = "any app", "chosen apps only", "none"
 """MacApi.key_access: which apps macOS lets us send keys to."""
 
@@ -301,7 +306,7 @@ class MacApi:
 
 
 class MacBackend:
-    """HotkeyManager's backend on macOS (the methods of win32.Win32Backend).
+    """HotkeyManager's backend on macOS (the methods of ../windows/keys.py Win32Backend).
 
     A window's "class" is its app's bundle id here and its title is always empty
     (hotkeys/game_window.py)."""
@@ -380,6 +385,10 @@ class MacBackend:
                 self.pause(stroke.wait)
         return sent
 
+    def nothing_copied_hint(self) -> str:
+        """What else than "no item" a copy that brought nothing can mean, or ""."""
+        return NOT_CHOSEN if self.api.key_access() == CHOSEN_APPS else ""
+
     def modifiers_held(self) -> tuple[bool, bool]:
         """(Ctrl held, Option held) on the keyboard right now."""
         flags = self.api.flags()
@@ -392,3 +401,23 @@ class MacBackend:
 
     def read_clipboard_text(self) -> str | None:
         return clipboard.read_text()
+
+
+def backend() -> MacBackend:
+    return MacBackend()
+
+
+NO_SHARED_KEY = ("Loot mode isn't available on macOS yet: its key is the game's own Ctrl+Alt+C, "
+                 "which macOS would keep from the game.", "Not on macOS yet: loot off")
+
+
+def hook() -> None:
+    """None is needed: macOS keeps a registered key from the app in front by itself."""
+
+
+def pressed_hotkey(event_type, message) -> None:
+    """Never: `MacBackend.listen` reports the hotkeys."""
+
+
+def window_in_front() -> None:
+    """Not asked for: a window's place would need the Screen Recording permission."""

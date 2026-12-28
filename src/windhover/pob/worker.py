@@ -13,44 +13,14 @@ it alive). The app also puts it in a Windows job object that kills it with the a
 headless.lua) and never touches the game, the clipboard or input.
 """
 import argparse
-import ctypes
 import json
 import os
 import sys
-import threading
 from pathlib import Path
 
+from .. import system
+
 LUA_DIR = Path(__file__).resolve().parent / "lua"
-BELOW_NORMAL_PRIORITY_CLASS = 0x4000
-SYNCHRONIZE = 0x00100000
-INFINITE = 0xFFFFFFFF
-
-
-def lower_priority() -> None:
-    if sys.platform == "win32":
-        kernel32 = ctypes.WinDLL("kernel32")
-        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
-        kernel32.SetPriorityClass.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-        kernel32.SetPriorityClass(kernel32.GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS)
-
-
-def exit_with_parent(parent_pid: int) -> None:
-    """Ends this process as soon as the app's process ends (also after a crash)."""
-    if sys.platform != "win32" or not parent_pid:
-        return
-    kernel32 = ctypes.WinDLL("kernel32")
-    kernel32.OpenProcess.restype = ctypes.c_void_p
-    kernel32.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
-    kernel32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
-    handle = kernel32.OpenProcess(SYNCHRONIZE, False, parent_pid)
-    if not handle:
-        os._exit(3)          # the app is already gone
-
-    def wait() -> None:
-        kernel32.WaitForSingleObject(handle, INFINITE)
-        os._exit(0)
-
-    threading.Thread(target=wait, name="parent-watch", daemon=True).start()
 
 
 def start_pob(folder: Path):
@@ -60,7 +30,8 @@ def start_pob(folder: Path):
     host = LuaHost(folder)
     root = folder.as_posix().replace("\\", "/").replace('"', '\\"')
     host.run(f'package.path = "{root}/lua/?.lua;{root}/lua/?/init.lua;" .. package.path\n'
-             f'package.cpath = "{root}/?.dll;" .. package.cpath', "paths")
+             f'package.cpath = "{root}/{system.path_of_building.LUA_MODULES};" .. package.cpath',
+             "paths")
     host.run_file(LUA_DIR / "headless.lua")
     bridge = (LUA_DIR / "bridge.lua").as_posix().replace('"', '\\"')
     host.run(f'local b = dofile("{bridge}")\n'
@@ -98,8 +69,8 @@ def main(argv: list[str]) -> int:
     os.dup2(2, 1)
     sys.stdout = sys.stderr
     inp = open(sys.stdin.fileno(), encoding="utf-8", closefd=False)
-    lower_priority()
-    exit_with_parent(args.parent)
+    system.processes.lower_priority()
+    system.processes.exit_with_parent(args.parent)
     try:
         host, ping = start_pob(Path(args.pob))
     except Exception as exc:

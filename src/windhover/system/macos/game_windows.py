@@ -1,5 +1,5 @@
-"""How the app and its in-game windows behave on macOS (macOS port). On other
-systems all of it does nothing (but `on_a_real_screen`, which answers for Windows too).
+"""How the app and its in-game windows behave on macOS (macOS port). Offscreen (the tests)
+all of it does nothing.
 
 Qt's defaults on macOS suit a normal app, not one over a game:
 - a Qt.Tool window is hidden whenever its app isn't the one in front: always, here;
@@ -18,7 +18,7 @@ from PySide6.QtCore import QEvent, QObject, Qt
 from PySide6.QtGui import QFont, QGuiApplication
 from PySide6.QtWidgets import QWidget
 
-from .. import macos
+from . import objc as macos
 
 ENVIRONMENT = {
     "QT_MAC_SET_RAISE_PROCESS": "0",                       # raise_() leaves the front app alone
@@ -44,9 +44,9 @@ def _native() -> bool:
 
 
 def on_a_real_screen() -> bool:
-    """The windows are real ones, on Windows or macOS, so a click outside them can be watched
+    """The windows are real ones, so a click outside them can be watched
     (ui/outside_click.py); not an offscreen test's."""
-    return QGuiApplication.platformName() in ("windows", "cocoa")
+    return QGuiApplication.platformName() == "cocoa"
 
 
 def prepare(platform: str = sys.platform, environ=os.environ) -> None:

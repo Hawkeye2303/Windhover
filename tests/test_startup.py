@@ -7,10 +7,11 @@ import unittest
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from tests import system_fakes
 from windhover import APP_NAME
 from windhover.config.paths import PROJECT_ROOT
-from windhover.config.startup import (LaunchAgents, StartWithWindows, gui_interpreter,
-                                      startup_command)
+from windhover.config.startup import StartWithWindows, gui_interpreter, startup_command
+from windhover.system.macos.login import LaunchAgents
 from tests.test_ui import FakeRunKey
 
 
@@ -90,6 +91,16 @@ class StartupCommandTests(unittest.TestCase):
                     'C:\\x\\pythonw.exe -m windhover --flag']
         self.assertEqual([c for c in ours if not OUR_COMMAND.fullmatch(c)], [])
         self.assertEqual([c for c in not_ours if OUR_COMMAND.fullmatch(c)], [])
+
+
+class NoLoginEntriesTests(unittest.TestCase):
+    def test_a_system_without_them_is_off_and_says_why(self):
+        system_fakes.use(self, "login")
+        startup = StartWithWindows(command="x")
+        self.assertFalse(startup.enabled)
+        startup.set_enabled(False)                          # nothing to do, no error
+        with self.assertRaisesRegex(OSError, "Not available"):
+            startup.set_enabled(True)                       # Settings shows it
 
 
 class LaunchAgentsTests(unittest.TestCase):

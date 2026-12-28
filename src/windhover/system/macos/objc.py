@@ -1,10 +1,10 @@
 """The way to macOS' own calls (macOS port): Objective-C messages and system frameworks through
-stdlib ctypes, no extra dependency, like the Windows calls in hotkeys/win32.py.
+stdlib ctypes, no extra dependency, like the Windows calls.
 
 Only plumbing here: nothing is read, sent or changed by this module itself. What the app asks
-macOS for is in the modules that use it: hotkeys/macos.py (the window in front, the hotkeys, the
-copy key), hotkeys/clipboard.py (the clipboard), ui/macos_window.py (how the in-game windows
-behave) and ui/macos_mouse.py (a click outside them).
+macOS for is in the modules that use it: keys.py (the window in front, the hotkeys, the
+copy key), clipboard.py (the clipboard), game_windows.py (how the in-game windows
+behave) and mouse.py (a click outside them).
 
 Importing it is harmless on any system; the libraries are loaded at the first call. All calls
 are made from the app's main thread, as AppKit wants.

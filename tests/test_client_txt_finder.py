@@ -9,8 +9,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from tests import system_fakes
 from windhover import client_txt_finder as finder
 from windhover.config.settings import Settings
+from windhover.system.macos import game_log as macos
+from windhover.system.windows import game_log as windows
 
 USER = "测试用户"          # a made-up user name in Chinese ("test user")
 DOWNLOADS = "下载"         # Chinese Windows' Downloads folder
@@ -20,6 +23,11 @@ LIBRARY = "游戏库 Spiele"   # a second Steam library, two scripts
 def registry(values: dict):
     """A fake registry: {(hive, key, value): text}."""
     return lambda hive, key, value: values.get((hive, key, value))
+
+
+def find(read, env) -> Path | None:
+    """What the finder takes on Windows, with this registry and these folders."""
+    return finder.newest(windows.candidates(read, env))
 
 
 class FinderTests(unittest.TestCase):
@@ -52,11 +60,11 @@ class FinderTests(unittest.TestCase):
         want = self.log(steam / "steamapps" / "common" / "Path of Exile 2")
         read = registry({("HKCU", r"Software\Valve\Steam", "SteamPath"):
                          str(steam).replace("\\", "/").lower()})
-        found = finder.find(read, self.env)
+        found = find(read, self.env)
         self.assertIsNotNone(found)
         self.assertTrue(found.samefile(want))
         # the three fixed Program Files paths of 1.0.0 knew nothing of it
-        self.assertIsNone(finder.find(registry({}), self.env))
+        self.assertIsNone(find(registry({}), self.env))
 
     def test_every_library_in_libraryfolders_vdf_is_looked_at(self):
         steam = self.steam_in_downloads()
@@ -69,7 +77,7 @@ class FinderTests(unittest.TestCase):
             '\t\t}\n\t}\n}\n' % (str(steam).replace("\\", "\\\\"), escaped), encoding="utf-8")
         read = registry({("HKCU", r"Software\Valve\Steam", "SteamPath"): str(steam)})
         self.assertEqual(finder.steam_libraries(steam), [steam, library])
-        self.assertTrue(finder.find(read, self.env).samefile(want))
+        self.assertTrue(find(read, self.env).samefile(want))
 
     def test_the_app_manifests_install_folder_is_used(self):
         steam = self.steam_in_downloads()
@@ -78,13 +86,13 @@ class FinderTests(unittest.TestCase):
             encoding="utf-8")
         want = self.log(steam / "steamapps" / "common" / "PoE2 游戏")
         read = registry({("HKCU", r"Software\Valve\Steam", "SteamPath"): str(steam)})
-        self.assertTrue(finder.find(read, self.env).samefile(want))
+        self.assertTrue(find(read, self.env).samefile(want))
 
     def test_steam_from_the_machine_wide_key(self):
         steam = self.root / "游戏" / "Steam"
         want = self.log(steam / "steamapps" / "common" / "Path of Exile 2")
         read = registry({("HKLM", r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"): str(steam)})
-        self.assertTrue(finder.find(read, self.env).samefile(want))
+        self.assertTrue(find(read, self.env).samefile(want))
 
     def test_epic_manifest(self):
         game = self.root / "Epic Games" / "流放之路 2"
@@ -97,11 +105,11 @@ class FinderTests(unittest.TestCase):
         (manifests / "poe2.item").write_text(json.dumps(
             {"DisplayName": "Path of Exile 2", "InstallLocation": str(game)},
             ensure_ascii=False), encoding="utf-8")
-        self.assertTrue(finder.find(registry({}), self.env).samefile(want))
+        self.assertTrue(find(registry({}), self.env).samefile(want))
 
     def test_standalone_folders_under_this_windows_program_files(self):
         want = self.log(Path(self.env["ProgramFiles"]) / "Grinding Gear Games" / "Path of Exile 2")
-        self.assertTrue(finder.find(registry({}), self.env).samefile(want))
+        self.assertTrue(find(registry({}), self.env).samefile(want))
 
     def test_the_one_written_to_last_wins(self):
         steam = self.steam_in_downloads()
@@ -109,24 +117,24 @@ class FinderTests(unittest.TestCase):
                  mtime=1_700_000_000)
         want = self.log(steam / "steamapps" / "common" / "Path of Exile 2", mtime=1_800_000_000)
         read = registry({("HKCU", r"Software\Valve\Steam", "SteamPath"): str(steam)})
-        self.assertTrue(finder.find(read, self.env).samefile(want))
+        self.assertTrue(find(read, self.env).samefile(want))
 
     def test_nothing_anywhere_and_odd_files_give_none(self):
         steam = self.steam_in_downloads()
         (steam / "steamapps" / "libraryfolders.vdf").write_bytes(b"\xff\xfe garbage \"path\"")
         read = registry({("HKCU", r"Software\Valve\Steam", "SteamPath"): str(steam),
                          ("HKLM", r"SOFTWARE\Valve\Steam", "InstallPath"): "  "})
-        self.assertIsNone(finder.find(read, self.env))
+        self.assertIsNone(find(read, self.env))
 
     def test_each_place_is_listed_once(self):
         steam = self.steam_in_downloads()
         read = registry({("HKCU", r"Software\Valve\Steam", "SteamPath"): str(steam).lower(),
                          ("HKLM", r"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"): str(steam)})
-        keys = [os.path.normcase(str(p)) for p in finder.candidates(read, self.env)]
+        keys = [os.path.normcase(str(p)) for p in windows.candidates(read, self.env)]
         self.assertEqual(len(keys), len(set(keys)))
 
     def test_a_missing_registry_key_reads_as_none(self):
-        self.assertIsNone(finder.read_registry(
+        self.assertIsNone(windows.read_registry(
             "HKCU", r"Software\NoSuchVendor-1f3a\NoSuchKey", "SteamPath"))
 
 
@@ -146,7 +154,7 @@ class MacFinderTests(unittest.TestCase):
         return path
 
     def found(self) -> Path | None:
-        return finder.newest(finder.mac_candidates(self.home))
+        return finder.newest(macos.mac_candidates(self.home))
 
     def test_the_clients_own_folder(self):
         self.assertIsNone(self.found())
@@ -182,8 +190,14 @@ class SettingsUseTheFinderTests(unittest.TestCase):
         self.assertEqual(os.environ.get(finder.FIND_OFF_ENV), "1")
         self.assertIsNone(Settings(client_txt="").resolve_client_txt())
         self.assertIsNone(finder.find())
-        with mock.patch.object(finder, "candidates", side_effect=AssertionError("looked")):
-            self.assertIsNone(finder.find())
+        looked = mock.Mock()
+        system_fakes.use(self, game_log=looked)
+        self.assertIsNone(finder.find())
+        looked.candidates.assert_not_called()
+        with mock.patch.dict(os.environ):   # without the switch the system's places are asked
+            del os.environ[finder.FIND_OFF_ENV]
+            looked.candidates.return_value = [Path("nowhere") / "Client.txt", Path(__file__)]
+            self.assertEqual(finder.find(), Path(__file__))
 
 
 if __name__ == "__main__":

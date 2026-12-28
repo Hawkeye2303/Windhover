@@ -1,5 +1,5 @@
 """A left click into another app while one of the small windows is open (macOS port): what raw
-mouse input is on Windows (outside_click.py, which starts and stops this and has the rules).
+mouse input is on Windows (ui/outside_click.py, which starts and stops this and has the rules).
 
 One NSEvent global monitor for left button presses. macOS gives it only the presses that go to
 **other** apps, so each one is outside all of our windows: no position is looked at. It can't
@@ -9,7 +9,7 @@ import ctypes
 from collections.abc import Callable
 from ctypes import Structure, c_int, c_ulong, c_void_p
 
-from .. import macos
+from . import objc as macos
 
 LEFT_MOUSE_DOWN = 1 << 1
 """NSEventMaskLeftMouseDown: the only event asked for."""
@@ -74,3 +74,30 @@ class PressMonitor:
             macos.send(macos.cls("NSEvent"), "removeMonitor:", monitor, returns=None,
                        takes=(c_void_p,))
             macos.send(monitor, "release", returns=None)
+
+
+_monitor: PressMonitor | None = None
+
+
+def watch(hwnd: int, elsewhere: Callable[[], None]) -> bool:
+    global _monitor
+    if _monitor is None:
+        _monitor = PressMonitor(elsewhere)
+    return _monitor.start()
+
+
+def unwatch() -> None:
+    if _monitor is not None:
+        _monitor.stop()
+
+
+def press_in(message_address: int) -> str | None:
+    return None                       # they all come through `elsewhere`
+
+
+def cursor() -> tuple[int, int]:
+    return 0, 0                       # never asked: `press_in` reports none
+
+
+def rect_of(hwnd: int) -> tuple[int, int, int, int] | None:
+    return None                       # Qt's own answer does

@@ -35,7 +35,7 @@ from PySide6.QtWidgets import QApplication, QFrame, QLabel, QPushButton, QWidget
 
 from .. import APP_NAME
 from . import app_icon, ingame, kit, theme, themes
-from .macos_window import over_the_game
+from ..system import game_windows
 from .themes import Theme
 from .view_model import OverlayNote, OverlayView
 from .widgets import Label
@@ -479,7 +479,7 @@ class OverlayWindow(QWidget):
         self.setWindowTitle(APP_NAME)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
-        over_the_game(self)
+        game_windows.over_the_game(self)
         self.window_theme = themes.get(theme_key, themes.DEFAULT_INGAME)
         self.base_style = _style(self.window_theme)
         """The style sheet at 90 % opacity and above (exactly the 100 % look)."""

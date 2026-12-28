@@ -15,12 +15,13 @@ import unittest
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from tests import system_fakes
 
 from windhover.items.parser import parse_item
 from windhover.pob import build_file
 from windhover.pob.build_file import BuildInfo, WorkingCopy, apply_changes, slot_items
 from windhover.pob.client import PobError, PobWorker, python_for_worker
-from windhover.pob.engine import (Cancelled, PobComparer, check_pob_folder,
+from windhover.pob.engine import (Cancelled, PobComparer, check_pob_folder, default_pob_folder,
                                      latest_tree_version, outdated_warning, pob_version)
 from windhover.pob.rules import (is_two_handed, item_class_of, load_rules, slots_for,
                                     to_pob_text, wearable)
@@ -237,6 +238,22 @@ class WorkerClientTests(unittest.TestCase):
         self.assertTrue(exe.is_file())
         self.assertEqual(exe.name.lower(), "python.exe" if sys.platform == "win32" else exe.name.lower())
         self.assertNotIn(".venv", str(exe).lower())
+
+
+class NoPathOfBuildingTests(unittest.TestCase):
+    """A system without its Path of Building part (src/windhover/system)."""
+
+    def test_the_folder_check_says_why_and_no_worker_starts(self):
+        system_fakes.use(self, "path_of_building")
+        self.assertIsNone(default_pob_folder())
+        self.assertEqual(check_pob_folder(Path.home()), "Not available on this system yet")
+
+    def test_the_helpers_run_without_the_process_part(self):
+        system_fakes.use(self, "processes")
+        worker = PobWorker(command=[sys.executable, "-c",
+                                    "print('{\"ready\": true, \"a\": 1}', flush=True); input()"])
+        self.addCleanup(worker.close)
+        self.assertEqual(worker.start(timeout=30), {"a": 1})
 
 
 def _pid_running(pid: int) -> bool:

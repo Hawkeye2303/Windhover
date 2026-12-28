@@ -1,5 +1,5 @@
 """The browser extension's native host ends for an update or an uninstall (1.0.1.40, the
-audit of 2026-12-16, finding 4; src/windhover/browser/stop.py, docs/installer.md "Closing
+audit of 2026-12-16, finding 4; src/windhover/system/windows/browser_host.py, docs/installer.md "Closing
 the app").
 
 The host is the installed exe started by Chrome or Edge, not by the app, so the app's quit
@@ -20,14 +20,17 @@ import uuid
 from pathlib import Path
 
 from windhover import app_control
-from windhover.browser import stop
 from windhover.browser import host as host_module
+
+if sys.platform == "win32":
+    from windhover.system.windows import browser_host as stop
 
 SRC = Path(host_module.__file__).resolve().parents[2]
 BASE = Path(getattr(sys, "_base_executable", "") or sys.executable).parent
 DRIVER = """
 import sys
-from windhover.browser import host, messages, stop
+from windhover.browser import host, messages
+from windhover.system.windows import browser_host as stop
 name, hang = sys.argv[1], sys.argv[2] == "hang"
 watch = (lambda f: stop.watch((lambda: None) if hang else f, server_name=name))
 print("ready", flush=True)

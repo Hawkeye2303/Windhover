@@ -14,7 +14,7 @@ from pathlib import Path
 from PySide6.QtCore import QPoint, Qt, QThread, QTimer
 from PySide6.QtWidgets import QApplication
 
-from .. import APP_NAME
+from .. import APP_NAME, system
 from ..rebuild import restore_note as rebuild_restore_note
 from ..config.paths import DATABASE_PATH
 from ..config.settings import PRICE_KEY_NOTE, SETTINGS_PATH, Settings
@@ -29,7 +29,7 @@ from ..logparser import AreaClassifier
 from ..logparser.areas import AreaCategory
 from ..storage import Store
 from ..tracker import Tracker
-from . import app_icon, festive, macos_window, theme, themes
+from . import app_icon, festive, theme, themes
 from .overlay import OverlayWindow
 from .tray import Tray
 from .view_model import OverlayNote, build_view
@@ -120,23 +120,26 @@ HOOK_RESTARTS_MAX = 3
 """The trade site refused the query as too complex; nothing is retried or dropped."""
 
 
+NO_ITEM = "No item under the mouse."
+"""The price key copied nothing, on a system without a picture of the game."""
+
+
 class OverlayApp:
     def __init__(self, qt_app: QApplication, *, settings_path: Path = SETTINGS_PATH,
                  db_path: Path = DATABASE_PATH, hotkey_backend: Backend | None = None,
                  startup: StartWithWindows | None = None, key_hook=None,
                  taskbar_light=app_icon.taskbar_is_light):
-        """key_hook: the keyboard hook helper (hotkeys/hook_client.py). By default it is
+        """key_hook: the keyboard hook helper (system.keys.hook). By default it is
         started only with the real Windows backend on the real Windows screen, never
         offscreen (v0.56.3: test and picture copies never hook the keyboard); tests pass a
         fake or none.
         taskbar_light: whether Windows' taskbar is light (the tray icon's shade)."""
         self.qt_app = qt_app
         self.hotkey_backend = hotkey_backend
-        if (key_hook is None and hotkey_backend is None and sys.platform == "win32"
-                and QApplication.platformName() == "windows"):
-            from ..hotkeys.hook_client import KeyboardHookProcess
-            key_hook = KeyboardHookProcess()
-            key_hook.start()
+        if key_hook is None and hotkey_backend is None and system.game_windows.on_a_real_screen():
+            key_hook = system.keys.hook()   # None: this system needs none
+            if key_hook is not None:
+                key_hook.start()
         self.key_hook = key_hook
         self.key_hook_stopped = False
         """The helper has ended and won't be restarted: the warning is shown."""
@@ -542,13 +545,15 @@ class OverlayApp:
             manager = HotkeyManager(self._backend(), GameWindowMatcher.from_file(), bindings,
                                     on_action=self._hotkey_action_done, hook=self.key_hook,
                                     optional=optional)
+            manager.on_focus = self.festive.set_game_front
+            self.hotkeys = HotkeyBridge(manager, self.qt_app)
+            if manager.off:   # the window in front is still looked at
+                self.hotkey_error = f"Hotkeys off: {manager.off}"
         except (ValueError, OSError) as exc:
             self.hotkey_error = f"Hotkeys off: {exc}"
             if hasattr(self, "loot"):
                 self.loot.hotkeys_restarted()
             return
-        manager.on_focus = self.festive.set_game_front
-        self.hotkeys = HotkeyBridge(manager, self.qt_app)
         if hasattr(self, "loot"):
             self.loot.hotkeys_restarted()
 
@@ -589,12 +594,7 @@ class OverlayApp:
 
     def _backend(self) -> Backend:
         if self.hotkey_backend is None:
-            if sys.platform == "darwin":
-                from ..hotkeys.macos import MacBackend
-                self.hotkey_backend = MacBackend()
-            else:
-                from ..hotkeys.win32 import Win32Backend   # Windows only
-                self.hotkey_backend = Win32Backend()
+            self.hotkey_backend = system.keys.backend()
         return self.hotkey_backend
 
     # ---- price check (Ctrl+D): one copy, one clipboard read, the price window ----
@@ -2155,12 +2155,21 @@ class OverlayApp:
         self._price_generation += 1   # a running price download's answer is for the old item
         self._price_check = None
         self.price_item, self.price_text = None, ""
+        from .. import screen
+        from ..hotkeys.clipboard import NOTHING_COPIED
         if self.runeshape_wanted(reason):
             window = self.price_window
             if window is not None and window.reading:   # no item for it to read (1.0.6.5)
                 window.close_window()
             self.runeshape().press(reason)   # one picture instead (docs/remnant-ocr.md)
             return
+        if reason == NOTHING_COPIED:
+            from .runeshape import readers_off
+            said = f"{reason}."
+            if screen.missing():   # nothing else to look at
+                hint = getattr(self._backend(), "nothing_copied_hint", None)
+                said = " ".join(filter(None, (NO_ITEM, hint() if hint is not None else "")))
+            reason = "\n".join(filter(None, (said, readers_off(self.settings))))
         self.price_window_widget().show_problem(plain_reason(reason), self.pricing_league(),
                                                 note=self.price_key_note())
 
@@ -2169,15 +2178,13 @@ class OverlayApp:
         Ritual window's prices are part of it, docs/ritual-prices.md): a setting is on, PoE2 is in front (1.0.1.32; the capture checks it again), and this
         press of the price key, whatever it is set to, copied nothing and read nothing (the
         clipboard's change counter never moved), so a press reads the clipboard or the
-        screen, never both. Otherwise the usual "nothing copied" message shows. Never where
-        the screen can't be read (macOS)."""
-        from ..screen import capture
-        if not capture.SUPPORTED:
-            return False
+        screen, never both. Otherwise the usual "nothing copied" message shows."""
+        from .. import screen
         from ..hotkeys.clipboard import NOTHING_COPIED
         hotkeys = self.hotkeys
         in_front = hotkeys is not None and bool(hotkeys.manager.game_focused)
-        return ((bool(self.settings.runeshape_read) or bool(self.settings.ritual_read))
+        return (not screen.missing()
+                and (bool(self.settings.runeshape_read) or bool(self.settings.ritual_read))
                 and reason == NOTHING_COPIED and in_front
                 and self._copy_waiter is not None and self._copy_waiter.last_reads == 0)
 
@@ -2433,12 +2440,10 @@ class OverlayApp:
         Edge and Brave share the class): then the comparison opens at its usual place."""
         if self.browser_rect_source is not None:
             return self.browser_rect_source()
-        from PySide6.QtGui import QGuiApplication
-        if QGuiApplication.platformName() != "windows":
+        if not system.game_windows.on_a_real_screen():
             return None
-        from ..hotkeys.win32 import foreground_window_rect
         from .compare_window import BROWSER_CLASSES, logical_rect
-        found = foreground_window_rect()
+        found = system.keys.window_in_front()
         if found is None or found[0] not in BROWSER_CLASSES:
             return None
         return logical_rect(found[1])
@@ -2988,12 +2993,11 @@ class OverlayApp:
 
     def run_installer(self, path: Path) -> None:
         """Start the checked installer; the caller quits the app right after. The browser
-        extension's hosts are asked to end first (1.0.1.40, browser/stop.py): they run this
+        extension's hosts are asked to end first (1.0.1.40): they run this
         exe too, started by the browser, and would keep it in use; the stop lasts until
         this process ends, and the installer holds it again for its whole run."""
-        from ..browser.stop import Stop
         from ..updater import launch_installer
-        stop = Stop()
+        stop = system.browser_host.Stop()
         try:
             launch_installer(path)
         except BaseException:
@@ -3656,6 +3660,9 @@ class OverlayApp:
         """Two lists (the trade site's exchange items, RePoE's uniques), then the pictures of
         new items, one at a time, on a worker thread. Returns why it couldn't start, or
         None."""
+        from .. import screen
+        if screen.missing():   # only the Ritual prices use it
+            return screen.missing()
         if self.item_data_task.running:
             return "The item data update is already running."
         busy = self.trade_busy_reason()
@@ -4562,7 +4569,11 @@ class OverlayApp:
 
     def set_runeshape_read(self, on: bool) -> str:
         """Settings: read the Runeshape panel when nothing is copied (1.0.1.22). Refused
-        (returns why) when Windows has no English text recognition."""
+        (returns why) when Windows has no English text recognition, or this system no
+        picture of the game."""
+        from .. import screen
+        if on and screen.runeshape_missing():
+            return screen.runeshape_missing()
         if on:
             from ..screen import ocr
             if not ocr.english_available():
@@ -4575,23 +4586,23 @@ class OverlayApp:
 
     def set_ritual_read(self, on: bool) -> None:
         """Settings: read the Ritual window when nothing is copied (docs/ritual-prices.md)."""
-        self.settings.ritual_read = bool(on)
+        from .. import screen
+        self.settings.ritual_read = bool(on) and not screen.missing()
         self.settings.save(self.settings_path)
         if not on and self._runeshape is not None:
             self._runeshape.close("setting")
 
     def screen_note_wanted(self) -> str:
         """The main window's one-time note to players from before the two screen settings were on
-        by default: "both", the one that is off ("ritual", "runeshape"), or "" (none, and
-        always so where the screen can't be read: macOS)."""
-        from ..screen import capture
-        if not capture.SUPPORTED:
-            return ""
+        by default: "both", the one that is off ("ritual", "runeshape"), or "" (none; also
+        where this system has no picture of the game)."""
+        from .. import screen
         s = self.settings
         if s.screen_note_shown and not self.screen_note_open:
             return ""
-        off = [name for name, on in (("ritual", s.ritual_read), ("runeshape", s.runeshape_read))
-               if not on]
+        off = [name for name, on, missing in (
+            ("ritual", s.ritual_read, screen.missing()),
+            ("runeshape", s.runeshape_read, screen.runeshape_missing())) if not on and not missing]
         return "" if not off else "both" if len(off) == 2 else off[0]
 
     def screen_note_seen(self) -> None:
@@ -4774,7 +4785,7 @@ class OverlayApp:
             self.festive.main_window(self.main_window, self.main_window.garland_room)
         restore(self.main_window)
         self.main_window.show()
-        macos_window.bring_app_to_front()
+        system.game_windows.bring_app_to_front()
         self.main_window.raise_()
         self.main_window.activateWindow()
         if self.setup_waiting:   # 1.0.0.1: the setup the start left waiting, in front of it
@@ -4811,11 +4822,10 @@ def bring_userdata_over(folder: Path, argv: list[str], registry=None, show=None)
     marker written now, or None."""
     import sqlite3
     from .. import errorlog, userdata_move
-    from ..config.startup import WinRunKey
     from ..launcher import userdata_from
     explicit = userdata_from(argv)
     try:
-        values = (registry if registry is not None else WinRunKey()).values()
+        values = (registry if registry is not None else system.login.entries()).values()
         lookup = os.environ.get(userdata_move.SOURCE_ENV)   # a test install as on a new PC
         marker = userdata_move.run_at_start(folder, explicit, values,
                                             lookup=Path(lookup) if lookup else None)
@@ -4874,9 +4884,9 @@ def main() -> int:
         logging.basicConfig(level=logging.DEBUG, stream=sys.stderr,
                             format="%(asctime)s %(name)s %(message)s")
     app_icon.set_app_user_model_id()   # before any window: the taskbar shows our icon, not Python's
-    macos_window.prepare()
+    system.game_windows.prepare()
     qt_app = QApplication(sys.argv)
-    macos_window.started()
+    system.game_windows.started()
     qt_app.setApplicationName(APP_NAME)
     qt_app.setQuitOnLastWindowClosed(False)  # closing the main window hides it to the tray
     instance = SingleInstance()

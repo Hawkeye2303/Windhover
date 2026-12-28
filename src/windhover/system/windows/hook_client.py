@@ -1,4 +1,4 @@
-"""The app's side of the keyboard hook helper (hotkeys/keyboard_hook.py).
+"""The app's side of the keyboard hook helper (keyboard_hook.py).
 
 Starts the helper process once, tells it which hotkeys to swallow while PoE2 is in front
 ("on ...") and to remove the hook otherwise ("off"), and turns its "hit <action>" lines
@@ -9,7 +9,7 @@ One helper per app, and none left behind (v0.56.3, the maintainer's Task Manager
 helper processes):
 - it runs on the real pythonw.exe, not the virtual environment's launcher, which would
   start the real interpreter as a second process that a kill of the launcher leaves running;
-- it sits in its own job object (winjob.py) that Windows ends with the app, also after a
+- it sits in its own job object (processes.py) that Windows ends with the app, also after a
   crash or an End task; close() and a restart end the old job before anything new starts;
 - it holds a lock named after the user (`lock_name`) and refuses to run while another
   helper holds it, and it watches the app's process and ends with it (keyboard_hook.py).
@@ -19,10 +19,10 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QProcess, Signal
 
-from ..config.paths import FROZEN
-from ..launcher import KEYBOARD_HOOK, helper_command
-from ..single_instance import SERVER_NAME
-from ..winjob import KillOnCloseJob, base_interpreter
+from ...config.paths import FROZEN
+from ...launcher import KEYBOARD_HOOK, helper_command
+from ...single_instance import SERVER_NAME
+from .processes import KillOnCloseJob, base_interpreter
 from .keyboard_hook import format_on
 
 LOCK_NAME = f"{SERVER_NAME}-keyboard-helper"
@@ -71,7 +71,7 @@ class KeyboardHookProcess(QObject):
             from PySide6.QtCore import QProcessEnvironment
             env = QProcessEnvironment.systemEnvironment()
         if not FROZEN:
-            src = str(Path(__file__).resolve().parents[2])   # works without an install, too
+            src = str(Path(__file__).resolve().parents[3])   # works without an install, too
             env.insert("PYTHONPATH", src + os.pathsep + env.value("PYTHONPATH", ""))
         proc.setProcessEnvironment(env)
         proc.setProcessChannelMode(QProcess.ProcessChannelMode.SeparateChannels)

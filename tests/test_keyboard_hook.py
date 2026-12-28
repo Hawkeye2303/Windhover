@@ -1,4 +1,4 @@
-"""The keyboard hook helper (hotkeys/keyboard_hook.py): it swallows only this tool's
+"""The keyboard hook helper (system/windows/keyboard_hook.py): it swallows only this tool's
 hotkeys, passes everything else at once, never keeps or sends key data, and its callback
 stays far under 1 ms."""
 import ast
@@ -13,9 +13,9 @@ import uuid
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
-from windhover.hotkeys import keyboard_hook as kh
+from windhover.system.windows import keyboard_hook as kh
 from windhover.hotkeys.game_window import GameWindowMatcher
-from windhover.hotkeys.keyboard_hook import HotkeyMatcher, format_on, parse_on
+from windhover.system.windows.keyboard_hook import HotkeyMatcher, format_on, parse_on
 from windhover.hotkeys.manager import MOD_ALT, MOD_CONTROL, HotkeyManager
 from tests.hook_wait import HELPER_LIMIT_S, read_line, read_ready, wait_ready, wait_signal
 from tests.test_hotkeys import GAME, OTHER, FakeBackend
@@ -115,7 +115,8 @@ class HookCodeRulesTests(unittest.TestCase):
                 names |= {a.name.split(".")[0] for a in node.names}
             elif isinstance(node, ast.ImportFrom):
                 names.add((node.module or "").split(".")[0])
-        self.assertEqual(names, {"os", "queue", "sys", "threading", "ctypes"})
+        self.assertEqual(names, {"os", "queue", "sys", "threading", "ctypes",
+                                 "hotkeys"})   # hotkeys/own_input.py: three numbers and a marker
         # os: only the test switch (v0.56.3)
         uses = {n.attr for n in ast.walk(self.tree) if isinstance(n, ast.Attribute)
                 and isinstance(n.value, ast.Name) and n.value.id == "os"}
@@ -324,11 +325,11 @@ def _test_lock() -> str:
     return f"windhover-test-{uuid.uuid4().hex}"
 
 
-SRC = str(HOOK_FILE.parents[2])
+SRC = str(HOOK_FILE.parents[3])
 
 
 def _helper(parent_pid: int, lock: str | None = None) -> subprocess.Popen:
-    args = [sys.executable, "-m", "windhover.hotkeys.keyboard_hook", str(parent_pid)]
+    args = [sys.executable, "-m", "windhover.system.windows.keyboard_hook", str(parent_pid)]
     if lock:
         args += ["--lock", lock]
     return subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
@@ -366,7 +367,7 @@ class HelperProcessTests(unittest.TestCase):
             from PySide6.QtWidgets import QApplication
         except ImportError:
             self.skipTest("PySide6 not installed")
-        from windhover.hotkeys.hook_client import KeyboardHookProcess
+        from windhover.system.windows.hook_client import KeyboardHookProcess
         app = QApplication.instance() or QApplication([])
         client = KeyboardHookProcess(lock_name=_test_lock())
         self.addCleanup(client.close)
@@ -406,7 +407,7 @@ class HelperProcessTests(unittest.TestCase):
             from PySide6.QtWidgets import QApplication
         except ImportError:
             self.skipTest("PySide6 not installed")
-        from windhover.hotkeys.hook_client import KeyboardHookProcess
+        from windhover.system.windows.hook_client import KeyboardHookProcess
         app = QApplication.instance() or QApplication([])   # the UI tests reuse it
         client = KeyboardHookProcess(lock_name=_test_lock())
         self.addCleanup(client.close)
@@ -428,7 +429,7 @@ class HelperProcessTests(unittest.TestCase):
     def test_the_helper_is_one_process_on_the_real_interpreter_in_a_job(self):
         # before: the venv's pythonw.exe is a launcher, so each helper was two processes
         # and a kill of the launcher (close()'s last step, End task) left the real one
-        from windhover.winjob import base_interpreter
+        from windhover.system.windows.processes import base_interpreter
         app, client, _stopped = self.started_client()
         pid = client.helper_pid()
         self.assertEqual(Path(_image(pid)).resolve(),
@@ -475,7 +476,7 @@ class HelperProcessTests(unittest.TestCase):
             import os
             os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
             from PySide6.QtWidgets import QApplication
-            from windhover.hotkeys.hook_client import KeyboardHookProcess
+            from windhover.system.windows.hook_client import KeyboardHookProcess
             app = QApplication.instance() or QApplication([])
             client = KeyboardHookProcess(lock_name=lock)
             self.addCleanup(client.close)
@@ -518,7 +519,7 @@ class HelperProcessTests(unittest.TestCase):
             "os.environ['QT_QPA_PLATFORM'] = 'offscreen'\n"
             "sys.path.insert(0, sys.argv[1])\n"
             "from PySide6.QtWidgets import QApplication\n"
-            "from windhover.hotkeys.hook_client import KeyboardHookProcess\n"
+            "from windhover.system.windows.hook_client import KeyboardHookProcess\n"
             "app = QApplication([])\n"
             "client = KeyboardHookProcess(lock_name=sys.argv[2])\n"
             "client.start()\n"

@@ -4,7 +4,7 @@
 - Keys are registered with Windows only while the game window is in front, and
   unregistered as soon as another window is, so other apps keep their keys.
 - An action runs only from a real key press: the keyboard hook helper's "hit" for that
-  hotkey (hotkeys/keyboard_hook.py; it swallows the key so the game never sees it), or a
+  hotkey (system/windows/keyboard_hook.py; it swallows the key so the game never sees it), or a
   WM_HOTKEY message when the hook isn't there. Only if the game is still in front at that
   moment, and at most once per DEBOUNCE_SECONDS. The hook swallows only keys Windows
   let us register (a key another app owns is left alone).
@@ -31,7 +31,7 @@
   us as a WM_HOTKEY and never reached the game ("Nothing copied"). So a hotkey whose key is
   one this tool sends itself (SENT_VKS: C, Enter, Ctrl, Alt) is **never registered with
   Windows**: it is caught only by the keyboard hook, which ignores injected events and those
-  carrying our marker (hotkeys/keyboard_hook.py). Without the hook such a key doesn't work
+  carrying our marker (system/windows/keyboard_hook.py). Without the hook such a key doesn't work
   (`set_enabled` says so) rather than catch our own copy.
 """
 import time
@@ -44,8 +44,9 @@ from .clipboard import CopyStarted
 from . import copy as copy_mod
 from .copy import VK_C, VK_CONTROL, VK_MENU, item_copy_batches
 from .game_window import GameWindowMatcher
+from .own_input import MOD_ALT, MOD_CONTROL, MOD_SHIFT
 
-MOD_ALT, MOD_CONTROL, MOD_SHIFT, MOD_NOREPEAT = 0x0001, 0x0002, 0x0004, 0x4000
+MOD_NOREPEAT = 0x4000
 _MODIFIERS = {"ctrl": MOD_CONTROL, "alt": MOD_ALT, "shift": MOD_SHIFT}
 DEBOUNCE_SECONDS = 1.0
 _PROBE_ID = 0xBFFF   # spare id for is_key_free (app hotkey ids must be 0x0000-0xBFFF)
@@ -57,6 +58,8 @@ one of them is hook-only: never registered with Windows (v0.51.7, module docstri
 
 
 class Backend(Protocol):
+    """What system.keys.backend() gives. Two more only where a system needs them: `listen(callback)`
+    (hotkeys/qt_bridge.py) and `hotkeys_off`, why it has no hotkeys yet."""
     def foreground_window(self) -> tuple[str, str] | None: ...
     def find_window(self, window_class: str, title: str) -> bool: ...
     def register_hotkey(self, hotkey_id: int, modifiers: int, vk: int) -> bool: ...
@@ -170,6 +173,9 @@ class HotkeyManager:
         self._clock = clock
         self.on_action = on_action
         self.hook = hook
+        self.off = getattr(backend, "hotkeys_off", "")
+        """Why this system has no hotkeys (system/missing.py), "" when it has: then none is
+        registered, and only the window in front is looked at."""
         # hotkey id (1, 2, ...) -> (action name, key)
         self._hotkeys = {i: (action, parse_hotkey(key))
                          for i, (action, key) in enumerate(sorted(bindings.items()), start=1)}
@@ -229,6 +235,8 @@ class HotkeyManager:
         ids = [i for i in self._optional if self._hotkeys[i][0] == action]
         if not ids:
             raise ValueError(f"no optional hotkey {action!r}")
+        if self.off and on:
+            return False
         hotkey_id = ids[0]
         ok = True
         if on:
@@ -312,7 +320,7 @@ class HotkeyManager:
         """Ask Windows whether another app already owns this key: register it briefly
         under a spare id and release it at once. Keys this manager holds count as free."""
         key = parse_hotkey(text)
-        if any((k.modifiers, k.vk) == (key.modifiers, key.vk) for _, k in self._hotkeys.values()):
+        if self.off or any((k.modifiers, k.vk) == (key.modifiers, key.vk) for _, k in self._hotkeys.values()):
             return True
         if not self.backend.register_hotkey(_PROBE_ID, key.modifiers | MOD_NOREPEAT, key.vk):
             return False
@@ -341,7 +349,7 @@ class HotkeyManager:
 
     def _register_all(self) -> None:
         self._failed.clear()
-        for hotkey_id in self._hotkeys:
+        for hotkey_id in self._hotkeys if not self.off else ():
             if hotkey_id in self._optional and hotkey_id not in self._enabled:
                 continue   # loot mode's key only while loot mode is on
             self._register(hotkey_id)

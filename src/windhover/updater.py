@@ -25,7 +25,6 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -33,7 +32,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urljoin
 
-from . import APP_NAME, APP_VERSION, OLD_UPDATE_REPOSITORY, UPDATE_REPOSITORY, ed25519
+from . import APP_NAME, APP_VERSION, OLD_UPDATE_REPOSITORY, UPDATE_REPOSITORY, ed25519, system
 from .pricing.http import UPDATE_HOSTS, HttpError, UrllibTransport, project_agent
 
 RELEASE_PUBLIC_KEY = "22bb58fe82e054ba66e24cb8ded799b8155d4750dee2b1aa5fb7d8d2cbd30483"
@@ -321,21 +320,10 @@ def remove_old(folder: Path, current: str = APP_VERSION) -> list[Path]:
     return removed
 
 
-INSTALLER_ARGS = ("/SILENT", "/UPDATE=1", "/NORESTART")
-DETACHED_PROCESS = 0x00000008
-CREATE_NEW_PROCESS_GROUP = 0x00000200
-CREATE_BREAKAWAY_FROM_JOB = 0x01000000
-
-
-def launch_installer(path: Path, popen=subprocess.Popen) -> None:
-    """Starts the checked installer on its own (outside any job of ours, so the app's quit
-    doesn't end it). The caller quits the app right after."""
-    command = [str(path), *INSTALLER_ARGS]
-    flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
-    try:
-        popen(command, creationflags=flags | CREATE_BREAKAWAY_FROM_JOB, close_fds=True)
-    except OSError:   # a job that doesn't allow breaking away: started inside it
-        popen(command, creationflags=flags, close_fds=True)
+def launch_installer(path: Path) -> None:
+    """Starts the checked installer on its own (the system's `updates` part). The caller quits the
+    app right after."""
+    system.updates.start_installer(path)
 
 
 def due(last_check: str, now: datetime | None = None) -> bool:
@@ -351,5 +339,6 @@ def due(last_check: str, now: datetime | None = None) -> bool:
 
 
 def can_install() -> bool:
-    """Only the installed app installs updates; from the source tree the release page opens."""
-    return bool(getattr(sys, "frozen", False))
+    """Only the installed app installs updates, on a system that has an installer; else the release
+    page opens."""
+    return bool(getattr(sys, "frozen", False)) and not system.updates.missing

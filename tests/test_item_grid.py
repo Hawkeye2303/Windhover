@@ -231,6 +231,105 @@ class MatchTests(unittest.TestCase):
                 self.assertIs(item.match.first, self.prints[1])
 
 
+@unittest.skipUnless(MARKS.is_file(), "the marks aren't in this copy")
+class DeferredTests(unittest.TestCase):
+    """A deferred item: a round marker, a silver frame, or both, each found by itself. Before,
+    the marker was only left out with a frame around it, and an item just deferred was "?"."""
+    SIZES = ((1, 1), (1, 3), (2, 2), (2, 3), (2, 4))
+
+    @classmethod
+    def setUpClass(cls):
+        cls.marks = Marks.load(MARKS)
+        cls.arts = {(n, w, h): art(f"{n} {w}{h}", w, h) for w, h in cls.SIZES for n in "ab"}
+        cls.prints = [fingerprint(f"{n} {w}{h}", planes, w, h,
+                                  "exchange" if (w, h) == (1, 1) else "unique")
+                      for (n, w, h), planes in cls.arts.items()]
+
+    def put(self, screen, rows, x, y, inside=lambda i, j: True, light=1.0):
+        for j, row in enumerate(rows):
+            for i, v in enumerate(row):
+                if inside(i, j):
+                    screen.dot(x + i, y + j, *[v * light] * 3)
+
+    def read(self, w, h, over, grey, name="a", prints=None):
+        """One item at column 2, row 3, with its ornaments or its number, and what's `over` it."""
+        screen, light = Screen(), 1.0 if grey else 1.7
+        screen.draw(self.arts[name, w, h], 2, 3, w, h, grey=grey)
+        x0, y0 = int(screen.x + 2 * SQUARE + .5), int(screen.y + 3 * SQUARE + .5)
+        x1, y1 = int(screen.x + (2 + w) * SQUARE + .5), int(screen.y + (3 + h) * SQUARE + .5)
+        if (w, h) == (1, 1):
+            digit = [[int(v, 16) * 17 for v in r] for r in self.marks.digits["1"][0].split("/")]
+            self.put(screen, digit, x0 + 5, y0 + 5, light=0.6 if grey else 1.0)
+        else:
+            corner = lambda i, j: i + j < 27                                       # noqa: E731
+            self.put(screen, self.marks.top_left, x0, y0, corner, light)
+            self.put(screen, self.marks.bottom_right, x1 - 18, y1 - 18,
+                     lambda i, j: corner(17 - i, 17 - j), light)
+        if "socket" in over:
+            mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+            for j in range(int(my) - 19, int(my) + 19):
+                for i in range(int(mx) - 19, int(mx) + 19):
+                    far = ((i - mx) ** 2 + (j - my) ** 2) ** 0.5
+                    if far < 18:
+                        screen.dot(i, j, *[95 if far > 14 else 20] * 3)
+        if "frame" in over:
+            for j in range(y0, y1):
+                for i in range(x0, x1):
+                    v = {1: 62, 2: 18, 3: 105, 4: 11}.get(min(i - x0, j - y0, x1 - 1 - i, y1 - 1 - j))
+                    if v:
+                        screen.dot(i, j, *[v * light] * 3)
+        if "marker" in over:
+            self.put(screen, self.marks.marker, x1 - 24, y1 - 24, lambda i, j:
+                     (i - 12.4) ** 2 + (j - 12.6) ** 2 <= 9.6 ** 2, light)
+        reader = screen.reader(prints or self.prints)
+        reader.marks = self.marks
+        return reader.items()
+
+    def test_marker_and_frame_alone_and_together(self):
+        for w, h in self.SIZES:
+            for grey in (True, False):
+                for over in ((), ("marker",), ("frame",), ("marker", "frame")):
+                    with self.subTest(size=(w, h), grey=grey, over=over):
+                        [item] = self.read(w, h, over, grey)
+                        self.assertEqual(((item.w, item.h), item.names), ((w, h), [f"a {w}{h}"]),
+                                         item.match)
+                        self.assertEqual(item.deferred, bool(over))
+                        self.assertEqual(item.stack, 1 if (w, h) == (1, 1) else None)
+
+    def test_with_a_socket(self):
+        for w, h in ((2, 2), (2, 3), (2, 4)):
+            for over in (("marker",), ("frame",), ("marker", "frame")):
+                with self.subTest(size=(w, h), over=over):
+                    [item] = self.read(w, h, (*over, "socket"), True)
+                    self.assertEqual((item.names, item.deferred), ([f"a {w}{h}"], True), item.match)
+
+    def test_an_unknown_deferred_item_is_never_another(self):
+        for w, h in self.SIZES:
+            others = [p for p in self.prints if p.key != f"b {w}{h}"]
+            for over in (("marker",), ("marker", "frame")):
+                with self.subTest(size=(w, h), over=over):
+                    items = self.read(w, h, over, True, "b", others)
+                    self.assertEqual([i.names for i in items], [[]] * len(items))
+
+    def test_two_that_differ_only_under_the_marker(self):
+        """What the marker hides can't be known: "?", not one of the two."""
+        planes = [list(p) for p in self.arts["a", 1, 1]]
+        nx, ny = fp.points(1, 1)
+        for j in range(ny - 18, ny - 6):
+            for i in range(nx - 18, nx - 6):
+                for p in planes:
+                    p[j * nx + i] = 220.0 if (i + j) % 7 < 3 else 20.0
+        self.arts["twin", 1, 1] = planes
+        self.addCleanup(self.arts.pop, ("twin", 1, 1))
+        prints = [*self.prints, fingerprint("twin", planes)]
+        for name in ("a", "twin"):
+            [clear] = self.read(1, 1, (), True, name, prints)
+            self.assertEqual(clear.names, ["twin" if name == "twin" else "a 11"])
+            [hidden] = self.read(1, 1, ("marker",), True, name, prints)
+            self.assertEqual(hidden.names, [])
+            self.assertIn("too close to", hidden.match.why)
+
+
 class FileTests(unittest.TestCase):
     def test_saved_and_loaded_the_same(self):
         prints = [fingerprint("one", art("one")),

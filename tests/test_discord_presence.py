@@ -11,6 +11,7 @@ import unittest
 from datetime import datetime
 
 import tests  # noqa: F401  (adds src/ to sys.path)
+from tests import system_fakes
 from windhover import REPOSITORY_URL
 from windhover.discord_presence import ipc
 from windhover.discord_presence.ipc import (
@@ -150,6 +151,10 @@ class ProtocolTests(unittest.TestCase):
 
     def test_long_texts_are_cut_to_discords_limit(self):
         self.assertEqual(len(ipc.clip("x" * 300)), ipc.TEXT_MAX)
+
+    def test_a_system_without_the_part_never_connects(self):
+        system_fakes.use(self, "discord")
+        self.assertIsNone(ipc.open_pipe())
 
     def test_no_pipe_opens_when_nobody_serves_it(self):
         self.assertTrue(ipc.pipe_prefix().startswith("\\\\?\\pipe\\windhover-test-"))
@@ -1053,6 +1058,17 @@ class AppPresenceTests(UiTestCase):
         app = self.start(discord_show_character=True, discord_show_area=True)
         app.refresh()
         self.assertNotIn("details", self.links[0].shown[0])
+
+
+class NoDiscordHereTests(UiTestCase):
+    def test_settings_say_so_and_the_switch_is_off(self):
+        system_fakes.use(self, "discord")
+        app = self.make_app()
+        app.open_main_window()
+        page = app.main_window.settings_page
+        page.sync_immediate()
+        self.assertFalse(page.discord_on.isEnabled())
+        self.assertEqual(page.discord_status.text(), system_fakes.system.NOT_HERE)
 
 
 class SettingsSectionTests(UiTestCase):

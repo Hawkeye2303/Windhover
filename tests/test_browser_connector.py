@@ -17,9 +17,11 @@ from pathlib import Path
 from unittest import mock
 
 import tests  # noqa: F401
+from tests import system_fakes
 from tests.test_browser_extension import EXT, extension_id, fetch_entry, format_spec, manifest
 from windhover import APP_NAME
 from windhover.browser import host, inbox, install, messages, pipe
+from windhover.system.windows import browser_install as windows
 from windhover.pricing import trade
 
 LEAGUE = "Standard"
@@ -382,7 +384,8 @@ class HostTests(unittest.TestCase):
 
     def test_the_host_never_imports_qt_or_the_network(self):
         import re
-        for name in ("host.py", "messages.py", "pipe.py", "stop.py", "../local_pipe.py"):
+        for name in ("host.py", "messages.py", "pipe.py", "../local_pipe.py",
+                     "../system/__init__.py", "../system/windows/browser_host.py"):
             text = (Path(host.__file__).parent / name).read_text(encoding="utf-8")
             imports = re.findall(r"^\s*(?:from\s+(\S+)\s+import|import\s+(\S+))", text,
                                  re.MULTILINE)
@@ -406,19 +409,21 @@ class FakeRegistry:
         self.values.pop(path, None)
 
 
-class NoRegistryTests(unittest.TestCase):
-    """Off Windows the helper can't be installed: said plainly, nothing written."""
+class NoHelperHereTests(unittest.TestCase):
+    """A system without the part: the helper can't be installed; said plainly, nothing written."""
 
     def test_install_says_why_and_writes_nothing(self):
+        system_fakes.use(self, "browser_install", "browser_host")
         with tempfile.TemporaryDirectory() as d:
-            host = install.HostInstall(install.NoRegistry(), folder=Path(d) / "host", frozen=False)
-            state = host.state()
+            host_install = install.HostInstall(folder=Path(d) / "host", frozen=False)
+            state = host_install.state()
             self.assertFalse(state.installed)
-            self.assertIn("Windows only", state.problem)
+            self.assertIn("Not available", state.problem)
             with self.assertRaises(ValueError):
-                host.install()
+                host_install.install()
             self.assertFalse((Path(d) / "host").exists())
-            self.assertFalse(host.remove().installed)
+            self.assertFalse(host_install.remove().installed)
+        self.assertFalse(host.send_to_app(b"x"))
 
 
 class InstallTests(unittest.TestCase):
@@ -436,8 +441,8 @@ class InstallTests(unittest.TestCase):
     def test_brave_is_covered_by_chromes_key_alone(self):
         """1.0.1.16: Brave on Windows reads Chrome's key (Chromium's launch_context_win.cc;
         brave-core doesn't change it on Windows), so no key of its own is written."""
-        self.assertFalse(any("BraveSoftware" in key for key in install.BROWSERS.values()))
-        self.assertEqual(install.SHARED_KEYS, {"Brave": "Chrome"})
+        self.assertFalse(any("BraveSoftware" in key for key in windows.BROWSERS.values()))
+        self.assertEqual(windows.SHARED_KEYS, {"Brave": "Chrome"})
         only_edge = install.State(files=True, browsers=("Edge",))
         self.assertEqual(only_edge.covered, ("Edge",))
         only_chrome = install.State(files=True, browsers=("Chrome",))
@@ -449,7 +454,7 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(state.installed)
         self.assertEqual(state.browsers, ("Chrome", "Edge"))
         self.assertEqual(state.covered, ("Chrome", "Edge", "Brave"))
-        self.assertEqual(set(self.registry.values), set(install.BROWSERS.values()))
+        self.assertEqual(set(self.registry.values), set(windows.BROWSERS.values()))
         self.assertTrue(all(v == str(self.install.manifest_path)
                             for v in self.registry.values.values()))
         data = json.loads(self.install.manifest_path.read_text(encoding="utf-8"))
@@ -461,11 +466,11 @@ class InstallTests(unittest.TestCase):
         self.assertIn(b"\r\n", bat)
         self.assertIn(b"-m windhover.browser.host %*", bat)
         self.assertEqual(sorted(p.name for p in self.install.folder.iterdir()),
-                         sorted([install.BAT_NAME, install.MANIFEST_NAME]))
+                         sorted([windows.BAT_NAME, install.MANIFEST_NAME]))
 
     def test_remove_takes_away_only_ours(self):
         self.install.install()
-        chrome, edge = install.BROWSERS["Chrome"], install.BROWSERS["Edge"]
+        chrome, edge = windows.BROWSERS["Chrome"], windows.BROWSERS["Edge"]
         self.registry.values[edge] = r"C:\someone\else.json"     # another tool's entry
         state = self.install.remove()
         self.assertFalse(state.installed)
@@ -564,10 +569,10 @@ class InstallTests(unittest.TestCase):
     @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_the_real_registry_touches_only_the_two_keys(self):
         with self.assertRaises(ValueError):
-            install.WinUserRegistry().set(r"Software\Microsoft\Windows\CurrentVersion\Run",
+            windows.WinUserRegistry().set(r"Software\Microsoft\Windows\CurrentVersion\Run",
                                           "x")
         with self.assertRaises(ValueError):
-            install.WinUserRegistry().delete(r"Software\Google\Chrome")
+            windows.WinUserRegistry().delete(r"Software\Google\Chrome")
 
 
 class Clock:
@@ -1379,7 +1384,7 @@ class AppRoutingTests(PanelBase):
         self.assertFalse(settings.browser_remove.isEnabled())
         settings.browser_install.click()
         self.assertEqual(settings.browser_state.text(), "Installed for Chrome, Edge and Brave.")
-        self.assertEqual(set(registry.values), set(install.BROWSERS.values()))
+        self.assertEqual(set(registry.values), set(windows.BROWSERS.values()))
         self.assertTrue(settings.browser_remove.isEnabled())
         self.assertIn(messages.EXTENSION_ID,
                       "\n".join(w.text() for w in settings.findChildren(
@@ -1577,6 +1582,6 @@ class ReadsPageTests(unittest.TestCase):
                       "attach its buttons.", plain)
         self.assertIn("Copy for PoB", entries["Clipboard (written)"])
         helper = entries["Browser extension helper"]
-        for key in install.BROWSERS.values():
+        for key in windows.BROWSERS.values():
             self.assertIn("HKCU\\" + key, helper)
         self.assertIn("browser_host.log", entries["Files written"])

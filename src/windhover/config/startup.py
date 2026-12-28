@@ -16,20 +16,17 @@ instead, and any "…\\<APP_NAME>.exe" command is ours too. At its start it repl
 ours that points elsewhere (a source checkout's interpreter, an older install folder) by its
 own (`StartWithWindows.adopt`), so the login starts the installed app, once.
 
-On macOS (`LaunchAgents`) the same one entry is a small file, ~/Library/LaunchAgents/<name>.plist,
-listed in System Settings → General → Login Items; unticking deletes it.
+Where the entry is kept is the system's `login` part: the registry above (system/windows/login.py),
+a small file on macOS (system/macos/login.py).
 """
-import plistlib
 import re
-import shlex
 import sys
 from pathlib import Path
 from typing import Protocol
 
-from .. import APP_NAME
+from .. import APP_NAME, system
 from .paths import FROZEN
 
-RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 OUR_COMMAND = re.compile(r'"[^"]*\\pythonw?\.exe" -m windhover', re.IGNORECASE)
 """The command startup_command writes, from any folder (only what this app ever wrote)."""
 EXE_COMMAND = re.compile(r'"[^"]*\\' + re.escape(APP_NAME) + r'\.exe"', re.IGNORECASE)
@@ -64,73 +61,10 @@ class Registry(Protocol):
     def delete(self, name: str) -> None: ...
 
 
-class WinRunKey:
-    """The real HKCU Run key (stdlib winreg)."""
-
-    def values(self) -> dict[str, str]:
-        import winreg
-        found = {}
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
-                for i in range(winreg.QueryInfoKey(key)[1]):
-                    name, value, kind = winreg.EnumValue(key, i)
-                    if kind in (winreg.REG_SZ, winreg.REG_EXPAND_SZ):
-                        found[name] = value
-        except FileNotFoundError:
-            pass
-        return found
-
-    def set(self, name: str, command: str) -> None:
-        import winreg
-        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-            winreg.SetValueEx(key, name, 0, winreg.REG_SZ, command)
-
-    def delete(self, name: str) -> None:
-        import winreg
-        try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-                winreg.DeleteValue(key, name)
-        except FileNotFoundError:
-            pass
-
-
-class LaunchAgents:
-    """macOS' list of programs started at login: this app's one file in the user's
-    LaunchAgents folder. Other programs' files are never opened."""
-
-    def __init__(self, folder: Path | None = None):
-        self.folder = folder or Path.home() / "Library" / "LaunchAgents"
-
-    def _file(self, name: str) -> Path:
-        return self.folder / f"{name.lower()}.plist"
-
-    def values(self) -> dict[str, str]:
-        try:
-            agent = plistlib.loads(self._file(APP_NAME).read_bytes())
-            program, *arguments = agent["ProgramArguments"]
-        except (OSError, plistlib.InvalidFileException, ValueError, KeyError, TypeError):
-            return {}
-        return {APP_NAME: " ".join([f'"{program}"', *arguments])}   # as startup_command writes it
-
-    def set(self, name: str, command: str) -> None:
-        self.folder.mkdir(parents=True, exist_ok=True)
-        self._file(name).write_bytes(plistlib.dumps({
-            "Label": name.lower(), "ProgramArguments": shlex.split(command), "RunAtLoad": True,
-            "ProcessType": "Interactive"}))
-
-    def delete(self, name: str) -> None:
-        self._file(name).unlink(missing_ok=True)
-
-
-def login_entries() -> Registry:
-    """Where this system keeps what starts at login."""
-    return LaunchAgents() if sys.platform == "darwin" else WinRunKey()
-
-
 class StartWithWindows:
     def __init__(self, registry: Registry | None = None, command: str | None = None,
                  name: str = APP_NAME):
-        self.registry = registry if registry is not None else login_entries()
+        self.registry = registry if registry is not None else system.login.entries()
         self.command = command if command is not None else startup_command()
         self.name = name
 

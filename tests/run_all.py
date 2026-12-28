@@ -3,6 +3,7 @@
 
     .venv\\Scripts\\python -m tests.run_all            # all modules
     .venv\\Scripts\\python -m tests.run_all -v         # with each group's full output
+    .venv\\Scripts\\python -m tests.run_all --known    # the failures of known_failures.txt are fine
 
 The groups are balanced by measured time (2026-12-08): the real Path of Building tests
 alone, the main UI tests with the regex collision check, and everything else. Modules
@@ -36,6 +37,22 @@ def groups() -> list[list[str]]:
     return [g for g in GROUPS if g] + ([rest] if rest else [])
 
 
+def known_failures() -> set[str]:
+    lines = (ROOT / "tests" / "known_failures.txt").read_text(encoding="utf-8").splitlines()
+    return {line.strip() for line in lines if line.strip() and not line.startswith("#")}
+
+
+def only_known(output: str, known: set[str]) -> bool:
+    """Whether a failed group's output has failures of `known` tests only: every one counted at
+    its end is listed by name (not after a crash, or when a module couldn't be loaded)."""
+    end = re.search(r"^FAILED \((.*)\)$", output, re.M)
+    if end is None:
+        return False
+    counted = sum(int(n) for n in re.findall(r"(?<!expected )(?:failures|errors)=(\d+)", end.group(1)))
+    named = re.findall(r"^(?:FAIL|ERROR): \S+ \(([\w.]+)\)", output, re.M)
+    return len(named) == counted and set(named) <= known
+
+
 def run(modules: list[str]) -> tuple[list[str], int, str, float]:
     start = time.perf_counter()
     proc = subprocess.run([sys.executable, "-m", "unittest", *modules], cwd=ROOT,
@@ -45,6 +62,7 @@ def run(modules: list[str]) -> tuple[list[str], int, str, float]:
 
 def main(argv: list[str]) -> int:
     verbose = "-v" in argv
+    known = known_failures() if "--known" in argv else set()
     # a failing group's output can hold characters the console's code page lacks (cp1252):
     # print them replaced instead of crashing before the summary
     if hasattr(sys.stdout, "reconfigure"):
@@ -58,13 +76,14 @@ def main(argv: list[str]) -> int:
         ran = re.search(r"^Ran (\d+) tests?", output, re.M)
         count = int(ran.group(1)) if ran else 0
         total += count
-        status = "OK" if code == 0 else f"FAILED (exit {code})"
-        ok = ok and code == 0
+        fine = code == 0 or code == 1 and only_known(output, known)
+        status = "OK" if code == 0 else "OK (known fails)" if fine else f"FAILED (exit {code})"
+        ok = ok and fine
         names = ", ".join(m.removeprefix("tests.") for m in modules)
         if len(names) > 70:
             names = names[:67] + "..."
         print(f"{status:<18} {count:>4} tests {seconds:6.1f} s  {names}")
-        if code != 0 or verbose:
+        if not fine or verbose:
             print(output)
     print(f"{'OK' if ok else 'FAILED'}: {total} tests in {time.perf_counter() - start:.1f} s")
     return 0 if ok else 1

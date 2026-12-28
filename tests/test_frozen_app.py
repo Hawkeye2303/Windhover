@@ -60,13 +60,13 @@ class LauncherTests(unittest.TestCase):
     def test_helpers_run_as_modules_from_the_source_tree(self):
         cmd = launcher.helper_command(launcher.KEYBOARD_HOOK, ["12"], windowless=True,
                                       frozen=False, executable="py.exe")
-        self.assertEqual(cmd, ["py.exe", "-m", "windhover.hotkeys.keyboard_hook", "12"])
+        self.assertEqual(cmd, ["py.exe", "-m", "windhover.system.windows.keyboard_hook", "12"])
         from windhover.pob.client import worker_command
         cmd = worker_command(Path("C:/PoB"))
         self.assertEqual(cmd[1:4], ["-m", "windhover.pob.worker", "--pob"])
 
     def test_first_argument_chooses_the_helper(self):
-        with mock.patch("windhover.hotkeys.keyboard_hook.main", return_value=0) as hook:
+        with mock.patch("windhover.system.windows.keyboard_hook.main", return_value=0) as hook:
             launcher.main([EXE, "--keyboard-hook", "12", "--lock", "L"])
         hook.assert_called_once_with([EXE, "12", "--lock", "L"])   # program name first
         with mock.patch("windhover.pob.worker.main", return_value=0) as worker:

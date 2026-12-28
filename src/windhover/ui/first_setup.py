@@ -38,8 +38,9 @@ from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel,
     QLineEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
-from .. import APP_NAME
-from . import kit, macos_window, theme, themes
+from .. import APP_NAME, screen
+from ..system import game_windows
+from . import kit, theme, themes
 from .live_resize import LiveResize
 from .styles import main_qss
 from .hotkey_lines import TOOL_LINES
@@ -59,13 +60,16 @@ WHAT = ("{app} runs beside Path of Exile 2: it tracks your maps and sessions fro
         "log, checks prices on the trade site, compares items with your Path of Building "
         "build, keeps search regexes for the game's search boxes and shows currency "
         "exchange rates.").format(app=APP_NAME)
+PICTURE_RULE = ("takes one picture of "
+                "the game window on a press of the price key with no item under the mouse (the "
+                "step after next turns that off), ")
 RULES = ("{app} never reads the game's memory or its network traffic. It reads the game's log "
-         "file, reads the clipboard only right after your own key press, takes one picture of "
-         "the game window on a press of the price key with no item under the mouse (the step "
-         "after next turns that off), contacts websites when you "
+         "file, reads the clipboard only right after your own key press, {picture}"
+         "contacts websites when you "
          "ask it to and looks for a new version on GitHub by itself (About turns that off); "
          "the page "
-         "“What this tool reads” lists every file, key and website.").format(app=APP_NAME)
+         "“What this tool reads” lists every file, key and website.").format(
+             app=APP_NAME, picture="" if screen.missing() else PICTURE_RULE)
 DOWNLOAD = "Update everything"
 DOWNLOAD_LINE = "About a minute. Later: Settings → Game data."
 DOWNLOAD_HOSTS = ("From www.pathofexile.com (the trade site's public lists), web.poecdn.com "
@@ -119,7 +123,7 @@ def bring_to_front(window: QWidget) -> None:
     runs; never while the game is in front."""
     restore(window)
     window.show()
-    macos_window.bring_app_to_front()
+    game_windows.bring_app_to_front()
     window.raise_()
     window.activateWindow()
     window.front_asked = True
@@ -369,6 +373,15 @@ class SetupWindow(QWidget):
             kit.font_role(box, "body")
         self.runeshape_problem = self._words("", "warn", "small")
         self.screen_intro, self.screen_how = self._words(""), self._words(SCREEN_HOW)
+        here = not screen.missing()
+        self.ritual_read.setEnabled(here)
+        self.runeshape_read.setEnabled(not screen.runeshape_missing())
+        only = self._words("Only on that key press, and only while the game is in front. Settings → "
+                           "Hotkeys has both boxes. Only “Save panel pictures” there, off unless "
+                           "you tick it, keeps pictures on this PC.", "muted", "small")
+        if not here:
+            self.screen_how.hide()
+            only.hide()
         return self._column(
             self.screen_intro,
             self.screen_how,
@@ -378,31 +391,30 @@ class SetupWindow(QWidget):
             kit.vbox(self.runeshape_read, self._words(
                 "Prices beside the rewards of a Runeshape remnant.", "help", "small"),
                 self.runeshape_problem, spacing=2),
-            self._words("Only on that key press, and only while the game is in front. Settings → "
-                        "Hotkeys has both boxes. Only “Save panel pictures” there, off unless "
-                        "you tick it, keeps pictures on this PC.", "muted", "small"))
+            only)
 
     def _enter_screen(self) -> None:
-        from ..screen import capture, ocr
-        if not capture.SUPPORTED:   # macOS: shown, so the step isn't empty, but not to tick
-            self.screen_intro.setText(ocr.NOT_INSTALLED)
+        missing = screen.missing()
+        if missing:
+            self.ritual_read.setChecked(False)
+            self.runeshape_read.setChecked(False)
+            self.screen_intro.setText("Prices on the items Ritual offers and on Expedition's "
+                                      f"Runeshape rewards: {missing[0].lower()}{missing[1:]}")
             self.runeshape_problem.hide()
-            for box in (self.ritual_read, self.runeshape_read):
-                box.setChecked(False)
-                box.setEnabled(False)
             return
+        from ..screen import ocr
         self.ritual_read.setChecked(self.app.settings.ritual_read)
         self.runeshape_read.setChecked(self.app.settings.runeshape_read)
         both = self.app.settings.ritual_read and self.app.settings.runeshape_read
         self.screen_intro.setText("The price key also shows prices on the items Ritual offers and "
                                   "on Expedition's Runeshape rewards."
                                   + (" Both are on." if both else ""))
-        self.runeshape_problem.setText("" if ocr.english_available() else ocr.NOT_INSTALLED)
+        self.runeshape_problem.setText(screen.runeshape_missing() or (
+            "" if ocr.english_available() else ocr.NOT_INSTALLED))
         self.runeshape_problem.setVisible(bool(self.runeshape_problem.text()))
 
     def _apply_screen(self) -> None:
-        from ..screen import capture
-        if not capture.SUPPORTED:
+        if screen.missing():
             return
         s = self.app.settings
         if self.ritual_read.isChecked() != s.ritual_read:

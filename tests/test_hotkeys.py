@@ -174,7 +174,7 @@ class FakeHook:
             backend.hook = self
 
     def set_keys(self, keys):
-        from windhover.hotkeys.keyboard_hook import HotkeyMatcher, format_on, parse_on
+        from windhover.system.windows.keyboard_hook import HotkeyMatcher, format_on, parse_on
         self.keys.append(keys)
         line = format_on(keys) if keys else "off"
         if line != self._line:
@@ -624,7 +624,7 @@ class NoCompareClipboardKeyTests(unittest.TestCase):
             on_action=lambda action, result: self.done.append((action, result)))
 
     def test_no_such_action_and_ctrl_alt_v_passes_to_the_game(self):
-        from windhover.hotkeys.keyboard_hook import HotkeyMatcher
+        from windhover.system.windows.keyboard_hook import HotkeyMatcher
         self.assertNotIn("compare_clipboard", ACTIONS)
         self.assertNotIn("Ctrl+Alt+V", TOOL_KEYS)
         self.backend.window = GAME
@@ -942,7 +942,7 @@ class GameWindowOpenTests(unittest.TestCase):
 
     @unittest.skipUnless(sys.platform == "win32", "Windows only")
     def test_real_lookup_of_a_window_that_doesnt_exist(self):
-        from windhover.hotkeys.win32 import Win32Backend
+        from windhover.system.windows.keys import Win32Backend
         self.assertFalse(Win32Backend().find_window("NoSuchClass-0x5a17", "No such window"))
 
 
@@ -950,8 +950,8 @@ class GameWindowOpenTests(unittest.TestCase):
 class Win32StructTests(unittest.TestCase):
     def test_input_array_matches_events(self):
         import ctypes
-        from windhover.hotkeys.keyboard_hook import OWN_INPUT_MARKER
-        from windhover.hotkeys.win32 import INPUT, INPUT_KEYBOARD, to_inputs
+        from windhover.hotkeys.own_input import OWN_INPUT_MARKER
+        from windhover.system.windows.keys import INPUT, INPUT_KEYBOARD, to_inputs
         self.assertEqual(ctypes.sizeof(INPUT), 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28)
         events = chat_command_events("/hideout")
         array = to_inputs(events)
@@ -991,7 +991,8 @@ class IsolationTests(unittest.TestCase):
     def test_input_is_sent_only_from_the_hotkeys_package(self):
         for path in SRC.rglob("*.py"):
             text = path.read_text(encoding="utf-8")
-            if path.parent.name != "hotkeys":
+            if path.parent.name != "hotkeys" and path.relative_to(SRC).as_posix() not in (
+                    "system/windows/keys.py", "system/macos/keys.py", "system/missing.py"):
                 for word in ("SendInput", "send_inputs", "send_chat_command", "ACTIONS",
                              "item_copy_events", "copy_item"):
                     self.assertNotIn(word, text, f"{word} used in {path}")
@@ -1010,7 +1011,7 @@ class IsolationTests(unittest.TestCase):
 
     def test_clipboard_is_touched_only_in_clipboard_py(self):
         """One read per press, nothing in the background: the Windows clipboard calls live
-        only in hotkeys/clipboard.py, Qt's clipboard is never used, and only the hotkeys
+        only in system/windows/clipboard.py, used only by hotkeys/clipboard.py, Qt's clipboard is never used, and only the hotkeys
         package calls the read. Writing (v0.10.0): only the regex picker and (v0.12.0) the Regex
         page's builder Copy call write_clipboard_text; neither reads the clipboard or sends input.
         (v0.25.4) Settings' Copy of the unknown areas list does the same.
@@ -1022,11 +1023,14 @@ class IsolationTests(unittest.TestCase):
             for word in ("QClipboard", ".clipboard()", "AddClipboardFormatListener",
                          "SetClipboardViewer"):
                 self.assertNotIn(word, text, f"{word} used in {path}")
-            if path != SRC / "hotkeys" / "clipboard.py":
+            if path != SRC / "hotkeys" / "clipboard.py":   # the rules' one way to the system's part
+                self.assertNotIn("system.clipboard", text, path)
+            if path != SRC / "system" / "windows" / "clipboard.py":
                 for word in ("OpenClipboard", "GetClipboardData", "GetClipboardSequenceNumber",
                              "SetClipboardData", "EmptyClipboard"):
                     self.assertNotIn(word, text, f"{word} used in {path}")
-            if path.parent.name != "hotkeys":
+            if path.parent.name != "hotkeys" and path.relative_to(SRC).as_posix() not in (
+                    "system/windows/keys.py", "system/macos/keys.py", "system/missing.py"):
                 self.assertNotIn("read_clipboard_text", text, path)
             if path == SRC / "ui" / "app.py":
                 tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -1082,7 +1086,7 @@ class IsolationTests(unittest.TestCase):
     def test_write_clipboard_text_writes_once_and_never_reads(self):
         """The Windows calls replaced: open (retried while busy), empty, set, close; never
         GetClipboardData."""
-        from windhover.hotkeys import clipboard
+        from windhover.system.windows import clipboard
         calls = []
 
         class FakeUser32:
@@ -1129,7 +1133,7 @@ class IsolationTests(unittest.TestCase):
         saved = clipboard._user32, clipboard._kernel32
         clipboard._user32, clipboard._kernel32 = FakeUser32(), FakeKernel32()
         try:
-            self.assertTrue(clipboard.write_clipboard_text(7, '"pack siz"', sleep=lambda s: None))
+            self.assertTrue(clipboard.write_text(7, '"pack siz"', sleep=lambda s: None))
         finally:
             clipboard._user32, clipboard._kernel32 = saved
         self.assertEqual([c[0] for c in calls],

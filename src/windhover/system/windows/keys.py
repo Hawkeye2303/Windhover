@@ -1,12 +1,12 @@
-"""The Windows API calls this tool makes (via stdlib ctypes, no extra dependency), together
-with hotkeys/clipboard.py, the only place that touches the clipboard.
+"""The Windows calls behind the hotkeys (stdlib ctypes, no extra dependency): which window is in
+front, a few registered keys, one copy or one chat command to the game.
 
 Exactly these, nothing else:
 - GetForegroundWindow, GetWindowTextW, GetClassNameW: which window is in front
   (title and class only; the game process is never opened or touched).
 - GetWindowRect (feature/trade-site-compare): the size and position of the window in front,
   only right after a Compare click in the browser, so the build comparison opens at the
-  browser's right edge (`foreground_window_rect`). Nothing of its content is read.
+  browser's right edge (`window_in_front`). Nothing of its content is read.
 - RegisterHotKey / UnregisterHotKey: bind one key combination while PoE2 is in front.
   Not a keyboard hook: Windows only reports that one combination, never other keys.
 - SendInput: keyboard input for one chat command or one item copy (Ctrl+Alt+C), called
@@ -14,22 +14,23 @@ Exactly these, nothing else:
 - GetAsyncKeyState, for Ctrl and Alt only (v0.76.12): whether the user still holds them at
   the moment the item copy is sent, so a quick tap gets the Ctrl and Alt it needs. Our own
   keyboard's state; nothing is read from the game. (1.0.15.47 also asked it for every key
-  while the Runeshape prices show; since 1.0.15.49 that is raw input, ui/press_watch.py.)
+  while the Runeshape prices show; since 1.0.15.49 that is raw input, presses.py.)
 - GetGUIThreadInfo for our own thread only (1.0.17.2): whether one of our windows is being
   moved or resized by its edge right now (`in_move_size`, ui/live_resize.py).
-- In hotkeys/clipboard.py: GetClipboardSequenceNumber, and OpenClipboard /
-  GetClipboardData / CloseClipboard to read the copied item once after a price-check press.
+- WM_HOTKEY: the message Windows sends for a registered key (`pressed_hotkey`).
+The clipboard's calls are clipboard.py's, the keyboard hook's keyboard_hook.py's.
 """
 import ctypes
 from ctypes import wintypes
 
-from . import clipboard
-from .chat import KeyEvent
-from .keyboard_hook import OWN_INPUT_MARKER
+from ...hotkeys import clipboard
+from ...hotkeys.chat import KeyEvent
+from ...hotkeys.own_input import OWN_INPUT_MARKER
 
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
 
 WM_HOTKEY = 0x0312
+_MSG_TYPES = (b"windows_dispatcher_MSG", b"windows_generic_MSG")
 INPUT_KEYBOARD = 1
 _ULONG_PTR = ctypes.c_size_t
 
@@ -112,7 +113,7 @@ def in_move_size() -> bool:
                 and info.flags & _GUI_INMOVESIZE)
 
 
-def foreground_window_rect() -> tuple[str, tuple[int, int, int, int]] | None:
+def window_in_front() -> tuple[str, tuple[int, int, int, int]] | None:
     """(window class, (left, top, right, bottom) in screen pixels) of the window in front,
     or None. Its size and position only: never its title, content or process."""
     hwnd = _user32.GetForegroundWindow()
@@ -163,13 +164,37 @@ class Win32Backend:
         return (bool(_user32.GetAsyncKeyState(_VK_CONTROL) & 0x8000),
                 bool(_user32.GetAsyncKeyState(_VK_MENU) & 0x8000))
 
-    def press_watch(self):
+    def press_window(self, listen, unlisten):
         """Raw input while the Runeshape prices show (ui/press_watch.py)."""
-        from ..ui.press_watch import PressWatch
-        return PressWatch()
+        from .presses import RawWindow
+        return RawWindow(listen, unlisten)
 
     def clipboard_sequence(self) -> int:
         return clipboard.sequence_number()
 
     def read_clipboard_text(self) -> str | None:
         return clipboard.read_text()
+
+
+NO_SHARED_KEY = ("Loot mode needs the keyboard helper, which isn't running: loot mode stays "
+                 "off. Restart the app.", "No key helper: loot off")
+
+
+def backend() -> Win32Backend:
+    return Win32Backend()
+
+
+def hook():
+    """The keyboard hook helper (hook_client.py), not started yet."""
+    from .hook_client import KeyboardHookProcess
+    return KeyboardHookProcess()
+
+
+def pressed_hotkey(event_type, message) -> tuple[int, int, int] | None:
+    """(hotkey id, virtual key, modifiers) of a WM_HOTKEY among the app's native messages."""
+    if bytes(event_type) in _MSG_TYPES:
+        msg = wintypes.MSG.from_address(int(message))
+        # Our hotkeys are registered without a window: their WM_HOTKEY has no hWnd.
+        if msg.message == WM_HOTKEY and not msg.hWnd:
+            return int(msg.wParam), (msg.lParam >> 16) & 0xFFFF, msg.lParam & 0xFFFF
+    return None
