@@ -10,6 +10,7 @@ from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
 from tests.real_screen import on_a_normal_screen
+from tests.test_pob import HAVE_POB_ENGINE
 from tests.test_ui import QApplication, UiTestCase, _wait_for
 
 ICON = "https://web.poecdn.com/gen/image/{}/item.png"
@@ -442,6 +443,7 @@ class InventoryTests(UiTestCase):
         page._hovered(None)
         self.assertFalse(page.tip.isVisible())
 
+    @unittest.skipUnless(HAVE_POB_ENGINE, "Path of Building (PoE2) isn't installed")
     def test_the_build_tooltip_has_no_item_picture_and_centred_values(self):
         """v0.44.4 (the maintainer's wish): the page shows the item's picture large right beside
         the tooltip, so the tooltip leaves its small one out (the trade results keep it) and

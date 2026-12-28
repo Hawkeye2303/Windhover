@@ -147,10 +147,36 @@ class LogoFileTests(UiTestCase):
         pm = a.icon("#5aa9ff").pixmap(16, 16).toImage()
         self.assertEqual(alpha_mask(pm), alpha_mask(a.icon_image(16, "#5aa9ff")))
 
-    def test_ico_is_up_to_date_byte_for_byte(self):
+    def pictures(self, ico: bytes) -> dict:
+        """{size: its pixels as Qt draws them} of an .ico as app_icon.ico_bytes makes it."""
+        import struct
+        from PySide6.QtGui import QImage
         from windhover.ui import app_icon as a
-        self.assertEqual(a.ICO_FILE.read_bytes(), a.ico_bytes(),
-                         "the .ico is older than the logo files: run tools/logo/make_ico.py")
+        found = {}
+        for i in range(struct.unpack_from("<H", ico, 4)[0]):
+            n, length, offset = struct.unpack_from("<B7xII", ico, 6 + 16 * i)
+            data = ico[offset:offset + length]
+            if n == 0:   # 256 px: a PNG
+                n, img = 256, QImage.fromData(data)
+            else:        # a header of 40 bytes, the rows bottom-up, the mask
+                rows = [data[40 + y * n * 4:40 + (y + 1) * n * 4] for y in reversed(range(n))]
+                img = QImage(b"".join(rows), n, n, QImage.Format.Format_ARGB32).copy()
+                self.assertEqual(a._dib(img), data, n)   # its header and mask fit its pixels
+            self.assertEqual((img.width(), img.height()), (n, n))
+            img = img.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+            found[n] = bytes(img.constBits())
+        return found
+
+    def test_ico_is_up_to_date(self):
+        """The same pictures at every size. Not the same bytes: Qt rounds a few edge pixels by
+        one step differently from one kind of processor to another, so one step is allowed."""
+        from windhover.ui import app_icon as a
+        old = "the .ico is older than the logo files: run tools/logo/make_ico.py"
+        kept, made = self.pictures(a.ICO_FILE.read_bytes()), self.pictures(a.ico_bytes())
+        self.assertEqual(sorted(kept), sorted(made), old)
+        for n in made:
+            step = max(abs(x - y) for x, y in zip(kept[n], made[n], strict=True))
+            self.assertLessEqual(step, 1, f"{n} px: {old}")
 
     def test_ico_file_is_named_after_the_app(self):
         from windhover import APP_NAME

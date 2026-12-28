@@ -183,6 +183,9 @@ Both:
 
 11. **The tests aren't all green yet** on macOS and Linux. The pull request checks run there, and may
     fail for now. Fixing or skipping such a test, with the reason, is a good first pull request.
+12. **The Enabled/Disabled button** in Settings → Hotkeys gets 1 pixel wider on macOS when it is
+    switched (`OnOffPill` in `ui/kit.py`), so a test about it fails there. It should always be as wide
+    as its longer text.
 
 ## Not affiliated with GGG
 

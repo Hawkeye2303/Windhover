@@ -13,6 +13,7 @@ import textwrap
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 import tests  # noqa: F401  (adds src/ to sys.path)
 from tests import system_fakes
@@ -1248,6 +1249,8 @@ class PobFolderTests(unittest.TestCase):
         return folder
 
     def test_folder_check(self):
+        if system_fakes.system.path_of_building.missing:   # its answer: NoPathOfBuildingTests
+            system_fakes.use(self, path_of_building=SimpleNamespace(LUA_LIBRARY="lua51.dll"))
         folder = self.make()
         self.assertEqual(check_pob_folder(folder), "")
         self.assertEqual(pob_version(folder), ("0.23.1", "2026-07-28"))

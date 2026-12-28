@@ -19,7 +19,9 @@ try:
 except ImportError:   # pragma: no cover
     QTimer = None
 from tests.real_screen import on_a_normal_screen
-from tests.test_ui import QApplication, UiTestCase, _wait_for, item_text, overlapping_widgets
+from tests.test_pob import HAVE_POB_ENGINE
+from tests.test_ui import (QApplication, UiTestCase, _wait_for, item_text, overlapping_widgets,
+                           press_hotkey)
 
 FAKE = Path(__file__).with_name("fake_pob_worker.py")
 SMALL_BUILD = tests.FIXTURES / "pob" / "small_build.xml"
@@ -814,16 +816,8 @@ class BuildCompareHotkeyTests(PobWindowBase):
         return app
 
     def press(self, app, key="B"):
-        """A real WM_HOTKEY (its id from the manager: ids follow the sorted action names)."""
-        import ctypes
-        from ctypes import wintypes
-        from PySide6.QtCore import QByteArray
-        from tests.test_ui import hotkey_id as id_of
-        hotkey_id = id_of(app, {"B": "build_compare", "D": "price_check"}[key])
-        msg = wintypes.MSG(hWnd=None, message=0x0312, wParam=hotkey_id,
-                           lParam=(ord(key) << 16) | {"B": 0x3, "D": 0x2}[key])   # Ctrl+D
-        return app.hotkeys.nativeEventFilter(QByteArray(b"windows_dispatcher_MSG"),
-                                             ctypes.addressof(msg))
+        action, modifiers = {"B": ("build_compare", 0x3), "D": ("price_check", 0x2)}[key]   # Ctrl+D
+        return press_hotkey(app, action, ord(key), modifiers)
 
     def test_default_binding_and_its_checks(self):
         from windhover.hotkeys.bindings import COPY_ACTIONS, TOOL_KEYS, check_binding
@@ -2146,6 +2140,7 @@ class BuildPageTests(UiTestCase):
         self.assertIsNone(self.app._pob)                                 # PoB never started
         self.assertEqual(path.read_bytes(), before)
 
+    @unittest.skipUnless(HAVE_POB_ENGINE, "Path of Building (PoE2) isn't installed")
     def test_choosing_another_item_set_skill_set_or_tree(self):
         path = self.put("Infernalist.xml", tests.FIXTURES / "pob" / "page_build.xml")
         before = path.read_bytes()

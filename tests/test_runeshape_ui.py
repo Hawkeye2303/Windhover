@@ -296,14 +296,8 @@ class RuneshapeAppTests(UiTestCase):
         app.hotkeys.manager._clock = lambda: self.now
         app.hotkeys.manager.update_focus()
         self.assertEqual(app.hotkey_bindings()["price_check"], "Ctrl+F6")
-        import ctypes
-        from ctypes import wintypes
-        from PySide6.QtCore import QByteArray
-        from tests.test_ui import hotkey_id
-        msg = wintypes.MSG(hWnd=None, message=0x0312, wParam=hotkey_id(app, "price_check"),
-                           lParam=(0x75 << 16) | 0x2)   # WM_HOTKEY for Ctrl+F6
-        app.hotkeys.nativeEventFilter(QByteArray(b"windows_dispatcher_MSG"),
-                                      ctypes.addressof(msg))
+        from tests.test_ui import press_hotkey
+        press_hotkey(app, "price_check", 0x75, 0x2)   # Ctrl+F6
         for _ in range(3):
             app.copy_waiter().check()
         self.now += 0.8

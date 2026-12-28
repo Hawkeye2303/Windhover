@@ -166,6 +166,22 @@ def hotkey_id(app, action: str) -> int:
                 if name == action)
 
 
+def press_hotkey(app, action: str, vk: int, modifiers: int) -> tuple[bool, int]:
+    """One press of `action`'s hotkey, reported as this system does it: on Windows a real
+    WM_HOTKEY among the app's native messages, elsewhere its id given to the manager, as the
+    macOS part does (`listen`). What the message filter answers: (taken, 0)."""
+    if sys.platform != "win32":
+        app.hotkeys.manager.on_hotkey(hotkey_id(app, action), vk=vk, modifiers=modifiers)
+        return True, 0
+    import ctypes
+    from ctypes import wintypes
+    from PySide6.QtCore import QByteArray
+    msg = wintypes.MSG(hWnd=None, message=0x0312, wParam=hotkey_id(app, action),
+                       lParam=(vk << 16) | modifiers)
+    return app.hotkeys.nativeEventFilter(QByteArray(b"windows_dispatcher_MSG"),
+                                         ctypes.addressof(msg))
+
+
 def _end_app(app) -> None:
     """An app of the test has quit and every thread of it has ended."""
     import traceback
@@ -569,19 +585,12 @@ class OverlayTests(UiTestCase):
         self.assertFalse(app.window.note_line.isVisibleTo(app.window))
 
     def test_wm_hotkey_reaches_the_manager_and_quit_unregisters(self):
-        import ctypes
-        from ctypes import wintypes
-        from PySide6.QtCore import QByteArray
         from tests.test_hotkeys import GAME
         from windhover.hotkeys.chat import chat_command_events
         app = self.make_app()
         self.backend.window = GAME
         app.hotkeys.manager.update_focus()
-        msg = wintypes.MSG(hWnd=None, message=0x0312, wParam=hotkey_id(app, "hideout"),
-                           lParam=0x74 << 16)
-        handled = app.hotkeys.nativeEventFilter(QByteArray(b"windows_dispatcher_MSG"),
-                                                ctypes.addressof(msg))
-        self.assertEqual(handled, (True, 0))
+        self.assertEqual(press_hotkey(app, "hideout", 0x74, 0), (True, 0))   # F5
         self.assertEqual(self.backend.sent, [chat_command_events("/hideout")])
         app.quit()
         self.app = None
@@ -627,13 +636,7 @@ class PriceCheckTests(UiTestCase):
     def press(self, app):
         """A real WM_HOTKEY for the price-check binding (Ctrl+D; its id from the
         manager: ids follow the sorted action names)."""
-        import ctypes
-        from ctypes import wintypes
-        from PySide6.QtCore import QByteArray
-        msg = wintypes.MSG(hWnd=None, message=0x0312, wParam=hotkey_id(app, "price_check"),
-                           lParam=(ord("D") << 16) | 0x2)
-        return app.hotkeys.nativeEventFilter(QByteArray(b"windows_dispatcher_MSG"),
-                                             ctypes.addressof(msg))
+        return press_hotkey(app, "price_check", ord("D"), 0x2)
 
     def test_one_press_sends_one_copy_reads_once_and_shows_the_item(self):
         from windhover.hotkeys.copy import item_copy_batches

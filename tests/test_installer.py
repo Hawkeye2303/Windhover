@@ -12,14 +12,17 @@ from types import SimpleNamespace
 
 import tests  # noqa: F401  (adds src/ to sys.path)
 from windhover import APP_NAME, APP_VERSION, app_control, crashlog
-if sys.platform != "win32":
-    raise unittest.SkipTest("Windows' installer")
 from windhover.system.windows.registry_entries import ENTRIES, WRITERS
 
 ROOT = Path(tests.__file__).resolve().parents[1]
 SRC = ROOT / "src" / "windhover"
 ISS = (ROOT / "packaging" / "windhover.iss").read_text(encoding="ascii")
 REGISTRY_WRITES = re.compile(r"SetValue|CreateKey|DeleteValue|DeleteKey|RegSetValue")
+
+
+def setUpModule():
+    if sys.platform != "win32":   # here, not on import: that would end the whole group
+        raise unittest.SkipTest("Windows' installer")
 
 
 def _tool(name: str):
