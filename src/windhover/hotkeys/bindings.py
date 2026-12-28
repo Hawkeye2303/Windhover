@@ -44,6 +44,14 @@ def _key_id(text: str) -> tuple[int, int]:
     return key.modifiers, key.vk
 
 
+def _is_key(text: str, key_id: tuple[int, int]) -> bool:
+    """False for a text that is no usable key: that one is refused at its own check."""
+    try:
+        return bool(text) and _key_id(text) == key_id
+    except ValueError:
+        return False
+
+
 _RESERVED_IDS = {_key_id(text): why for text, why in RESERVED.items()}
 _TOOL_KEY_IDS = {_key_id(text): owner for text, owner in TOOL_KEYS.items()}
 
@@ -76,6 +84,6 @@ def check_binding(text: str, action: str, bindings: dict[str, str]) -> str | Non
     if action in COPY_ACTIONS and modifiers & MOD_SHIFT:
         return f"{text}: Shift can't be part of this key (it would change the item copy)."
     for other, other_text in bindings.items():
-        if other != action and other_text and _key_id(other_text) == (modifiers, vk):
+        if other != action and _is_key(other_text, (modifiers, vk)):
             return f"{text} is already used by this tool for “{ACTION_LABELS.get(other, other)}”."
     return None

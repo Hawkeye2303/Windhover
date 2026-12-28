@@ -121,6 +121,22 @@ class WinUserRegistry:
             pass
 
 
+class NoRegistry:
+    """Off Windows: the helper can't be installed yet (its start file is a .bat, its entries
+    are in the registry, and it talks to the app over a named pipe)."""
+
+    problem = "The browser extension's helper works on Windows only so far."
+
+    def get(self, path: str) -> str | None:
+        return None
+
+    def set(self, path: str, value: str) -> None:
+        raise OSError(self.problem)
+
+    def delete(self, path: str) -> None:
+        pass
+
+
 @dataclass(frozen=True)
 class State:
     files: bool
@@ -146,7 +162,9 @@ class HostInstall:
                  python: Path | None = None, src: Path | None = None,
                  exe: Path | None = None, frozen: bool | None = None):
         from ..config.paths import FROZEN
-        self.registry = registry if registry is not None else WinUserRegistry()
+        if registry is None:
+            registry = WinUserRegistry() if sys.platform == "win32" else NoRegistry()
+        self.registry = registry
         self.folder = folder or host_folder()
         self.frozen = FROZEN if frozen is None else frozen
         """The installed app (v1.0.0.5): host.bat starts `exe --browser-host`, no Python."""
@@ -164,6 +182,8 @@ class HostInstall:
 
     def problem(self) -> str:
         """Why Install can't write a working host here, or ""."""
+        if isinstance(self.registry, NoRegistry):
+            return self.registry.problem
         if self.frozen:
             for path in (self.exe, self.bat_path):
                 if any(c in str(path) for c in BAD_PATH_CHARS):

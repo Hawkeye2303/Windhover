@@ -56,6 +56,7 @@ from . import ingame, kit, theme, themes
 from ..number_format import plain
 from .build_panel import BuildPanel, slot_words, tone_colour
 from .fresh_show import show_fresh
+from .macos_window import on_a_real_screen, over_the_game
 from .outside_click import OutsideClicks
 from .price_window import OPEN_LISTING_TIP, PANEL_MARGINS, WIDTH
 from .widgets import Label
@@ -244,6 +245,7 @@ class CompareWindow(QWidget):
         self.setWindowTitle("Build comparison")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        over_the_game(self)
         self.setAttribute(Qt.WidgetAttribute.WA_AlwaysShowToolTips)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.window_theme = t = themes.get(theme_key, themes.DEFAULT_INGAME)
@@ -255,6 +257,7 @@ class CompareWindow(QWidget):
         if clicks is None:   # on its own (tools): its own watcher, the price window's peer
             clicks = OutsideClicks(group="item windows")
             clicks.on_outside = lambda: QTimer.singleShot(0, self, self._outside_click)
+            clicks.on_press = clicks.on_outside
         self.outside_clicks = clicks
         self.managed = False
         """Shown by CompareWindows (its pin asks the manager; the watcher is shared)."""
@@ -500,9 +503,9 @@ class CompareWindow(QWidget):
         return self.listing is not None and bool(getattr(self.listing, "seller", ""))
 
     def start_watching(self) -> None:
-        """The click-outside watcher on this (the current) window, on Windows only."""
+        """The click-outside watcher on this (the current) window, on a real screen only."""
         if self.outside_clicks is not None and (
-                self.watch_always or QGuiApplication.platformName() == "windows"):
+                self.watch_always or on_a_real_screen()):
             self.watch_hwnd = int(self.winId())
             self.outside_clicks.start(self.watch_hwnd)
 
@@ -980,7 +983,7 @@ class CompareWindows(QObject):
         self.current: CompareWindow | None = None
         self.pinned: list[CompareWindow] = []
         self.clicks = OutsideClicks(group="item windows")   # the one watcher for all of them
-        self.clicks.on_outside = self._peer_outside
+        self.clicks.on_outside = self.clicks.on_press = self._peer_outside
         self.clicks.extra = self.card_rects
         self.rect_of = self._rect_of
         """(window) -> (left, top, right, bottom) in screen pixels (tests replace it)."""

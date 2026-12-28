@@ -67,6 +67,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QWidget
 
 from . import kit, live_resize, themes
+from .macos_window import over_the_game
 
 SNOW_MS = 33
 """The snowfall's frame: about 30 a second (the maintainer's round 2 of 2026-12-15: at 4 the flakes
@@ -1354,6 +1355,7 @@ _OVERLAY_FLAGS = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint
 def _see_through(widget: QWidget) -> None:
     widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
     widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    over_the_game(widget)
     widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     widget.setFocusPolicy(Qt.FocusPolicy.NoFocus)
 

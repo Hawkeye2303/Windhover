@@ -15,6 +15,8 @@ The menu follows the main window's theme (1.0.0.44, `set_theme`).
 of My characters, the same choice as the Session page's (`set_characters`, filled each time
 the menu opens; hidden while My characters is empty); a pick emits `character_picked` with
 the name. It sends nothing to the game and takes no focus from it."""
+import sys
+
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
@@ -93,6 +95,8 @@ class Tray(QObject):
             self.icon.setToolTip(text)
 
     def _activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if sys.platform == "darwin":
+            return   # a click opens the menu there, which has "Open main window"
         if reason in (QSystemTrayIcon.ActivationReason.Trigger,
                       QSystemTrayIcon.ActivationReason.DoubleClick):
             self.open_main_window.emit()

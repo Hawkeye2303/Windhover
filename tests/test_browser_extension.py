@@ -358,7 +358,9 @@ class NarrowRuleTests(unittest.TestCase):
         mark = re.search(r'const MARK = "data:image/svg\+xml;base64,([A-Za-z0-9+/=]+)";', source)
         self.assertIsNotNone(mark)
         logo = (EXT / "icons" / "logo.svg").read_bytes()
-        self.assertEqual(base64.b64decode(mark.group(1)), logo)
+        # the script holds Windows' line ends; off Windows Git checks the file out without them
+        self.assertEqual(base64.b64decode(mark.group(1)).replace(b"\r\n", b"\n"),
+                         logo.replace(b"\r\n", b"\n"))
         # 1.0.8.5: at 1x the pixel-tuned 14 px drawing of the same logo
         mark1x = re.search(r'const MARK_1X = "data:image/png;base64,([A-Za-z0-9+/=]+)";', source)
         self.assertIsNotNone(mark1x)

@@ -29,7 +29,7 @@ from ..logparser import AreaClassifier
 from ..logparser.areas import AreaCategory
 from ..storage import Store
 from ..tracker import Tracker
-from . import app_icon, festive, theme, themes
+from . import app_icon, festive, macos_window, theme, themes
 from .overlay import OverlayWindow
 from .tray import Tray
 from .view_model import OverlayNote, build_view
@@ -589,8 +589,12 @@ class OverlayApp:
 
     def _backend(self) -> Backend:
         if self.hotkey_backend is None:
-            from ..hotkeys.win32 import Win32Backend   # Windows only
-            self.hotkey_backend = Win32Backend()
+            if sys.platform == "darwin":
+                from ..hotkeys.macos import MacBackend
+                self.hotkey_backend = MacBackend()
+            else:
+                from ..hotkeys.win32 import Win32Backend   # Windows only
+                self.hotkey_backend = Win32Backend()
         return self.hotkey_backend
 
     # ---- price check (Ctrl+D): one copy, one clipboard read, the price window ----
@@ -2165,7 +2169,11 @@ class OverlayApp:
         Ritual window's prices are part of it, docs/ritual-prices.md): a setting is on, PoE2 is in front (1.0.1.32; the capture checks it again), and this
         press of the price key, whatever it is set to, copied nothing and read nothing (the
         clipboard's change counter never moved), so a press reads the clipboard or the
-        screen, never both. Otherwise the usual "nothing copied" message shows."""
+        screen, never both. Otherwise the usual "nothing copied" message shows. Never where
+        the screen can't be read (macOS)."""
+        from ..screen import capture
+        if not capture.SUPPORTED:
+            return False
         from ..hotkeys.clipboard import NOTHING_COPIED
         hotkeys = self.hotkeys
         in_front = hotkeys is not None and bool(hotkeys.manager.game_focused)
@@ -4574,7 +4582,11 @@ class OverlayApp:
 
     def screen_note_wanted(self) -> str:
         """The main window's one-time note to players from before the two screen settings were on
-        by default: "both", the one that is off ("ritual", "runeshape"), or "" (none)."""
+        by default: "both", the one that is off ("ritual", "runeshape"), or "" (none, and
+        always so where the screen can't be read: macOS)."""
+        from ..screen import capture
+        if not capture.SUPPORTED:
+            return ""
         s = self.settings
         if s.screen_note_shown and not self.screen_note_open:
             return ""
@@ -4762,6 +4774,7 @@ class OverlayApp:
             self.festive.main_window(self.main_window, self.main_window.garland_room)
         restore(self.main_window)
         self.main_window.show()
+        macos_window.bring_app_to_front()
         self.main_window.raise_()
         self.main_window.activateWindow()
         if self.setup_waiting:   # 1.0.0.1: the setup the start left waiting, in front of it
@@ -4861,7 +4874,9 @@ def main() -> int:
         logging.basicConfig(level=logging.DEBUG, stream=sys.stderr,
                             format="%(asctime)s %(name)s %(message)s")
     app_icon.set_app_user_model_id()   # before any window: the taskbar shows our icon, not Python's
+    macos_window.prepare()
     qt_app = QApplication(sys.argv)
+    macos_window.started()
     qt_app.setApplicationName(APP_NAME)
     qt_app.setQuitOnLastWindowClosed(False)  # closing the main window hides it to the tray
     instance = SingleInstance()

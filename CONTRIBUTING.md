@@ -11,6 +11,8 @@ generate the game data, run the tests and build the installer. In short:
 .venv\Scripts\python -m tests.run_all
 ```
 
+On macOS: `.venv/bin/python -m tests.run_all`; tests of Windows' own calls are skipped there.
+
 The tests never reach the network. Please run them before opening a pull request, and add
 tests for what you change.
 

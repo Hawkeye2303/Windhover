@@ -7,6 +7,7 @@ English only (the game's English text); the recogniser must be installed in Wind
 feature). `english_available` says whether it is; the app never installs it.
 """
 import asyncio
+import sys
 import threading
 
 from ..runeshape.panel import OcrLine
@@ -16,7 +17,8 @@ LANGUAGE = "en-US"
 # wording). Nothing is ever installed by the app.
 NOT_INSTALLED = ("Reading the Runeshape panel needs Windows' English text recognition. Windows "
                  "Settings → Time & language → Language → add English (or its Optical "
-                 "character recognition feature).")
+                 "character recognition feature).") if sys.platform != "darwin" else (
+    "Reading the Ritual window and the Runeshape panel isn't available on macOS yet.")
 NO_PACKAGES = "The text recognition packages (winrt) aren't installed."
 
 _lock = threading.Lock()

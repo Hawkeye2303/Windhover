@@ -1,5 +1,6 @@
-"""Connect HotkeyManager to the Qt event loop: a focus poll timer and the WM_HOTKEY message,
-plus the short clipboard wait after a price-check press (CopyWaiter)."""
+"""Connect HotkeyManager to the Qt event loop: a focus poll timer and the WM_HOTKEY message (on
+macOS the backend's own `listen`, hotkeys/macos.py), plus the short clipboard wait after a
+price-check press (CopyWaiter)."""
 import logging
 import time
 from ctypes import wintypes
@@ -30,6 +31,10 @@ class HotkeyBridge(QAbstractNativeEventFilter):
         hook = manager.hook
         if hook is not None and hasattr(hook, "hit"):   # the keyboard hook helper's presses
             hook.hit.connect(manager.on_hook_hit)
+        self._listen = getattr(manager.backend, "listen", None)
+        """macOS: the backend reports its hotkeys itself, there is no WM_HOTKEY."""
+        if self._listen is not None:
+            self._listen(manager.on_hotkey)
 
     def nativeEventFilter(self, event_type, message):
         if bytes(event_type) in _MSG_TYPES:
@@ -44,6 +49,8 @@ class HotkeyBridge(QAbstractNativeEventFilter):
     def close(self) -> None:
         self.timer.stop()
         self._qt_app.removeNativeEventFilter(self)
+        if self._listen is not None:
+            self._listen(None)
         self.manager.shutdown()
         hook = self.manager.hook
         if hook is not None and hasattr(hook, "hit"):

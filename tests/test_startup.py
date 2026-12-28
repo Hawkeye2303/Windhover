@@ -1,13 +1,16 @@
 """'Start with Windows': the registry command, tested with the real project path."""
+import plistlib
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 import tests  # noqa: F401  (adds src/ to sys.path)
 from windhover import APP_NAME
 from windhover.config.paths import PROJECT_ROOT
-from windhover.config.startup import StartWithWindows, gui_interpreter, startup_command
+from windhover.config.startup import (LaunchAgents, StartWithWindows, gui_interpreter,
+                                      startup_command)
 from tests.test_ui import FakeRunKey
 
 
@@ -87,6 +90,49 @@ class StartupCommandTests(unittest.TestCase):
                     'C:\\x\\pythonw.exe -m windhover --flag']
         self.assertEqual([c for c in ours if not OUR_COMMAND.fullmatch(c)], [])
         self.assertEqual([c for c in not_ours if OUR_COMMAND.fullmatch(c)], [])
+
+
+class LaunchAgentsTests(unittest.TestCase):
+    """macOS' "Start at login": one file, in a temporary folder here."""
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name) / "LaunchAgents"      # not there on a new Mac
+        self.agents = LaunchAgents(self.folder)
+
+    def startup(self, python="/Users/me/Path's Tools/.venv/bin/python"):
+        return StartWithWindows(self.agents, command=startup_command(python, frozen=False))
+
+    def test_on_and_off(self):
+        startup = self.startup()
+        self.assertFalse(startup.enabled)
+        startup.set_enabled(True)
+        self.assertTrue(startup.enabled and startup.up_to_date)
+        file, = self.folder.iterdir()
+        agent = plistlib.loads(file.read_bytes())
+        self.assertEqual(agent["ProgramArguments"],
+                         ["/Users/me/Path's Tools/.venv/bin/python", "-m", "windhover"])
+        self.assertTrue(agent["RunAtLoad"])
+        self.assertEqual(file.name, agent["Label"] + ".plist")
+        startup.set_enabled(False)
+        self.assertFalse(startup.enabled)
+        self.assertEqual(list(self.folder.iterdir()), [])
+        startup.set_enabled(False)                          # already off
+
+    def test_a_moved_folder_is_noticed(self):
+        self.startup("/old/.venv/bin/python").set_enabled(True)
+        startup = self.startup()
+        self.assertTrue(startup.enabled)
+        self.assertFalse(startup.up_to_date)
+        startup.set_enabled(True)
+        self.assertTrue(startup.up_to_date)
+
+    def test_a_damaged_file_counts_as_off(self):
+        self.folder.mkdir()
+        for content in (b"not a plist", plistlib.dumps({"Label": "x"}), plistlib.dumps([1])):
+            self.agents._file(APP_NAME).write_bytes(content)
+            self.assertEqual(self.agents.values(), {})
 
 
 @unittest.skipUnless(sys.platform == "win32", "Windows only")

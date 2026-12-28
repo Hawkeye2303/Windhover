@@ -26,10 +26,15 @@ Runeshape (1.0.15.49): while the Runeshape prices show, a press of any button cl
 while none of these windows is open; else the window that is tells it.
 The stdlib ctypes calls here: RegisterRawInputDevices, GetRawInputData, GetCursorPos,
 GetWindowRect. The only other raw input in the project is press_watch.py's.
+macOS: the same windows, the same rules, with macos_mouse.PressMonitor instead of raw input. It
+reports only left presses in other apps, so `on_press` stands for the whole nativeEvent path
+(no position to compare) and nothing is registered to a window.
 """
 import ctypes
 import sys
 from ctypes import wintypes
+
+from .macos_mouse import PressMonitor
 
 WM_INPUT = 0x00FF
 RID_INPUT = 0x10000003
@@ -85,8 +90,24 @@ else:   # pragma: no cover
 _open: list["OutsideClicks"] = []
 """The windows watching for outside presses, in the order they opened; the last one is
 the process's raw mouse target."""
+_monitor = PressMonitor(lambda: _pressed_in_another_app()) if sys.platform == "darwin" else None
+"""macOS' presses: runs while a window is in `_open`."""
 _listener = None
 """(hidden window, callback) while the Runeshape prices show, else None."""
+
+
+def _pressed_in_another_app() -> None:
+    """macOS: a left press outside all of our windows. As `is_outside_press`: the target
+    closes, and with it its open peers."""
+    if not _open:
+        return
+    target = _open[-1]
+    for peer in [w for w in _open if w is not target and target.group is not None
+                 and w.group == target.group and w.hwnd is not None]:
+        if peer.on_outside is not None:
+            peer.on_outside()
+    if target.on_press is not None:
+        target.on_press()
 
 
 def listen(hwnd: int, pressed) -> bool:
@@ -120,6 +141,9 @@ class OutsideClicks:
         self.on_outside = None
         """Called when a peer got a press outside all of the group's open windows: this
         window should close too (the callback schedules it; nothing else happens here)."""
+        self.on_press = None
+        """macOS: called at a left press outside while this window is the target (on Windows
+        its nativeEvent asks `is_outside_press`)."""
         self.extra = None
         """Optional () -> [(left, top, right, bottom)] in screen pixels: more windows that
         share this watcher (the comparison's pinned cards); a press on one is inside."""
@@ -133,7 +157,8 @@ class OutsideClicks:
         """Register for raw mouse input to this window (idempotent). False if Windows refused."""
         if self.hwnd == hwnd and self.active:
             return True
-        if not hwnd or (_user32 is None and type(self)._register is OutsideClicks._register):
+        if not hwnd or (_user32 is None and _monitor is None
+                        and type(self)._register is OutsideClicks._register):
             return False
         if self._register(RIDEV_INPUTSINK, hwnd):
             self.hwnd = hwnd
@@ -193,6 +218,11 @@ class OutsideClicks:
 
     @staticmethod
     def _register(flags: int, hwnd) -> bool:
+        if _monitor is not None:
+            if flags == RIDEV_REMOVE:
+                _monitor.stop()
+                return True
+            return _monitor.start()
         device = RAWINPUTDEVICE(USAGE_PAGE_GENERIC, USAGE_MOUSE, flags, hwnd)
         return bool(_user32.RegisterRawInputDevices(ctypes.byref(device), 1,
                                                     ctypes.sizeof(RAWINPUTDEVICE)))

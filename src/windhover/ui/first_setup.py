@@ -39,7 +39,7 @@ from PySide6.QtWidgets import (
     QLineEdit, QProgressBar, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
 from .. import APP_NAME
-from . import kit, theme, themes
+from . import kit, macos_window, theme, themes
 from .live_resize import LiveResize
 from .styles import main_qss
 from .hotkey_lines import TOOL_LINES
@@ -119,6 +119,7 @@ def bring_to_front(window: QWidget) -> None:
     runs; never while the game is in front."""
     restore(window)
     window.show()
+    macos_window.bring_app_to_front()
     window.raise_()
     window.activateWindow()
     window.front_asked = True
@@ -382,7 +383,14 @@ class SetupWindow(QWidget):
                         "you tick it, keeps pictures on this PC.", "muted", "small"))
 
     def _enter_screen(self) -> None:
-        from ..screen import ocr
+        from ..screen import capture, ocr
+        if not capture.SUPPORTED:   # macOS: shown, so the step isn't empty, but not to tick
+            self.screen_intro.setText(ocr.NOT_INSTALLED)
+            self.runeshape_problem.hide()
+            for box in (self.ritual_read, self.runeshape_read):
+                box.setChecked(False)
+                box.setEnabled(False)
+            return
         self.ritual_read.setChecked(self.app.settings.ritual_read)
         self.runeshape_read.setChecked(self.app.settings.runeshape_read)
         both = self.app.settings.ritual_read and self.app.settings.runeshape_read
@@ -393,6 +401,9 @@ class SetupWindow(QWidget):
         self.runeshape_problem.setVisible(bool(self.runeshape_problem.text()))
 
     def _apply_screen(self) -> None:
+        from ..screen import capture
+        if not capture.SUPPORTED:
+            return
         s = self.app.settings
         if self.ritual_read.isChecked() != s.ritual_read:
             self._change(lambda: self.app.set_ritual_read(self.ritual_read.isChecked()))

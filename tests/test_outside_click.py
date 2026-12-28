@@ -5,6 +5,7 @@ import ctypes
 import unittest
 from ctypes import wintypes
 from pathlib import Path
+from unittest import mock
 
 import tests  # noqa: F401  (adds src/ to sys.path)
 from windhover.ui import outside_click
@@ -158,6 +159,42 @@ class OutsideClickTests(unittest.TestCase):
             outside_click._user32 = original
 
 
+class MacPressTests(unittest.TestCase):
+    """macOS (macos_mouse.PressMonitor instead of raw input): each reported press is outside
+    all of our windows, so the target and its peers close, and a window under it stays."""
+
+    def setUp(self):
+        outside_click._open.clear()
+        self.addCleanup(outside_click._open.clear)
+        self.monitor = mock.Mock(**{"start.return_value": True})
+        patch = mock.patch.object(outside_click, "_monitor", self.monitor)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.closed = []
+
+    def window(self, name, group=None):
+        clicks = OutsideClicks(group)
+        clicks.on_outside = clicks.on_press = lambda: self.closed.append(name)
+        self.assertTrue(clicks.start(len(outside_click._open) + 1))
+        return clicks
+
+    def test_the_target_and_its_peers_close(self):
+        self.window("exchange")
+        self.window("price", "item windows")
+        self.window("compare", "item windows")
+        outside_click._pressed_in_another_app()
+        self.assertEqual(sorted(self.closed), ["compare", "price"])
+
+    def test_watched_only_while_a_window_is_open(self):
+        price, picker = self.window("price"), self.window("picker")
+        picker.stop()
+        self.monitor.stop.assert_not_called()
+        price.stop()
+        self.monitor.stop.assert_called_once_with()
+        outside_click._pressed_in_another_app()             # one still on its way
+        self.assertEqual(self.closed, [])
+
+
 class OutsideClickRulesTests(unittest.TestCase):
     """CLAUDE.md section 1: mouse only, nothing stored or sent, no hook."""
     tree = ast.parse(SOURCE.read_text(encoding="utf-8"))
@@ -184,7 +221,7 @@ class OutsideClickRulesTests(unittest.TestCase):
                 imports |= {a.name.split(".")[0] for a in node.names}
             elif isinstance(node, ast.ImportFrom):
                 imports.add((node.module or "").split(".")[0])
-        self.assertEqual(imports, {"ctypes", "sys"})
+        self.assertEqual(imports, {"ctypes", "sys", "macos_mouse"})
         names = self.code_names()
         user32 = {n.attr for n in ast.walk(self.tree) if isinstance(n, ast.Attribute)
                   and isinstance(n.value, ast.Name) and n.value.id == "_user32"}

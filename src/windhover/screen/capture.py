@@ -17,6 +17,9 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 
+SUPPORTED = sys.platform != "darwin"
+"""False on macOS: the calls above are Windows', and a picture would need the Screen Recording
+permission. Then the price key never comes here, whatever the settings say."""
 NOT_IN_FRONT = "Path of Exile 2 isn't the window in front."
 TOO_SMALL = "The game window is too small to read."
 BLACK = ("Couldn't read the game's picture: it came back black (exclusive fullscreen isn't "

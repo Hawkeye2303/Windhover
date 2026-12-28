@@ -32,6 +32,12 @@ a network API (GGG rewords them from time to time):
   reacts to and swallows only this tool's own key combinations. Every other key passes
   through at once and untouched; no key is stored, logged or sent anywhere. The tool's own
   injected keys never trigger its hotkeys.
+- **On macOS** the same rules hold with macOS' own calls (`src/windhover/hotkeys/macos.py`): a
+  command or a copy is one run of `CGEventPost` events (`CGEventPostToPid`, to the game's process
+  alone, when the player allowed only chosen apps), sent only from a hotkey press and only with
+  the permission the player gave. There is no keyboard hook and no event tap:
+  the hotkeys are registered with macOS (`RegisterEventHotKey`), only while the game is in
+  front, and no other key is ever seen. The game is recognised by its bundle id.
 
 ## Reading data
 
@@ -73,6 +79,8 @@ a network API (GGG rewords them from time to time):
   keys are only used to tell a new press from a key that is already held. Which key it was is
   never shown, stored or logged. Every press reaches the game as always, and nothing seen
   causes any input.
+- **Clicks outside a small window (macOS):** while one is open, macOS reports left presses in
+  other apps (`NSEvent`'s global monitor, `src/windhover/ui/macos_mouse.py`), only to close it.
 - The player can see what is read and why: the in-app page "What this tool reads"
   (`src/windhover/ui/pages/reads.py`) lists everything the tool reads, sends and writes.
 
@@ -178,8 +186,8 @@ format.
   opening and search glow, which run only while they play, are the documented exceptions in
   the code; Reduce motion turns every theme animation off).
 - Outside its own folders, it writes only what the player asks for: one `HKCU` Run value for
-  "Start with Windows", and the browser's native-messaging registration on "Install" for the
-  extension. The uninstaller removes every registry entry the tool writes.
+  "Start with Windows" (macOS: one file in `~/Library/LaunchAgents`), and the browser's
+  native-messaging registration on "Install" for the extension. The uninstaller removes every registry entry the tool writes.
 
 ## If the tool is shared
 
