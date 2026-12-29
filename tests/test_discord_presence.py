@@ -4,11 +4,14 @@ on changes, clearing (off, quit, the game closed) and Discord missing. No test r
 real Discord: tests/__init__.py points the pipe name at a prefix nobody serves."""
 import itertools
 import json
+import os
 import struct
 import sys
 import threading
 import unittest
 from datetime import datetime
+from pathlib import Path
+from unittest import mock
 
 import tests  # noqa: F401  (adds src/ to sys.path)
 from tests import system_fakes
@@ -742,6 +745,62 @@ class RealPipeTests(unittest.TestCase):
         finally:
             _winapi.CloseHandle(server)
         self.assertEqual(got["activities"], [{"details": "Level 94 Spirit Walker"}])
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "Linux' sockets")
+class RealSocketTests(unittest.TestCase):
+    """Linux' part against sockets served by this test (never the real Discord's)."""
+
+    def setUp(self):
+        import tempfile
+        from windhover.system.linux import discord
+        self.part = discord
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        environ = mock.patch.dict("os.environ", XDG_RUNTIME_DIR=folder.name)
+        environ.start()
+        self.addCleanup(environ.stop)
+
+    def serve(self, name, listen=True):
+        import socket
+        path = self.folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(server.close)
+        server.bind(str(path))
+        if listen:
+            server.listen(1)
+        return server
+
+    def test_speaks_the_protocol_with_the_first_that_answers(self):
+        self.serve("discord-ipc-0", listen=False)   # left over from a Discord that crashed
+        server = self.serve("app/com.discordapp.Discord/discord-ipc-1")
+        fake = FakeDiscord()
+
+        def answer():
+            client, _ = server.accept()
+            with client, client.makefile("rb") as stream:
+                for _ in range(2):   # the hello and one SET_ACTIVITY
+                    head = stream.read(8)
+                    fake.write(head + stream.read(struct.unpack("<II", head)[1]))
+                    client.sendall(fake.read(65536))
+                self.end = stream.read()
+        thread = threading.Thread(target=answer, daemon=True)
+        thread.start()
+        stream = self.part.open_pipe()
+        self.assertIsNotNone(stream)
+        Connection(stream, "42", pid=3).set_activity({"details": "Level 94 Spirit Walker"})
+        stream.close()
+        thread.join(5)
+        self.assertEqual(self.end, b"")   # closed for Discord too, which clears the presence
+        self.assertEqual(fake.activities(), [{"details": "Level 94 Spirit Walker"}])
+
+    def test_nothing_there(self):
+        self.assertIsNone(self.part.open_pipe())
+        with mock.patch.dict("os.environ"):
+            del os.environ["XDG_RUNTIME_DIR"]
+            self.assertIsNone(self.part.open_pipe())
 
 
 if __name__ == "__main__":

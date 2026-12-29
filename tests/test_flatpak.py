@@ -32,11 +32,11 @@ class FlatpakTests(unittest.TestCase):
             self.assertEqual(version, windows[name], name)
 
     def test_other_folders_are_only_read(self):
-        """All but the one for "Start at login"."""
+        """All but the one for "Start at login" and the ones Discord makes its socket in."""
         folders = re.findall(r"^  - --filesystem=(\S+)", read(f"{ID}.yml"), re.M)
         self.assertGreater(len(folders), 1)
         for folder in folders:
-            if folder != "xdg-config/autostart:create":
+            if folder != "xdg-config/autostart:create" and not folder.startswith("xdg-run/app/com.discordapp."):
                 self.assertTrue(folder.endswith(":ro"), folder)
                 self.assertNotIn(folder.removesuffix(":ro"), ("home", "host", "~", "/"))
 
