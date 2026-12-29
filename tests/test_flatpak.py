@@ -5,6 +5,8 @@ import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import tests  # noqa: F401  (adds src/ to sys.path)
+
 ROOT = Path(__file__).resolve().parents[1]
 FOLDER = ROOT / "packaging" / "flatpak"
 ID = next(FOLDER.glob("*.yml")).stem
@@ -30,6 +32,22 @@ class FlatpakTests(unittest.TestCase):
         self.assertEqual(set(ours), {"pyside6_essentials", "shiboken6", "truststore"})
         for name, version in ours.items():
             self.assertEqual(version, windows[name], name)
+
+    def test_the_files_beside_the_tests_that_the_app_reads(self):
+        """The item copies and the trade texts lie where the regex builder looks (as in
+        packaging/windhover.spec), and nothing else of tests/."""
+        from windhover.config.paths import BUNDLE_ROOT
+        from windhover.regex_builder import make_data
+        recipe = read(f"{ID}.yml")
+        copied = re.findall(r"^      - cp (?:-r )?(tests/\S+) /app/share/windhover/(\S+)$", recipe, re.M)
+        self.assertEqual({(Path(to) / Path(name).name).as_posix() for name, to in copied},
+                         {path.relative_to(BUNDLE_ROOT).as_posix()
+                          for path in (make_data.ITEM_COPIES, make_data.SNAPSHOT)})
+        for name, _to in copied:
+            self.assertTrue((ROOT / name).exists(), name)
+            self.assertIn(f'"{name.split("/")[-1]}"', (ROOT / "packaging/windhover.spec")
+                          .read_text(encoding="utf-8"))
+        self.assertNotIn("tests", re.search(r"skip: \[(.*)\]", recipe).group(1).split(", "))
 
     def test_other_folders_are_only_read(self):
         """All but the one for "Start at login"."""

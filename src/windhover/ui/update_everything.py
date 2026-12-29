@@ -5,6 +5,8 @@ Owned by the app, so it goes on while its page or the setup is closed. Each part
 update as its own button's (`UpdateTask`s of the app): this only starts the next one when one
 has ended. A part that fails doesn't stop the others; Cancel stops at once, and what had arrived
 whole before it stays. Quitting ends it with the running part.
+
+"Update regex data" isn't one of them: it takes minutes (regex_update.py).
 """
 from __future__ import annotations
 
@@ -58,7 +60,8 @@ class UpdateEverything(QObject):
         """Why it couldn't start, or None."""
         if self.running or any(getattr(self.app, task).running for _, task, *_ in self.parts):
             return "An update is already running."
-        problem = self.app._contact_problem() or self.app.trade_busy_reason()
+        problem = (self.app.regex_download_reason() or self.app._contact_problem()
+                   or self.app.trade_busy_reason())
         if problem:
             return problem
         self.at, self.results, self.ok, self._cancelled = 0, [], None, False

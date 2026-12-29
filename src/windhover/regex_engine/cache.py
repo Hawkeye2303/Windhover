@@ -9,7 +9,7 @@ the other text a search meets (0.32 s per kind). The rows themselves took about 
 
 What a kind's `_snippets` finds depends only on the data files and the engine's code, so
 it is written once to `userdata/cache/regex_engine/<kind>.json` with a key: a hash of
-every input (the engine's .py files, data/regex*.json, data/regex_own/, and the item
+every input (the engine's .py files, data/regex*.json, the regex data in use, and the item
 copies and trade texts beside the tests that `lines.outside_templates` reads). A changed
 file gives another key and the pieces are worked out again (and written again); an
 unreadable or foreign file is ignored and replaced. Nothing else is written; no network.
@@ -26,6 +26,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Callable
 
+from .. import regex_data
 from ..config.paths import DATA_DIR, FROZEN, USERDATA_DIR
 
 ENV = "WINDHOVER_ENGINE_CACHE"
@@ -45,7 +46,7 @@ def inputs() -> list[Path]:
     engine = Path(__file__).resolve().parent
     files = sorted(engine.glob("*.py"))
     files += sorted(DATA_DIR.glob("regex*.json"))
-    own = DATA_DIR / "regex_own"
+    own = regex_data.folder()
     files += sorted(p for p in own.rglob("*") if p.is_file()) if own.is_dir() else []
     fixtures = DATA_DIR.parent / "tests" / "fixtures"
     items = fixtures / "items"
@@ -55,10 +56,14 @@ def inputs() -> list[Path]:
     return files
 
 
-@lru_cache(maxsize=1)
 def key() -> str:
-    """A hash of every input's path and bytes (once per run: they don't change while the
-    app runs; the cache is per process)."""
+    """A hash of every input's path and bytes (once per run and set of regex data: they don't
+    change while the app runs; the cache is per process)."""
+    return _key(regex_data.folder(), regex_data.missing())
+
+
+@lru_cache(maxsize=2)
+def _key(_folder: Path, _missing: bool) -> str:
     digest = hashlib.sha256(f"format {FORMAT}".encode())
     if FROZEN:   # the installed exe has no engine .py files to hash: its version stands in
         from .. import APP_VERSION

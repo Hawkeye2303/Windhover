@@ -85,7 +85,7 @@ can't be typed safely but there is a safe way of its own, the backend has a `sen
 |---|---|---|---|---|---|
 | `keys`: game window | Is the game open, and is it in front? | Works | Works | Works | Easy: `_NET_ACTIVE_WINDOW` and the window's class |
 | `keys`: hotkeys | A few keys, only while the game is in front | Works | Works, but not loot mode's key | Works, but not loot mode's key | Medium: `XGrabKey` |
-| `keys`: sending | One item copy or one chat command | Works | Works | Works for the item copy; `/hideout` is pasted: untested | Hard: see "Open points" |
+| `keys`: sending | One item copy or one chat command | Works | Works | Works (`/hideout` is pasted) | Hard: see "Open points" |
 | `keys`: any press | Closes the prices drawn over the game | Works | Missing | Works | Medium: XInput2, only while prices show |
 | `keyboard_helper` | Keeps our keys from the game where registering them doesn't | Works | Not needed | Not needed | None if `XGrabKey` is enough |
 | `clipboard` | One read after a copy, one write on a click | Works | Works | Works | Medium: X11 has no change counter |
@@ -175,8 +175,8 @@ macOS. Nothing was changed here, because only someone with a Mac can test it:
 Linux:
 
 7. **Sending keys:** `XTEST` sends to whichever window has the keyboard, so that is checked right
-   before; the game under Proton ignores `XSendEvent`. **`/hideout` is pasted, and nobody has tried it in
-   the game yet** (`system/linux/paste.py`). Typed letters arrive as key presses, so if the chat didn't
+   before; the game under Proton ignores `XSendEvent`. **`/hideout` is pasted; it has been tried in the
+   game and works** (`system/linux/paste.py`). Typed letters arrive as key presses, so if the chat didn't
    open, one press could do several things in the game; typed text is never sent. The steps: `/hideout`
    on the clipboard; wait until Wine has asked for its formats; Enter and Ctrl+V; wait until the same Wine
    window asks for the text; the last Enter; empty the clipboard. If a step doesn't come in time, or the

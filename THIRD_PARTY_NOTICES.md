@@ -24,8 +24,11 @@ It includes or uses the following.
   generated data files "are owned by Grinding Gear Games and shall not be used or published
   without being in accordance with their terms of use". So the downloaded files are never
   committed (`data_raw/`, git-ignored); none of RePoE-fork's code is used.
-- The app never contacts RePoE-fork for this data: only the tool's `--download`, run by
-  hand, which lists the addresses and asks first. Research: `docs/research/own-regex-data.md`.
+- RePoE-fork is contacted for this data only by the tool's `--download`, run by hand, which
+  lists the addresses and asks first, and in the app by a click on Settings → Game data →
+  "Update regex data", which builds the same files on the player's own PC, in the player's own
+  data folder, and deletes the downloads. Research: `docs/research/own-regex-data.md`.
+- The Linux Flatpak carries none of these files; the button makes them there.
 - The Regex builders (our own engine, `src/windhover/regex_engine/`) read only this data.
 
 ## Cyberpunk's font and colours

@@ -8,8 +8,13 @@
   ],
   "repoe": {
     "base_url": "https://repoe-fork.github.io/poe2/",
+    "source": "RePoE-fork PoE2 export (https://repoe-fork.github.io/poe2/, https://github.com/repoe-fork/repoe)",
     "files": ["mods.min.json", "mods_by_base.min.json", "base_items.min.json"],
     "pause_seconds": 2
+  },
+  "least": {
+    "_why": "Update regex data (regex_builder/worker.py) refuses files with fewer than this, about half of 1.0's: then the export is broken or written differently.",
+    "waystone": 15, "tablet": 40, "relic": 15, "item_classes": 25, "item_mods": 1500, "base_types": 1000
   },
   "waystone": {
     "class": "Waystones",

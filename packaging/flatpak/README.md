@@ -19,8 +19,8 @@ tools/linux/build_flatpak.sh
 ```
 
 The first line makes the game data ([README](../../README.md#building-from-source)). It is optional: without
-it the regex builders and Find upgrades only say that their data is missing. Run the second one again
-after an update of the repository.
+it you make the regex data in the app instead (below). Run the second one again after an update of the
+repository.
 
 ## Install the download
 
@@ -30,8 +30,10 @@ after an update of the repository.
 flatpak install --user Windhover-linux-x86_64.flatpak
 ```
 
-A newer file installs over the older one, by hand, and your data stays: it doesn't update itself. The
-regex builders and Find upgrades have no data in this file.
+A newer file installs over the older one, by hand, and your data stays: it doesn't update itself.
+
+The regex builders and Find upgrades have no data in this file. Make it once in the app: Settings > Game
+data > **Update regex data** (about 17 MB to download, then about 10 minutes in the background).
 
 ## Using it
 

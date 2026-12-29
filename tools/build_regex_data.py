@@ -10,7 +10,9 @@
 Reads data_raw/repoe-poe2/ (git-ignored: RePoE's data belongs to Grinding Gear Games and is
 never committed), the trade site's texts (userdata/trade_data/ when downloaded with Settings ->
 Update trade data, else the committed snapshot), data/regex_check.json and the item copies
-(tests/fixtures/items/, samples/items/ when present). The same input gives the same output.
+(tests/fixtures/items/, samples/items/ when present). The same input gives the same output. The
+building itself is src/windhover/regex_builder/make_data.py, which the app's "Update regex data"
+(Settings -> Game data) uses too, for a player's own copy.
 
 --download is the only network use: the three files of data/regex_generate.json "repoe" and
 the export's index page (for its version), from repoe-fork.github.io, one request every 2 s,
@@ -19,9 +21,7 @@ question). Then run the tests: tests.test_regex_own, tests.test_regex_collisions
 """
 import argparse
 import datetime
-import json
 import os
-import re
 import sys
 import time
 import urllib.request
@@ -31,33 +31,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from windhover import APP_NAME, APP_VERSION  # noqa: E402
-from windhover.regex_builder import collisions as C  # noqa: E402
 from windhover.regex_builder import generator as G  # noqa: E402
+from windhover.regex_builder import make_data as M  # noqa: E402
 
 RAW_DIR = ROOT / "data_raw" / "repoe-poe2"
 TRADE_DIR = ROOT / "userdata" / "trade_data"
-SNAPSHOT = ROOT / "tests" / "fixtures" / "regex" / "trade_texts.json"
-SOURCE_INFO = "SOURCE.json"
-
-
-def trade_texts(trade_dir: Path = TRADE_DIR) -> tuple[list[str], list[str], str]:
-    """(stat texts, item names, where from), as tools/check_regex_collisions.py reads them.
-    trade_dir: the downloaded trade lists (tools/launch_refresh.py passes its staged ones)."""
-    stats, items = trade_dir / "stats.json", trade_dir / "items.json"
-    if stats.exists() and items.exists():
-        return (C.stat_texts(json.loads(stats.read_text(encoding="utf-8"))),
-                C.item_names(json.loads(items.read_text(encoding="utf-8"))),
-                "userdata/trade_data")
-    snap = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
-    return snap["stats"], snap["names"], "tests/fixtures/regex/trade_texts.json"
-
-
-def sample_files(extra: Path | None) -> list[Path]:
-    files = sorted((ROOT / "tests" / "fixtures" / "items").rglob("*.txt"))
-    folder = extra if extra is not None else ROOT / "samples" / "items"
-    if folder.exists():
-        files += sorted(folder.rglob("*.txt"))
-    return files
 
 
 def download(raw_dir: Path, config: dict, assume_yes: bool, contact: str) -> int:
@@ -74,7 +52,7 @@ def download(raw_dir: Path, config: dict, assume_yes: bool, contact: str) -> int
         print("Nothing downloaded.")
         return 1
     raw_dir.mkdir(parents=True, exist_ok=True)
-    info = {"from": base, "downloaded": datetime.date.today().isoformat(), "files": {}}
+    info = {"downloaded": datetime.date.today().isoformat(), "files": {}}
     pause = max(2.0, float(repoe.get("pause_seconds", 2)))
     for n, url in enumerate([base] + urls):
         if n:
@@ -84,48 +62,23 @@ def download(raw_dir: Path, config: dict, assume_yes: bool, contact: str) -> int
             body = response.read()
             modified = response.headers.get("Last-Modified", "")
         if url == base:
-            title = re.search(rb"<title>([^<]*)</title>", body)
-            version = re.search(r"version ([\w.]+)", title.group(1).decode("utf-8", "replace")) \
-                if title else None
-            info["repoe_version"] = version.group(1) if version else "unknown"
+            info["repoe_version"] = M.index_version(body)
             print(f"  index: version {info['repoe_version']}")
             continue
         name = url.rsplit("/", 1)[1]
         (raw_dir / name).write_bytes(body)
         info["files"][name] = {"bytes": len(body), "last_modified": modified}
         print(f"  {name}: {len(body):,} bytes, {modified}")
-    (raw_dir / SOURCE_INFO).write_text(json.dumps(info, indent=1) + "\n", encoding="utf-8")
+    M.write_source_info(raw_dir, base, info["downloaded"], info["repoe_version"], info["files"])
     return 0
 
 
 def build(raw_dir: Path, samples: Path | None, quiet: bool = False,
           workers: int = 1, trade_dir: Path = TRADE_DIR) -> dict[str, str]:
-    config = G.load_config()
-    raw = G.Raw.load(raw_dir)
-    stats, names, origin = trade_texts(trade_dir)
-    files = sample_files(samples)
-    base = C.build_corpus(stat_text_list=stats, names=names, sample_files=files)
-    try:
-        info = json.loads((raw_dir / SOURCE_INFO).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        info = {}
-    source = {
-        "_comment": [
-            "Our own regex data (CLAUDE.md section 4e, docs/regex.md 'Own regex data'), written",
-            "by tools/build_regex_data.py from RePoE-fork's PoE2 export. The regexes are ours;",
-            "the mod texts and names are game text and belong to Grinding Gear Games. Rebuild",
-            "after a patch: --download, then the tool, then the tests."],
-        "source": "RePoE-fork PoE2 export (https://repoe-fork.github.io/poe2/, "
-                  "https://github.com/repoe-fork/repoe)",
-        "repoe_version": info.get("repoe_version", "unknown"),
-        "repoe_last_modified": (info.get("files", {}).get("mods.min.json", {})
-                                .get("last_modified", "unknown")),
-        "inputs": raw.checksums,
-        "corpus": {"trade_texts": origin, "item_copies": len(files)},
-    }
-    log = (lambda text: None) if quiet else print
-    built = G.build(raw, config, base, log=log, workers=workers)
-    return G.outputs(built, source)
+    """samples: a folder of item copies (default samples/items when present); trade_dir: the
+    downloaded trade lists (tools/launch_refresh.py passes its staged ones)."""
+    return M.build(raw_dir, samples if samples is not None else ROOT / "samples" / "items",
+                   trade_dir, workers=workers, log=(lambda text: None) if quiet else print)
 
 
 def main() -> int:
@@ -159,9 +112,7 @@ def main() -> int:
                   or (args.out / name).read_text(encoding="utf-8") != text]
         print("Same as committed." if not differ else f"Differ: {', '.join(differ)}")
         return 1 if differ else 0
-    args.out.mkdir(parents=True, exist_ok=True)
-    for name, text in texts.items():
-        (args.out / name).write_text(text, encoding="utf-8", newline="\n")
+    M.write(texts, args.out)
     print(f"Wrote {len(texts)} files to {args.out} in {time.time() - started:.0f} s")
     return 0
 

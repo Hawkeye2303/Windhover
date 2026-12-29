@@ -61,7 +61,7 @@ class QuitWaitTests(UiTestCase):
             took = time.monotonic() - t
         self.assertLess(took, 2.0)                     # 0.5 s for both, not 20 s each
         self.assertEqual(order[0], "store closed")     # saved before anything is waited for
-        self.assertEqual(order.count("wait"), 4)       # the app's jobs and the three Update tasks
+        self.assertEqual(order.count("wait"), 5)       # the app's jobs and the four Update tasks
         self.assertEqual(app.jobs_left_running, 2)
         with self.assertRaises(sqlite3.ProgrammingError):
             app.store.db.execute("SELECT 1")

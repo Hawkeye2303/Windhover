@@ -19,7 +19,7 @@ from functools import lru_cache
 
 from ..config.paths import DATA_DIR
 
-from .common import UNSCALABLE, Template, data, facts, line_key, loose_key
+from .common import UNSCALABLE, Template, data, facts, line_key, loose_key, own
 
 SPECIAL = set("\\.^$*+?{}[]()|")
 PIECE_CHARS = re.compile(r"[a-z ,'%:\-]")
@@ -236,11 +236,11 @@ def outside_templates() -> tuple[tuple[str, ...], tuple[str, ...]]:
     disk: every line and name RePoE lists for these item kinds (data/regex_own/lines.json),
     the property, class, rarity and header lines of data/regex_check.json and the trade
     site's stat texts and names (trade_texts), and the lines of real item copies."""
-    lines = data("regex_own/lines.json")
+    mods = own("lines.json")
     check = data("regex_check.json")
-    templates = list(lines["lines"])
+    templates = list(mods["lines"])
     templates += [t.replace("#", "(10-12)") for t in check.get("property_lines", [])]
-    singles = list(lines["names"])
+    singles = list(mods["names"])
     singles += [f"Rarity: {r}" for r in check.get("rarities", [])]
     singles += [f"Item Class: {c}" for c in check.get("item_classes", [])]
     trade = trade_texts()
@@ -367,7 +367,7 @@ class NameGuard:
 
 @lru_cache(maxsize=1)
 def name_guard() -> NameGuard:
-    return NameGuard(data("regex_own/lines.json")["names"])
+    return NameGuard(own("lines.json")["names"])
 
 
 @lru_cache(maxsize=1)

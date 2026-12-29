@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass
 from functools import lru_cache
 
+from .. import regex_data
 from ..config.paths import DATA_DIR
 
 UNSCALABLE = " — Unscalable Value"
@@ -34,9 +35,15 @@ def facts() -> dict:
     return data("regex_item_text.json")
 
 
+@lru_cache(maxsize=None)
+def _own(path: str):
+    with open(path, encoding="utf-8") as file:
+        return json.load(file)
+
+
 def own(name: str):
-    """One of our mod data files (data/regex_own/)."""
-    return data("regex_own/" + name)
+    """One of our mod data files (read once): the set regex_data.py chose."""
+    return _own(str(regex_data.path(name)))
 
 
 def search_limit() -> int:

@@ -275,6 +275,10 @@ class OverlayApp:
         self.names_task = UpdateTask()       # Settings → Update item names (only on a click)
         self.trade_data_task = UpdateTask()  # Settings → Update trade data (only on a click)
         self.item_data_task = UpdateTask()   # Settings → Update item data (only on a click)
+        self.regex_data_task = UpdateTask()  # Settings → Update regex data (only on a click)
+        self._regex_data_update = None       # the last one; its pace is the app's
+        self._regex_data_pace = None
+        self._regex_data_transport = None    # tests: a fake one
         self._item_data = None               # the Ritual window's fingerprints, on first use
         self._item_data_transport = None     # tests: a fake one
         self._item_data_asks = False         # its request to the trade site is still to come
@@ -436,7 +440,9 @@ class OverlayApp:
         # Every job is cancelled (it stops at its next step) and its handler dropped: it
         # never runs again, nothing more is written by it, no new job starts.
         self.threads.close()
-        for task in (self.names_task, self.trade_data_task, self.item_data_task):
+        tasks = (self.names_task, self.trade_data_task, self.item_data_task,
+                 self.regex_data_task)
+        for task in tasks:
             task.close()
         # Saved before any wait (v1.0.0.8, review T-2): no worker thread can write the
         # database (its connection belongs to this thread) or the settings, and no handler
@@ -451,7 +457,7 @@ class OverlayApp:
         # after that ends with the process (main()).
         until = time.monotonic() + QUIT_WAIT_S
         left = self.threads.wait_closed(until)
-        for task in (self.names_task, self.trade_data_task, self.item_data_task):
+        for task in tasks:
             left += task.wait_closed(until)
         self.jobs_left_running = getattr(self, "jobs_left_running", 0) + len(left)
         self._pob_job = self._search_job = self._icon_job = None
@@ -3649,7 +3655,7 @@ class OverlayApp:
         on a worker thread. Returns why it couldn't start, or None."""
         if self.names_task.running:
             return "The item names update is already running."
-        problem = self._contact_problem()
+        problem = self.regex_download_reason() or self._contact_problem()
         if problem:
             return problem
         from ..pricing.names_update import NameUpdate, load_names_file, names_transport
@@ -3685,7 +3691,7 @@ class OverlayApp:
             return screen.missing()
         if self.item_data_task.running:
             return "The item data update is already running."
-        busy = self.trade_busy_reason()
+        busy = self.regex_download_reason() or self.trade_busy_reason()
         if busy:
             return busy
         problem = self._contact_problem()
@@ -3734,6 +3740,58 @@ class OverlayApp:
             return f"The new items couldn't be removed: {exc}"
         self.item_data_task.forget()   # "13 new …" isn't true any more
         return ""
+
+    # Update regex data (docs/regex.md "The player's own regex data")
+
+    def regex_download_reason(self) -> str:
+        """Why nothing else may ask RePoE-fork right now, or ""."""
+        update = self._regex_data_update
+        if self.regex_data_task.running and update is not None and not update.building:
+            return "The regex data is being downloaded. Try again in a minute."
+        return ""
+
+    def start_regex_data_update(self) -> str | None:
+        """RePoE-fork's export, then the building in a helper process (regex_update.py), on a
+        worker thread. Needs no contact: nothing is asked of GGG. Returns why it couldn't start,
+        or None."""
+        if self.regex_data_task.running:
+            return "The regex data update is already running."
+        if (self.names_task.running or self.item_data_task.running
+                or self.update_everything.running):
+            return "Another update is running. Try again when it has ended."
+        from .. import regex_data, regex_update
+        from ..pricing.names_update import regex_data_transport
+        if self._regex_data_pace is None:
+            self._regex_data_pace = regex_update.limiter()
+        self._regex_data_update = update = regex_update.RegexDataUpdate(
+            regex_data.DATA, self._regex_data_transport or regex_data_transport(),
+            self._regex_data_pace, trade_dir=self.trade_data_dir,
+            copies=self.samples_dir / "items")
+        self.regex_data_task.start(lambda report, cancelled: update.run(report, cancelled),
+                                   self._regex_data_done, "Starting…")
+        return None
+
+    def _regex_data_done(self, job) -> tuple[bool, str]:
+        from .. import regex_data
+        from ..pricing.names_update import UpdateCancelled
+        kept = ("There is still no regex data." if regex_data.missing()
+                else "The regex data wasn't changed.")
+        if isinstance(job.error, UpdateCancelled):
+            return False, f"Cancelled. {kept}"
+        if job.error is not None:
+            return False, f"The update failed: {job.error}. {kept}"
+        if job.result.made is None:
+            return True, "You already have the newest regex data."
+        return True, "The new regex data is ready."
+
+    def show_regex_data_setting(self) -> None:
+        """The main window at Settings → Game data, Update regex data in view: where the Regex
+        page and Find upgrades lead while there is no regex data."""
+        from .pages.settings import GAME_DATA
+        window = self.main_window
+        window.show_page("Settings")
+        window.settings_page.show_section(GAME_DATA)
+        window.settings_page.show_regex_data()
 
     def _user_agent(self) -> str:
         from ..pricing.http import user_agent

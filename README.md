@@ -205,7 +205,7 @@ it. The details: [docs/rules.md](docs/rules.md).
 - **Price checks use the trade site's own search**, the way your browser does. It isn't an official, documented API. Windhover searches only when you press the price key or click, follows the limits the site sends in its answers and sends no login cookie.
 - **Discord only with its option on** (Settings → Discord; off by default): your character's level and class, the area's name and level, your play time and, if you choose, your maps this session, all from the game's log, sent only to the Discord app on your PC through its local connection, never over the internet. Cleared when the game or Windhover closes.
 - **Everything stays on your PC.** No account, no login, no telemetry.
-- **The sites it asks:** GGG's trade site and exchange data (`www.pathofexile.com`, `web.poecdn.com`) for prices; `poe.ninja` for the prices of uniques, at most once an hour and only when you price a Ritual window; the community wiki (`www.poe2wiki.net`) and RePoE-fork (`repoe-fork.github.io`) for item names, pictures and new items, when you click an update or picture button or price an unidentified unique; GitHub for Windhover's own updates. They get the app's name, its version and a contact, never anything about your items beyond the search itself. GGG gets the contact set in Settings, every other site the project's page.
+- **The sites it asks:** GGG's trade site and exchange data (`www.pathofexile.com`, `web.poecdn.com`) for prices; `poe.ninja` for the prices of uniques, at most once an hour and only when you price a Ritual window; the community wiki (`www.poe2wiki.net`) and RePoE-fork (`repoe-fork.github.io`) for item names, pictures, new items and the regex data, when you click an update or picture button or price an unidentified unique; GitHub for Windhover's own updates. They get the app's name, its version and a contact, never anything about your items beyond the search itself. GGG gets the contact set in Settings, every other site the project's page.
 
 The in-app page "What this tool reads" lists everything it reads, sends and writes, and
 when. Its text is in [src/windhover/ui/pages/reads.py](src/windhover/ui/pages/reads.py).
@@ -334,8 +334,10 @@ run:
 flatpak install --user Windhover-linux-x86_64.flatpak
 ```
 
-The regex builders and Find upgrades have no data in this download. It doesn't update itself:
-install a newer version by hand, the same way, over the old one. Your data stays.
+The regex builders and Find upgrades have no data in this download. Make it once in the app: Settings →
+Game data → **Update regex data** downloads about 17 MB and works for about 10 minutes in the background.
+The download doesn't update itself: install a newer version by hand, the same way, over the old one. Your
+data stays.
 
 **Or build it yourself**, from this repository:
 

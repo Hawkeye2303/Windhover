@@ -8,7 +8,7 @@
 #   tools/linux/build_flatpak.sh --bundle Windhover.flatpak [--with-game-data]
 #       One file for others, and its .sha256 beside it; nothing is installed. It is made from the last commit's files
 #       only, so nothing else in this folder gets in. The game's texts aren't in git: without
-#       --with-game-data the regex builders and Find upgrades say that their data is missing.
+#       --with-game-data the player makes the regex data in the app (Settings > Game data).
 #
 # Needs flatpak with Flathub added for this user, and flatpak-builder (or its Flatpak,
 # org.flatpak.Builder). The runtime comes from Flathub by itself.

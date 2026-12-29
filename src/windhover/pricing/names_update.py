@@ -108,6 +108,11 @@ def item_data_transport() -> UrllibTransport:
     return UrllibTransport(NAMES_TIMEOUT, PICTURE_HOSTS, ITEM_DATA_BYTES)
 
 
+def regex_data_transport() -> UrllibTransport:
+    """The only transport of "Update regex data" (regex_update.py): RePoE-fork's export."""
+    return UrllibTransport(NAMES_TIMEOUT, PICTURE_HOSTS, 1_000_000)   # its index page
+
+
 def picture_url(art_path: object) -> str:
     """RePoE's picture for an art path ('Art/2DItems/…/X.dds' -> its .png), or ''."""
     if not isinstance(art_path, str) or not ART_PATH.fullmatch(art_path) or ".." in art_path:

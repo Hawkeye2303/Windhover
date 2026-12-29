@@ -8,7 +8,7 @@ aren't saved stay in their fields when you switch section or page: their section
 """
 from dataclasses import replace
 
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QFontMetricsF, QKeySequence
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
@@ -53,6 +53,12 @@ TEXT_WIDTH = 880
 GAME_DATA_HINT = ("Press this after a game patch or when a league starts. It takes about a minute, "
                   "and nothing is downloaded until you click. \"What this tool reads\" lists the "
                   "websites.")
+NOT_REGEX = ("Update everything leaves out the regex data at the end of this page, because that "
+             "one takes minutes.")
+REGEX_DATA_HINT = (
+    "The mods the Regex page and Find upgrades know. Update it when a game patch changed mods. "
+    "The mod list is about 17 MB; building the regexes from it takes about 10 minutes, longer "
+    "on a slow PC. It runs in the background at low priority: you can go on playing.")
 WIDE_KEYS = 700
 """From this width the hotkey hints stand beside their fields; below it, under them."""
 NO_LEAGUE_ENTRY = "No league chosen"
@@ -932,7 +938,7 @@ class SettingsPage(QWidget):
         self.names_update = _UpdateRow(
             "Update item names", self.app.names_task, self.app.start_names_update,
             run=everything)
-        s.add(_hint(GAME_DATA_HINT), self.everything_update)
+        s.add(_hint(GAME_DATA_HINT), self.everything_update, _hint(NOT_REGEX))
         s.part("Trade data")
         s.add(_hint("Mods, item types and leagues, for price checks."), self.trade_data_update)
         s.part("Item names")
@@ -962,8 +968,44 @@ class SettingsPage(QWidget):
                     '<a href="https://github.com/repoe-fork/repoe">RePoE-fork</a>; the pictures '
                     "belong to Grinding Gear Games. Prices of uniques: "
                     '<a href="https://poe.ninja">poe.ninja</a>.', rich=True))
+        s.part("Regex data")
+        self.regex_data_update = _UpdateRow(
+            "Update regex data", self.app.regex_data_task, self.app.start_regex_data_update,
+            run=everything)
+        self.regex_data_state = _status()
+        self.app.regex_data_task.changed.connect(self.sync_regex_data)
+        s.add(_hint(REGEX_DATA_HINT), self.regex_data_update, self.regex_data_state,
+              _hint("Mod list: "
+                    '<a href="https://github.com/repoe-fork/repoe">RePoE-fork</a>; the game\'s '
+                    "texts belong to Grinding Gear Games. The files are made on this PC and stay "
+                    "on it.", rich=True))
         self.sync_item_data()
+        self.sync_regex_data()
         s.finish()
+
+    def sync_regex_data(self) -> None:
+        """Which regex data is used, or that there is none."""
+        if self.app.regex_data_task.running:
+            return
+        from ... import regex_data
+        from ...regex_builder import sources
+        shown = regex_data.DATA.shown()
+        if shown is None:
+            _set_status(self.regex_data_state, "There is no regex data yet. The Regex page and "
+                                               "Find upgrades need it.", False)
+            return
+        text = (f"In use: version {sources.version() or 'unknown'} ({sources.data_date()}), "
+                + ("made on this PC." if shown.own else f"came with {APP_NAME}."))
+        if regex_data.DATA.restart_needed():
+            text = f"Restart {APP_NAME} to use the new regex data. {text}"
+        _set_status(self.regex_data_state, text, None)
+
+    def show_regex_data(self) -> None:
+        """Scrolls to "Update regex data"."""
+        section = self.sections[GAME_DATA]
+        QTimer.singleShot(0, self, lambda: section.ensureWidgetVisible(
+            self.regex_data_state, 0, 60))   # once the page is laid out
+        self.regex_data_update.button.setFocus()
 
     def sync_item_data(self) -> None:
         """What can be recognised now, how much of it the button added, and the way back while

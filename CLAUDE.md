@@ -47,7 +47,7 @@ Under `src/windhover/`:
 | `logparser/`, `tracker/`, `live.py` | Reads the game's log, tracks maps and sessions |
 | `items/`, `pricing/` | Copied item text, trade searches, exchange rates, rate limits |
 | `pob/` | Runs the player's own Path of Building in a separate process |
-| `regex_builder/`, `regex_engine/` | The regex builders |
+| `regex_builder/`, `regex_engine/`, `regex_data.py`, `regex_update.py` | The regex builders, which data they read, and "Update regex data" |
 | `storage/`, `config/` | The database, settings, paths |
 | `ui/` | The windows; `ui/app.py` ties everything together, `ui/pages/` has the main window's pages |
 
