@@ -64,13 +64,40 @@ class CyberTokenTests(unittest.TestCase):
             self.assertGreaterEqual(themes.contrast(t.accent, ground), 3.0)
 
 
+@unittest.skipIf(QApplication is None, "PySide6 not installed (use the .venv interpreter)")
+class FontsAsFoundTests(unittest.TestCase):
+    def test_a_test_leaves_no_font_behind(self):
+        """tests/__init__.py: a font a test loaded isn't the next test's only one."""
+        from PySide6.QtGui import QFontDatabase
+        from windhover.ui import themes
+        qt = QApplication.instance() or QApplication([])
+        before = QFontDatabase.families()
+
+        class Loads(unittest.TestCase):
+            def runTest(self):
+                themes.make_font(themes.THEMES["cyberpunk"].fonts["body"])
+                self.assertIn("Chakra Petch", QFontDatabase.families())
+        result = unittest.TestResult()
+        Loads().run(result)
+        self.assertEqual((result.errors, result.failures), ([], []))
+        if not before:
+            self.assertEqual(QFontDatabase.families(), [])
+        self.assertIsNotNone(qt)
+
+
 class CyberWindowTests(UiTestCase):
+    @tests.needs_regex_data
     def test_its_font_moves_nothing_in_the_other_themes(self):
         """1.0.19.5: the regex lists' Range column is as wide as the widest theme's figures;
         Cyberpunk's own font counts only while that theme is on, before and after a switch."""
         import math
         from PySide6.QtGui import QFontMetricsF
         from windhover.ui import themes
+        for key in OTHERS:
+            self.assertEqual([t.key for t in themes.width_themes(themes.THEMES[key])],
+                             list(OTHERS))
+        self.assertEqual([t.key for t in themes.width_themes(themes.THEMES["cyberpunk"])],
+                         [*OTHERS, "cyberpunk"])
         app = self.make_app()
         app.open_main_window()
         app.main_window.show_page("Regex")
@@ -78,21 +105,22 @@ class CyberWindowTests(UiTestCase):
         page.show_view("waystone")
         self.qt.processEvents()
         mods = page.builder.mods
-
-        def widest(keys) -> int:
-            return math.ceil(max(
-                QFontMetricsF(themes.THEMES[k].font("figureSmall")).horizontalAdvance(
-                    r.spec.range_text)
-                for k in keys for r in mods.rows.values() if r.spec.range_text)) + 4
-
-        for key in ("gold", "cyberpunk", "breach", "cyberpunk", "gold"):
+        # measured before Cyberpunk's font is loaded: on the test platform it is then the
+        # only one (tests/__init__.py)
+        ranges = [r.spec.range_text for r in mods.rows.values() if r.spec.range_text]
+        others = math.ceil(max(
+            QFontMetricsF(themes.THEMES[k].font("figureSmall")).horizontalAdvance(x)
+            for k in OTHERS for x in ranges)) + 4
+        self.assertEqual(mods.range_width, others)
+        for key in ("cyberpunk", "gold", "cyberpunk", "gold"):
             app.set_theme("main", key)
             self.qt.processEvents()
-            want = widest(OTHERS + ("cyberpunk",) if key == "cyberpunk" else OTHERS)
             with self.subTest(theme=key):
-                self.assertEqual(mods.range_width, want)
-                self.assertEqual({r.range.width() for r in mods.rows.values()}, {want})
-                self.assertEqual(page.builder.range_head.width(), want)
+                if key == "gold":
+                    self.assertEqual(mods.range_width, others)
+                self.assertEqual({r.range.width() for r in mods.rows.values()},
+                                 {mods.range_width})
+                self.assertEqual(page.builder.range_head.width(), mods.range_width)
 
     def test_the_flicker_plays_once_and_leaves_nothing(self):
         from windhover.ui import cyber
