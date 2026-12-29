@@ -1079,8 +1079,12 @@ class SettingsPage(QWidget):
               _hint("2. <b>Zen</b> only: open <b>about:config</b> and set "
                     "<b>xpinstall.signatures.required</b> to false. From then on Zen takes any add-on "
                     "without Mozilla's signature, not only this one.", rich=True),
+              _hint("Zen from Flathub also needs <b>widget.use-xdg-desktop-portal.native-messaging</b> set "
+                    "to 1, and a restart of Zen: without it no add-on can start its helper, and the buttons "
+                    "say \"Not installed in Windhover\".", rich=True),
               _hint("3. <b>Zen</b>: open <b>about:addons</b>, click the gear, <b>Install Add-on From "
-                    "File</b>, and pick the file.", rich=True),
+                    "File</b>, and pick the file. Its folder may be hidden: in the file window press "
+                    "<b>Ctrl+L</b> and paste the path above.", rich=True),
               _hint("<b>Firefox</b> takes only signed add-ons, and this one isn't signed. It can be "
                     "loaded until Firefox closes: open <b>about:debugging#/runtime/this-firefox</b>, click "
                     "<b>Load Temporary Add-on</b> and pick the file.", rich=True),

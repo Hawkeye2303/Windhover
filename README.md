@@ -393,9 +393,10 @@ it into a folder of its own). Chrome, Edge or Brave loads it from that folder in
 
 **On Linux** Install makes one link per browser instead of the registry values, and Chromium, Firefox
 and Zen work too. For the last two it also makes an add-on file; **Settings → Browser extension** says
-how to load it. Zen keeps it once its signature check is off. Firefox itself takes only signed add-ons
-and this one isn't signed, so there it has to be loaded again each time Firefox starts. After loading
-it, open the trade site in a new tab.
+how to load it. Zen keeps it once its signature check is off, and Zen from Flathub needs one more
+setting before an add-on can start its helper. Firefox itself takes only signed add-ons and this one
+isn't signed, so there it has to be loaded again each time Firefox starts. After loading it, open the
+trade site in a new tab.
 
 Pin the extension: its badge is green with the number of listings passed on, amber when the
 app isn't running, red when the helper isn't installed. **After an update of Windhover**,
