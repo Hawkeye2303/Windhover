@@ -11,7 +11,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import tests  # noqa: E402,F401  (adds src/ to sys.path)
 
-from PySide6.QtCore import QObject, Signal  # noqa: E402
+from PySide6.QtCore import QObject, Qt, Signal  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLineEdit, QWidget  # noqa: E402
 
@@ -758,6 +758,20 @@ class MouseTests(XTest):
         self.x.left_pressed.emit(0, 0)
         self.assertEqual(seen, [1])
         self.assertEqual(self.x.calls, [("left", True), ("left", False)])
+
+    def test_the_main_window_is_not_one_of_the_small_ones(self):
+        """It may be behind the game: a click there has to close the small windows."""
+        main, small, lets_through = QWidget(), QWidget(), QWidget()
+        small.setWindowFlag(Qt.WindowType.BypassWindowManagerHint, True)
+        lets_through.setWindowFlags(Qt.WindowType.BypassWindowManagerHint
+                                    | Qt.WindowType.WindowTransparentForInput)
+        menu = QWidget(None, Qt.WindowType.Popup)
+        for widget in (main, small, lets_through, menu):
+            self.addCleanup(widget.close)
+            widget.show()
+        x = mock.Mock(area=lambda window: window)
+        self.assertEqual(set(mouse.PressMonitor(lambda: None, x)._our_areas()),
+                         {int(small.winId()), int(menu.winId())})
 
 
 class WindowTests(XTest):
