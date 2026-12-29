@@ -19,7 +19,7 @@ tools/linux/build_flatpak.sh
 ```
 
 The first line makes the game data ([README](../../README.md#building-from-source)). It is optional: without
-it you make the regex data in the app instead (below). Run the second one again after an update of the
+it you make the data in the app instead (below). Run the second one again after an update of the
 repository.
 
 ## Install the download
@@ -32,8 +32,16 @@ flatpak install --user Windhover-linux-x86_64.flatpak
 
 A newer file installs over the older one, by hand, and your data stays: it doesn't update itself.
 
-The regex builders and Find upgrades have no data in this file. Make it once in the app: Settings > Game
-data > **Update regex data** (about 17 MB to download, then about 10 minutes in the background).
+This file has no item names and no regex data. **After installing, press both buttons once**, in the first
+setup or in Settings > Game data:
+
+- **Update everything** (about 6 minutes): the trade site's lists and the item names. Without them
+  currency isn't recognised by name.
+- **Update regex data** (about 17 MB, then about 10 minutes in the background): for the regex builders and
+  Find upgrades.
+
+You can click both at once: the second waits for the first. Until both are there, a line in the main window
+says what is missing. Nothing is downloaded without your click.
 
 ## Using it
 

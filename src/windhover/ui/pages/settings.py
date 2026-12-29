@@ -50,7 +50,7 @@ SAVE_SECTIONS = (HOTKEYS, TRACKING)
 UNSAVED = "Unsaved changes"
 TEXT_WIDTH = 880
 """The widest a section's text runs (longer lines are hard to read on a wide window)."""
-GAME_DATA_HINT = ("Press this after a game patch or when a league starts. It takes about a minute, "
+GAME_DATA_HINT = ("Press this after a game patch or when a league starts. It takes a few minutes, "
                   "and nothing is downloaded until you click. \"What this tool reads\" lists the "
                   "websites.")
 NOT_REGEX = ("Update everything leaves out the regex data at the end of this page, because that "
@@ -970,8 +970,7 @@ class SettingsPage(QWidget):
                     '<a href="https://poe.ninja">poe.ninja</a>.', rich=True))
         s.part("Regex data")
         self.regex_data_update = _UpdateRow(
-            "Update regex data", self.app.regex_data_task, self.app.start_regex_data_update,
-            run=everything)
+            "Update regex data", self.app.regex_data_task, self.app.start_regex_data_update)
         self.regex_data_state = _status()
         self.app.regex_data_task.changed.connect(self.sync_regex_data)
         s.add(_hint(REGEX_DATA_HINT), self.regex_data_update, self.regex_data_state,
@@ -999,6 +998,10 @@ class SettingsPage(QWidget):
         if regex_data.DATA.restart_needed():
             text = f"Restart {APP_NAME} to use the new regex data. {text}"
         _set_status(self.regex_data_state, text, None)
+
+    def show_update_everything(self) -> None:
+        self.sections[GAME_DATA].verticalScrollBar().setValue(0)
+        self.everything_update.button.setFocus()
 
     def show_regex_data(self) -> None:
         """Scrolls to "Update regex data"."""

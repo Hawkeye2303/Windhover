@@ -58,10 +58,22 @@ class UpdateTask(QObject):
         self.ok: bool | None = None
         """None while running or before the first run; then whether it worked."""
         self._on_done = None
+        self.waiting = False
+        """Clicked while something else has to end first: nothing runs yet (`wait`)."""
+        self._taken_back = ""
 
     @property
     def running(self) -> bool:
-        return self.job is not None
+        """Its run, or its turn in the queue: the button is off and Cancel works."""
+        return self.job is not None or self.waiting
+
+    def wait(self, text: str, taken_back: str) -> None:
+        """Queued by a click: shows `text` until `start`; `taken_back` after Cancel."""
+        if self.running or self._threads.closed:
+            return
+        self.waiting, self._taken_back = True, taken_back
+        self.fraction, self.text, self.brief, self.ok = 0.0, text, "", None
+        self.changed.emit()
 
     def start(self, work, on_done: Callable[[UpdateJob], tuple[bool, str]],
               first_text: str) -> None:
@@ -69,6 +81,7 @@ class UpdateTask(QObject):
         was cancelled) and returns (ok, text) to show."""
         if self.job is not None or self._threads.closed:
             return
+        self.waiting = False
         self.job = UpdateJob(work)
         self._on_done = on_done
         queued = Qt.ConnectionType.QueuedConnection
@@ -82,10 +95,13 @@ class UpdateTask(QObject):
             self.job.cancel()
             self.text = "Cancelling…"
             self.changed.emit()
+        elif self.waiting:
+            self.waiting, self.ok, self.text = False, False, self._taken_back
+            self.changed.emit()
 
     def forget(self) -> None:
         """The last result is taken back (what it brought was removed)."""
-        if self.job is None:
+        if not self.running:
             self.fraction, self.text, self.brief, self.ok = 0.0, "", "", None
             self.changed.emit()
 
@@ -96,6 +112,7 @@ class UpdateTask(QObject):
 
     def close(self) -> None:
         """Quitting, first part (v1.0.0.8): cancel; the result is never handled."""
+        self.waiting = False
         self._threads.close()
 
     def wait_closed(self, until: float) -> list:

@@ -28,6 +28,7 @@ from .pages.session import SessionPage
 from .pages.settings import SettingsPage
 from .character_hint import CharacterHint
 from .screen_note import ScreenNote
+from .game_data_line import GameDataLine
 from .update_banner import UpdateBanner
 
 LIVE_REFRESH_MS = 1000
@@ -111,6 +112,10 @@ class MainWindow(QWidget):
         column.setSpacing(0)
         if self.update_banner is not None:
             column.addWidget(self.update_banner)
+        # item names or regex data missing (1.0.20.8: the Flatpak, a source copy)
+        self.game_data_line = GameDataLine(app) if hasattr(app, "missing_game_data") else None
+        if self.game_data_line is not None:
+            column.addWidget(self.game_data_line)
         # "New character seen" (feature/char-suggestions): once per name, main window only
         self.character_hint = CharacterHint(app) if hasattr(app, "character_hint") else None
         if self.character_hint is not None:
@@ -167,6 +172,8 @@ class MainWindow(QWidget):
         room = self._nav.footprint()
         banner = self.update_banner
         tall = banner.sizeHint().height() if banner is not None and banner.wanted() else 0
+        line = getattr(self, "game_data_line", None)
+        tall += line.sizeHint().height() if line is not None and line.missing else 0
         hint = getattr(self, "character_hint", None)
         tall += hint.sizeHint().height() if hint is not None and hint.chain is not None else 0
         note = getattr(self, "screen_note", None)
@@ -180,6 +187,12 @@ class MainWindow(QWidget):
             return
         self.update_banner.refresh()
         self._fit_minimum()
+
+    def refresh_game_data_line(self) -> None:
+        """When an update began or ended, when the setup is over, and on show."""
+        if self.game_data_line is not None:
+            self.game_data_line.refresh()
+            self._fit_minimum()
 
     def refresh_character_hint(self) -> None:
         """The hint after a scan, Add, Not me or its ✕ (the app calls it), and on show."""
@@ -298,6 +311,7 @@ class MainWindow(QWidget):
         super().showEvent(event)
         self.current_page().refresh()
         self.update_status()
+        self.refresh_game_data_line()
         self.refresh_character_hint()
         self.refresh_screen_note()
         self.timer.start()

@@ -452,7 +452,11 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
          + _p("These two are community data sites. The wiki is contacted only by this button, "
               "repoe-fork.github.io also for the next buttons and the pictures below.")
          + _p("<b>Update everything</b> (Settings, and the setup): Update trade data, Update item "
-              "names and Update item data, one after the other, each as described here.")
+              "names and Update item data, one after the other, each as described here. Update regex "
+              "data, clicked as well, waits and comes last. The Linux Flatpak "
+              "and a copy from source come without the item names and the regex data: a line in "
+              "the main window and in the price window then says what is missing and leads to "
+              "these buttons. Nothing is downloaded until you click one.")
          + _p("<b>Update item data</b> (Settings, for the Ritual window): one request for the "
               "trade site's list of exchange items (<b>www.pathofexile.com</b>), one for the "
               "list of uniques (<b>repoe-fork.github.io</b>), then one for each picture of an "
@@ -460,8 +464,9 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "The pictures are turned into fingerprints (patterns of light and dark) on this "
               "PC and not kept; the fingerprints go to <i>userdata/item_data.json</i>. Only the "
               "tool's name, version and a contact are sent (which one: below).")
-         + _p("<b>Update regex data</b> (Settings; not part of Update everything): the index page "
-              "and three files of the game's mod and item lists from <b>repoe-fork.github.io</b>, "
+         + _p("<b>Update regex data</b> (Settings; not part of Update everything), also in the "
+              "setup when there is none: the index page and three files of the game's mod and "
+              "item lists from <b>repoe-fork.github.io</b>, "
               "about 17 MB, one request every 2 s; only the first file when you already have the "
               "newest. This tool then builds the regexes from them on this PC, in a helper "
               "process at low priority that ends with the update, a cancel or this tool, and "

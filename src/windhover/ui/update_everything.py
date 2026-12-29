@@ -6,7 +6,9 @@ update as its own button's (`UpdateTask`s of the app): this only starts the next
 has ended. A part that fails doesn't stop the others; Cancel stops at once, and what had arrived
 whole before it stays. Quitting ends it with the running part.
 
-"Update regex data" isn't one of them: it takes minutes (regex_update.py).
+"Update regex data" isn't one of them: it takes minutes (regex_update.py). It runs after this,
+because it can use the new trade data (1.0.20.8): clicked while this runs it waits, and when it
+runs already it is stopped first and begins again afterwards (`OverlayApp.regex_data_last`).
 """
 from __future__ import annotations
 
@@ -38,12 +40,14 @@ class UpdateEverything(QObject):
         self.ok: bool | None = None
         """As `UpdateTask.ok`."""
         self._cancelled = self._starting = False
+        self._held = False
+        """Clicked while the regex data update ran: begins as soon as that has stopped."""
         for _name, task, _start, _share in self.parts:
             getattr(app, task).changed.connect(self._task_changed)
 
     @property
     def running(self) -> bool:
-        return self.at is not None
+        return self.at is not None or self._held
 
     @property
     def fraction(self) -> float:
@@ -60,16 +64,29 @@ class UpdateEverything(QObject):
         """Why it couldn't start, or None."""
         if self.running or any(getattr(self.app, task).running for _, task, *_ in self.parts):
             return "An update is already running."
-        problem = (self.app.regex_download_reason() or self.app._contact_problem()
-                   or self.app.trade_busy_reason())
+        problem = self.app._contact_problem() or self.app.trade_busy_reason()
         if problem:
             return problem
-        self.at, self.results, self.ok, self._cancelled = 0, [], None, False
-        self._begin()
+        self.results, self.ok, self._cancelled = [], None, False
+        self._held = True
+        if self.app.regex_data_last():
+            self.text = "Starting…"
+            self.changed.emit()
+        else:
+            self.go_on()
         return None
 
+    def go_on(self) -> None:
+        """The first part, now that nothing is in the way."""
+        if self._held:
+            self._held, self.at = False, 0
+            self._begin()
+
     def cancel(self) -> None:
-        if self.running and not self._cancelled:
+        if self._held:
+            self._held, self.ok, self.text = False, False, CANCELLED
+            self.changed.emit()
+        elif self.running and not self._cancelled:
             self._cancelled = True
             self._task().cancel()
 

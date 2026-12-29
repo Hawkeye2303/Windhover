@@ -158,17 +158,11 @@ class SettingsTests(ButtonCase):
         app.settings.trade_contact = "someone@example.com"
         app.start_regex_data_update()
         self.assertIn("already running", app.start_regex_data_update())
-        for start in (app.start_names_update, app.start_item_data_update,
-                      app.update_everything.start):
+        for start in (app.start_names_update, app.start_item_data_update):
             self.assertIn("regex data is being downloaded", start())
         app._regex_data_update.building = True
         self.assertEqual(app.regex_download_reason(), "")
-        self.finish(app, None)
-        app.names_task.start(lambda report, cancelled: self.go.wait(20),
-                             lambda job: (True, ""), "…")
-        self.assertIn("Another update is running", app.start_regex_data_update())
-        self.go.set()
-        _wait_for(lambda: not app.names_task.running, 20)
+        self.finish(app, None)      # clicked while another update runs: test_missing_game_data.py
 
     def test_quitting_ends_it(self):
         app = self.ready(shipped=True)

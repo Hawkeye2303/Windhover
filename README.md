@@ -334,10 +334,11 @@ run:
 flatpak install --user Windhover-linux-x86_64.flatpak
 ```
 
-The regex builders and Find upgrades have no data in this download. Make it once in the app: Settings →
-Game data → **Update regex data** downloads about 17 MB and works for about 10 minutes in the background.
-The download doesn't update itself: install a newer version by hand, the same way, over the old one. Your
-data stays.
+This download has no item names and no regex data: currency isn't recognised by name, and the regex
+builders and Find upgrades have nothing to work with. After installing, press **Update everything** (about 6
+minutes) and **Update regex data** (about 17 MB, then about 10 minutes in the background) once, in the first
+setup or in Settings → Game data. The download doesn't update itself: install a newer version by hand, the
+same way, over the old one. Your data stays.
 
 **Or build it yourself**, from this repository:
 
