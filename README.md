@@ -318,6 +318,19 @@ experimental and supported by the community.
 When something doesn't work, `.venv/bin/python tools/show_foreground_window.py` says whether the
 permission is there, which Client.txt was found and whether the game is recognised.
 
+### On Linux (experimental)
+
+For Path of Exile 2 under Steam's Proton in an **X11** session; in a Wayland session the hotkeys are
+off. You can build it as a Flatpak for yourself:
+
+```
+tools/linux/build_flatpak.sh
+```
+
+What you need for it, where your data is and how to allow a Steam library on another drive:
+[packaging/flatpak/README.md](packaging/flatpak/README.md). What works and what is still missing:
+[docs/porting.md](docs/porting.md).
+
 **Build the installer** (Windows):
 
 ```

@@ -1,0 +1,93 @@
+# The Linux (X11) version as a Flatpak. tools/linux/build_flatpak.sh builds it, for yourself or as one
+# file for others; the difference is explained there.
+id: io.github.hawkeye2303.Windhover
+runtime: org.freedesktop.Platform
+runtime-version: '26.08'
+sdk: org.freedesktop.Sdk
+command: windhover
+finish-args:
+  - --share=ipc
+  - --share=network
+  # X11 only: in a Wayland session the hotkeys are off, and the app says so
+  - --socket=x11
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.freedesktop.Notifications
+  # the game's log, read only: the library in Steam's own folder. One on another drive is the player's to
+  # allow: flatpak override --user --filesystem=/the/library/steamapps:ro io.github.hawkeye2303.Windhover
+  - --filesystem=~/.local/share/Steam/steamapps:ro
+  - --filesystem=~/.steam/debian-installation/steamapps:ro
+  - --filesystem=~/.var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps:ro
+  - --filesystem=~/snap/steam/common/.local/share/Steam/steamapps:ro
+  # Path of Building's Flatpak and its builds, read only
+  - --filesystem=~/.var/app/community.pathofbuilding.PathOfBuilding/data:ro
+  # "Start at login"
+  - --filesystem=xdg-config/autostart:create
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.a'
+modules:
+  - name: luajit
+    # Path of Building's code needs this version's newer Lua syntax: the commit its Flatpak uses
+    buildsystem: simple
+    build-commands:
+      - make -C src -j$FLATPAK_BUILDER_N_JOBS BUILDMODE=dynamic TARGET_SONAME=libluajit-5.1.so.2
+      - install -Dm644 src/libluajit.so /app/lib/libluajit-5.1.so.2
+      - install -Dm644 COPYRIGHT /app/share/licenses/luajit/COPYRIGHT
+    sources:
+      - type: git
+        url: https://github.com/LuaJIT/LuaJIT.git
+        commit: a4c064539ea931274d407e1249b4bb575424a0f4
+
+  - name: krb5
+    # QtNetwork (the one-copy check) is linked against it; the runtime doesn't have it
+    subdir: src
+    config-opts: [--disable-static, --without-system-verto, --disable-rpath, --disable-nls]
+    make-args: ['WARN_CFLAGS=']   # its warnings are errors with this runtime's C library
+    cleanup: [/bin, /sbin, /share, /var, /lib/krb5]
+    sources:
+      - type: archive
+        url: https://kerberos.org/dist/krb5/1.22/krb5-1.22.2.tar.gz
+        sha256: 3243ffbc8ea4d4ac22ddc7dd2a1dc54c57874c40648b60ff97009763554eaf13
+
+  - name: python-packages
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-index --no-deps --no-compile --prefix=/app *.whl
+      # QML, Quick, Designer and the developer tools: never loaded by the app
+      - |
+        cd /app/lib/python3*/site-packages/PySide6
+        rm -rf Qt/qml Qt/metatypes Qt/libexec Qt/lib/libQt6Q[mu]*.so* Qt/lib/libQt6Designer*.so* \
+          Qt/lib/libQt6Labs*.so* Qt/plugins/qml* Qt/plugins/designer Qt/plugins/imageformats/libqpdf.so \
+          QtQ[mu]*.so QtDesigner*.so qmlls qmllint qmlformat designer linguist lupdate lrelease assistant \
+          balsam balsamui svgtoqml qsb
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/84/58/7ecca315073e1ef37bacc1d5afcf005cb91a9ca1c98224d17cfd7bb252f4/pyside6_essentials-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl
+        sha256: a00502f8690532b30eb5a40fc2b9268cb43448c668030812f29b542c09f5cec2
+      - type: file
+        url: https://files.pythonhosted.org/packages/09/5d/9312919bf4b9697d55eab81345e7e549e0d45f0414452ef7624782f5721e/shiboken6-6.12.1-cp310-abi3-manylinux_2_34_x86_64.whl
+        sha256: d03e14ac31e1c14929ac3962120000165a14d87ffef518c6b06457786c1b6f03
+      - type: file
+        url: https://files.pythonhosted.org/packages/51/e9/3a7820be2bb0fe53b6bc9c3be26d3d1158004e4c3ab953aa6840b955b1e9/truststore-0.10.5-py3-none-any.whl
+        sha256: 9aaaedaefaf06d8b206278cf8b5012bc897f485a874503501e12d776df78951c
+
+  - name: windhover
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/windhover
+      - cp -r src data /app/share/windhover/
+      - install -Dm644 -t /app/share/licenses/windhover LICENSE THIRD_PARTY_NOTICES.md
+      - install -Dm755 packaging/flatpak/windhover.sh /app/bin/windhover
+      - install -Dm644 -t /app/share/applications packaging/flatpak/io.github.hawkeye2303.Windhover.desktop
+      - install -Dm644 -t /app/share/metainfo packaging/flatpak/io.github.hawkeye2303.Windhover.metainfo.xml
+      - |
+        version=$(sed -n 's/^APP_VERSION = "\(.*\)".*/\1/p' src/windhover/__init__.py)
+        sed -i "s/@VERSION@/${version:?}/; s/@DATE@/$(date -u +%F)/" \
+          /app/share/metainfo/io.github.hawkeye2303.Windhover.metainfo.xml
+      - install -Dm644 src/windhover/ui/assets/logo.svg /app/share/icons/hicolor/scalable/apps/io.github.hawkeye2303.Windhover.svg
+    sources:
+      - type: dir
+        path: ../..
+        skip: [.git, .venv, .deps, .tmp, build, userdata, samples, tests, extension]
