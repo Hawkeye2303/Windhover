@@ -1,7 +1,8 @@
 """A left click into another program while one of the small windows is open: XInput2's raw presses
 (ui/outside_click.py, which starts and stops this and has the rules). Each is a copy: the click goes
 where it always goes. Of a press only its button and the pointer's place are looked at, and a press on
-a window of ours isn't passed on."""
+a small window of ours isn't passed on. The main window is no such window, as on Windows: it is often
+behind the game, where a click into the game is inside its rectangle too."""
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
@@ -38,9 +39,11 @@ class PressMonitor:
             self._pressed()
 
     def _our_areas(self) -> list[tuple[int, int, int, int]]:
-        """Where our windows are; not those that let every click through."""
+        """Where our small windows and their lists are; not those that let every click through."""
         found = [self.x.area(int(w.winId())) for w in QGuiApplication.topLevelWindows()
-                 if w.isVisible() and not w.flags() & Qt.WindowType.WindowTransparentForInput]
+                 if w.isVisible() and not w.flags() & Qt.WindowType.WindowTransparentForInput
+                 and (w.flags() & Qt.WindowType.BypassWindowManagerHint
+                      or w.type() in (Qt.WindowType.Popup, Qt.WindowType.ToolTip))]
         return [area for area in found if area is not None]
 
 
