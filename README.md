@@ -5,8 +5,9 @@
 <h1 align="center">Windhover</h1>
 
 <p align="center">
-  A Path of Exile 2 overlay for Windows that tracks your maps, prices your items,
-  compares gear with your Path of Building build and writes your search regexes.
+  A Path of Exile 2 overlay for Windows, and for Linux on X11 (experimental), that tracks
+  your maps, prices your items, compares gear with your Path of Building build and writes
+  your search regexes.
 </p>
 
 <p align="center">
@@ -15,11 +16,11 @@
   · <a href="LICENSE">MIT License</a>
 </p>
 
-This repository holds Windhover's source code and its releases. To play with it, download
-the installer from this repository's
-[Releases page](https://github.com/Hawkeye2303/Windhover/releases/latest); older installs
-update to it automatically. (Windhover-releases, the old download location, held the
-releases up to 1.0.1.)
+This repository holds Windhover's source code and its releases. To play with it, get the file for
+your system from the [Releases page](https://github.com/Hawkeye2303/Windhover/releases/latest):
+on Windows the installer (`Windhover-<version>-setup.exe`), on Linux the Flatpak
+(`Windhover-linux-x86_64.flatpak`, [how to install it](#on-linux-experimental)). Only the Windows
+version updates itself.
 
 ## A quick look
 
@@ -211,11 +212,13 @@ when. Its text is in [src/windhover/ui/pages/reads.py](src/windhover/ui/pages/re
 
 ## Installing
 
-Download `Windhover-<version>-setup.exe` from the
+On Windows, download `Windhover-<version>-setup.exe` from the
 [latest release](https://github.com/Hawkeye2303/Windhover/releases/latest) and run it.
 It installs Windhover for your Windows user only, without administrator rights, into
 `%LOCALAPPDATA%\Programs\Windhover`, with a Start menu entry (a desktop shortcut if you tick
 it).
+
+On Linux: [On Linux (experimental)](#on-linux-experimental).
 
 - **Your data** lives in `%LOCALAPPDATA%\Windhover`.
 - **Uninstall** in Settings → Apps: it closes a running Windhover, removes the program, the
@@ -320,16 +323,29 @@ permission is there, which Client.txt was found and whether the game is recognis
 
 ### On Linux (experimental)
 
-For Path of Exile 2 under Steam's Proton in an **X11** session; in a Wayland session the hotkeys are
-off. You can build it as a Flatpak for yourself:
+For Path of Exile 2 under Steam's Proton. It needs an **X11** session; in a Wayland session the
+hotkeys are off.
+
+**Install the download.** Get `Windhover-linux-x86_64.flatpak` from the
+[latest release](https://github.com/Hawkeye2303/Windhover/releases/latest), open a terminal in its folder and
+run:
+
+```
+flatpak install --user Windhover-linux-x86_64.flatpak
+```
+
+The regex builders and Find upgrades have no data in this download. It doesn't update itself:
+install a newer version by hand, the same way, over the old one. Your data stays.
+
+**Or build it yourself**, from this repository:
 
 ```
 tools/linux/build_flatpak.sh
 ```
 
-What you need for it, where your data is and how to allow a Steam library on another drive:
-[packaging/flatpak/README.md](packaging/flatpak/README.md). What works and what is still missing:
-[docs/porting.md](docs/porting.md).
+What you need for that and how to add the missing data, where your own data is and how to allow a
+Steam library on another drive: [packaging/flatpak/README.md](packaging/flatpak/README.md). What
+works and what is still missing: [docs/porting.md](docs/porting.md).
 
 **Build the installer** (Windows):
 

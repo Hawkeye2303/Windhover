@@ -22,13 +22,16 @@ The first line makes the game data ([README](../../README.md#building-from-sourc
 it the regex builders and Find upgrades only say that their data is missing. Run the second one again
 after an update of the repository.
 
-## Install a file you were given
+## Install the download
+
+`Windhover-linux-x86_64.flatpak` is on the [Releases page](https://github.com/Hawkeye2303/Windhover/releases/latest):
 
 ```
 flatpak install --user Windhover-linux-x86_64.flatpak
 ```
 
-A newer file installs over the older one, and your data stays. It doesn't update itself.
+A newer file installs over the older one, by hand, and your data stays: it doesn't update itself. The
+regex builders and Find upgrades have no data in this file.
 
 ## Using it
 

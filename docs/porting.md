@@ -3,7 +3,8 @@
 Windhover was written for Windows. This page is for people who bring it to macOS or Linux: what
 works where, what is missing, where your code goes, and the rules every port keeps.
 
-Ports are **experimental, run from source for now, and supported by the community**. The maintainer
+Ports are **experimental and supported by the community**. For Linux there is a download, the
+[Flatpak](../packaging/flatpak/README.md); macOS runs from source for now. The maintainer
 has a Windows PC only. A change for macOS or Linux is read and run against the tests, but only you
 can try it in the game. Please say in each pull request what you tried, and on which system version.
 How to send one: [CONTRIBUTING.md](../CONTRIBUTING.md).
@@ -99,8 +100,8 @@ can't be typed safely but there is a safe way of its own, the backend has a `sen
 | `browser_host` | The running helper: finds the app, ends for an update | Works | Missing | Missing | Medium |
 | `processes` | Our helper processes end with the app and run at low priority | Works | Missing | Works | Easy; needed for Path of Building |
 | `path_of_building` | Finds Path of Building and opens its Lua library | Works | Missing | Works | Hard: it ships a Windows library |
-| `one_copy` | Tells an installer that Windhover runs | Works | Not needed | Not needed | None before there is a package |
-| `updates` | Starts the installer of a new version | Works | Missing | Missing | Hard: needs a package first |
+| `one_copy` | Tells an installer that Windhover runs | Works | Not needed | Not needed | None: the Flatpak installs without it |
+| `updates` | Starts the installer of a new version | Works | Missing | Missing | Hard: the Flatpak is installed by hand |
 | `folders` | Where an installed copy keeps its data | Works | Not needed from source | Works | Easy, with a package: the [Flatpak](../packaging/flatpak/README.md) |
 | `desktop` | Names, tray icon, key names, the words on "What this tool reads" | Works | Works, two answers missing | Works, two answers missing | Easy, and a good first one |
 
