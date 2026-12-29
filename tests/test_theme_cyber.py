@@ -27,6 +27,24 @@ class CyberTokenTests(unittest.TestCase):
                 self.assertEqual(themes._family((family, "Segoe UI")), family)
                 self.assertIn(family, QFontDatabase.families())
 
+    def test_an_install_from_source_carries_the_fonts_and_breachs_pictures(self):
+        """pyproject.toml names their folders (1.0.19.5, 1.0.19.7): `assets/*` alone leaves
+        them out."""
+        import tomllib
+        from fnmatch import fnmatch
+        from windhover.ui import breach, themes
+        root = tests.FIXTURES.parents[1]
+        data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+        patterns = data["tool"]["setuptools"]["package-data"]["windhover.ui"]
+        files = sorted(themes.FONT_FILES.iterdir())
+        self.assertEqual(len(files), 5)   # four fonts and their licence
+        pictures = sorted(breach.ASSETS.iterdir())
+        self.assertEqual([p.name for p in pictures], ["border.png", "stone.png"])
+        for path in files + pictures:
+            name = f"assets/{path.parent.name}/{path.name}"
+            self.assertTrue(any(fnmatch(name, p) and name.count("/") == p.count("/")
+                                for p in patterns), name)
+
     def test_the_other_themes_have_none_of_it(self):
         from windhover.ui import themes
         for key in OTHERS:
@@ -47,6 +65,35 @@ class CyberTokenTests(unittest.TestCase):
 
 
 class CyberWindowTests(UiTestCase):
+    def test_its_font_moves_nothing_in_the_other_themes(self):
+        """1.0.19.5: the regex lists' Range column is as wide as the widest theme's figures;
+        Cyberpunk's own font counts only while that theme is on, before and after a switch."""
+        import math
+        from PySide6.QtGui import QFontMetricsF
+        from windhover.ui import themes
+        app = self.make_app()
+        app.open_main_window()
+        app.main_window.show_page("Regex")
+        page = app.main_window.regex_page
+        page.show_view("waystone")
+        self.qt.processEvents()
+        mods = page.builder.mods
+
+        def widest(keys) -> int:
+            return math.ceil(max(
+                QFontMetricsF(themes.THEMES[k].font("figureSmall")).horizontalAdvance(
+                    r.spec.range_text)
+                for k in keys for r in mods.rows.values() if r.spec.range_text)) + 4
+
+        for key in ("gold", "cyberpunk", "breach", "cyberpunk", "gold"):
+            app.set_theme("main", key)
+            self.qt.processEvents()
+            want = widest(OTHERS + ("cyberpunk",) if key == "cyberpunk" else OTHERS)
+            with self.subTest(theme=key):
+                self.assertEqual(mods.range_width, want)
+                self.assertEqual({r.range.width() for r in mods.rows.values()}, {want})
+                self.assertEqual(page.builder.range_head.width(), want)
+
     def test_the_flicker_plays_once_and_leaves_nothing(self):
         from windhover.ui import cyber
         app = self.make_app()

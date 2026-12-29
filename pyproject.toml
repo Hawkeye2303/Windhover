@@ -28,4 +28,4 @@ version = {attr = "windhover.APP_VERSION"}
 where = ["src"]
 
 [tool.setuptools.package-data]
-"windhover.ui" = ["assets/*"]   # the logo files (v0.40.0)
+"windhover.ui" = ["assets/*", "assets/breach/*", "assets/fonts/*"]   # the logo files (v0.40.0); two themes' own (1.0.19.7)

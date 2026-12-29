@@ -322,7 +322,7 @@ class Studio:
         return self.grab(self.main_window("Session"))
 
     def settings_appearance(self):
-        window = self.main_window("Settings", size=(1240, 930))   # all ten tiles and Reduce motion (1280 x 960 with the stone tiles: over the size limit)
+        window = self.main_window("Settings", size=(1160, 930))   # all twelve tiles and Reduce motion (1240 wide: over the size limit)
         window.settings_page.show_section("Appearance", remember=False)
         self.settle(12)
         return self.grab(window)

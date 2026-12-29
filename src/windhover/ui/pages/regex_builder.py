@@ -569,6 +569,7 @@ class ModList(QScrollArea):
         self.sections: list[tuple[QLabel, list[ModRow]]] = []
         self._filter_words: list[str] = []
         self.range_width = 0
+        self._range_widths: dict[str, int] = {}
         self.empty = hint("")
         self._build([])
 
@@ -582,15 +583,48 @@ class ModList(QScrollArea):
         hint.setHeight(min(hint.height(), self.MIN_HEIGHT))
         return hint
 
-    @staticmethod
-    def _range_width(specs: list[ModSpec]) -> int:
-        """Wide enough for the longest range in the widest theme's figures."""
+    def _range_width(self, specs: list[ModSpec]) -> int:
+        """Wide enough for the longest range in the widest theme's figures (of the themes that
+        share this width: themes.width_themes)."""
         texts = [s.range_text for s in specs if s.range_text]
         if not texts:
             return 0
-        widths = [QFontMetricsF(t.font("figureSmall")).horizontalAdvance(x)
-                  for t in themes.THEMES.values() for x in texts]
-        return math.ceil(max(widths)) + 4
+        theme = kit.theme_of(self)
+        width = self._range_widths.get(theme.key)
+        if width is None:
+            widths = [QFontMetricsF(t.font("figureSmall")).horizontalAdvance(x)
+                      for t in themes.width_themes(theme) for x in texts]
+            width = self._range_widths[theme.key] = math.ceil(max(widths)) + 4
+        return width
+
+    def _fit_range(self) -> None:
+        """The Range column again for the window's theme (built before it was in a window, or
+        the theme was switched)."""
+        width = self._range_width([r.spec for r in self.rows.values()])
+        if width == self.range_width:
+            return
+        self.range_width = width
+        for row in self.rows.values():
+            row.range.setFixedWidth(width)
+        self.built.emit()
+
+    def changeEvent(self, event) -> None:   # noqa: N802
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.StyleChange:
+            self._fit_range()
+
+    def showEvent(self, event) -> None:   # noqa: N802
+        super().showEvent(event)
+        self._fit_range()
+
+    def resizeEvent(self, event) -> None:   # noqa: N802
+        """While the window's edge is dragged the list can get taller after its rows were
+        placed (the options above it take fewer lines): the rows that came into view too."""
+        super().resizeEvent(event)
+        if event.size().height() > event.oldSize().height() \
+                and live_resize.live(self) is not None:
+            rows = self.widget().layout()
+            rows.setGeometry(rows.geometry())
 
     def _build(self, specs: list[ModSpec]) -> None:
         content = QWidget()
@@ -599,6 +633,7 @@ class ModList(QScrollArea):
         col.setContentsMargins(0, 0, 8, 0)
         col.setSpacing(2)
         self.rows, self.order, self.sections = {}, [], []
+        self._range_widths = {}
         self.range_width = self._range_width(specs)
         current = None
         for spec in specs:

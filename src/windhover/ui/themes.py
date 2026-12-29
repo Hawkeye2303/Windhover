@@ -336,7 +336,7 @@ CYBERPUNK = Theme(
     good="#5eff6c", bad="#ff7768", warn="#f1ff5e",
     fonts=_fonts(_CHAKRA, _CHAKRA, _CHAKRA, _MONO, figure_weight=600, title_px=26,
                  title_weight=700, heading=FontSpec(_CHAKRA, 13, 600), kpi_px=34, item_px=20)
-    | {"small": FontSpec(_CHAKRA, 12, 500)},
+    | {"small": FontSpec(_CHAKRA, 12, 500, spacing=-0.5)},
     radius=0, radius_control=0, radius_chip=0, panel="card", nav="rail", tabs="underline",
     series="#5ef1ff", second="#ff5ef1", cyber=True, surface_alpha=0.88,
     kpi_inks=("#5ef1ff", "#ff7af4"),
@@ -391,6 +391,17 @@ BUNDLED = {
 }
 """Cyberpunk's font, in the app's own folder (THIRD_PARTY_NOTICES.md): read when a theme
 first asks for one, never installed on the PC."""
+
+
+def width_themes(theme: Theme) -> list[Theme]:
+    """The themes that share a width measured once for all of them, so that a switch moves
+    nothing: every one on the system's fonts, and `theme`. One with a font of its own (BUNDLED)
+    counts only while it is on: it never moves anything in the others."""
+    return [t for t in THEMES.values() if t is theme or not _has_own_font(t)]
+
+
+def _has_own_font(t: Theme) -> bool:
+    return any(family in BUNDLED for spec in t.fonts.values() for family in spec.families)
 
 
 @lru_cache(maxsize=None)

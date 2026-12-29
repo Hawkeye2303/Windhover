@@ -305,7 +305,7 @@ class BreachPriceWindowTests(UiTestCase):
                                   text=True, env=env, timeout=120, cwd=d)
         self.assertEqual(done.returncode, 0, done.stderr[-2000:])
         result = json.loads(done.stdout.strip().splitlines()[-1])
-        self.assertEqual(set(result), {"breach", *OTHERS})
+        self.assertEqual(set(result), {"breach", "cyberpunk", *OTHERS})
         for key, found in result.items():
             self.assertTrue(found.pop("_family"), key)   # a real font, not a fallback box
             for league, one in found.items():
