@@ -1773,6 +1773,184 @@ class RealWeaponRuleTests(unittest.TestCase):
                             "Weapon 1 Swap", "Test Focus")
 
 
+@unittest.skipUnless(HAVE_POB_ENGINE, "Path of Building (PoE2) isn't installed")
+class RealSceptreTests(unittest.TestCase):
+    """1.0.19.8: a sceptre compared in a main hand keeps what the off-hand holds. PoB's own side
+    calculation drops it (sceptres aren't in its weapon type list); the bridge's sideCalc makes
+    up for that. On the made-up build of RealWeaponRuleTests with the sceptre in the main hand
+    of every weapon set, beside a shield, a focus or a second sceptre."""
+
+    SCEPTRE = ("Rarity: RARE\nTest Sceptre\nRattling Sceptre\nItem Level: 80\nLevelReq: 1\n"
+               "Implicits: 0\n+400 to maximum Life")          # the build's own (item 5)
+    BETTER = SCEPTRE.replace("+400 to", "+450 to") + "\n+20% to Fire Resistance"
+    MACE = SCEPTRE.replace("Rattling Sceptre", "Slim Mace")
+    GREATCLUB = SCEPTRE.replace("Rattling Sceptre", "Felled Greatclub")
+    BOW = SCEPTRE.replace("Rattling Sceptre", "Warden Bow")
+    OFF_HANDS = {"shield": 4, "focus": 6, "sceptre": 5}
+    MAIN = {1: "Weapon 1", 2: "Weapon 1 Swap", 3: "Weapon 1 Set 3"}
+
+    @classmethod
+    def setUpClass(cls):
+        from windhover.pob.all_stats import catalogue
+        checked = Path(__file__).resolve().parent / "checked_pob_worker.py"
+        cls.worker = PobWorker(command=[python_for_worker(), str(checked), "--pob", str(REAL_POB),
+                                        "--parent", str(os.getpid())])
+        cls.worker.start()
+        cls.worker.request("set_keys", {"keys": catalogue().output_keys()})   # as the app does
+        common = (REAL_POB / "Modules" / "Common.lua").read_text(encoding="utf-8", errors="replace")
+        cls.sets = [1, 2, 3] if '" Set 3"' in common else [1, 2]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.worker.close()
+
+    def load(self, off_hand: str, better_in: int | None = None, active: int = 3) -> None:
+        """Every set: the sceptre and `off_hand`; in set `better_in` the better sceptre."""
+        slots = []
+        for number in self.sets:
+            main = self.MAIN[number]
+            slots.append(f'<Slot name="{main}" itemId="{7 if number == better_in else 5}"/>')
+            slots.append(f'<Slot name="{main.replace("Weapon 1", "Weapon 2")}" '
+                         f'itemId="{self.OFF_HANDS[off_hand]}"/>')
+        xml = WEAPONS_BUILD.read_text(encoding="utf-8")
+        start, end = xml.index("<ItemSet "), xml.index("</ItemSet>")
+        shown = f'weaponSet="{active}"' if 3 in self.sets else 'useSecondWeaponSet="false"'
+        xml = (xml[:start] + f'<Item id="7">\n{self.BETTER}\n</Item>\n'
+               + f'<ItemSet id="1" {shown} title="Default">' + "".join(slots) + xml[end:])
+        self.worker.request("load_build", {"xml": xml, "name": "sceptres"})
+
+    def compare(self, raw: str, **params) -> dict:
+        answer = self.worker.request("compare", {"raw": raw, "sets": self.sets,
+                                                 "slots": ["Weapon 1", "Weapon 1 Swap"], **params})
+        self.assertTrue(answer["known"], answer.get("error"))
+        self.assertEqual({r["slot"] for r in answer["results"]},
+                         {self.MAIN[n] for n in params.get("sets", self.sets)})
+        return answer
+
+    def test_the_same_sceptre_back_changes_no_number(self):
+        for off_hand in self.OFF_HANDS:
+            self.load(off_hand)
+            answer = self.compare(self.SCEPTRE)
+            for res in answer["results"]:
+                with self.subTest(off_hand=off_hand, slot=res["slot"]):
+                    self.assertNotIn("alsoReplaces", res)
+                    self.assertGreater(len(res["metrics"]), 60)
+                    self.assertEqual(res["metrics"], answer["bases"][res["base"]]["metrics"])
+                    self.assertEqual(res["stats"], [])        # no line of PoB's own list either
+                    self.assertEqual(res["dps"]["before"], res["dps"]["after"])
+
+    def test_a_better_sceptre_counts_exactly_as_when_it_is_worn(self):
+        for off_hand in self.OFF_HANDS:
+            self.load(off_hand)
+            answer = self.compare(self.BETTER)
+            for res in answer["results"]:
+                with self.subTest(off_hand=off_hand, slot=res["slot"]):
+                    before = answer["bases"][res["base"]]["metrics"]
+                    self.assertEqual(res["metrics"]["Life"], before["Life"] + 50)
+                    self.assertEqual(res["metrics"]["FireResistTotal"],
+                                     before["FireResistTotal"] + 20)
+                    for same in ("Armour", "EnergyShield", "Evasion", "Mana", "ColdResistTotal",
+                                 "EffectiveBlockChance", "CombinedDPS"):
+                        self.assertEqual(res["metrics"].get(same), before.get(same), same)
+                    number = next(n for n, s in self.MAIN.items() if s == res["slot"])
+                    self.load(off_hand, better_in=number)
+                    worn = self.compare(self.BETTER, sets=[number])
+                    self.assertEqual(res["metrics"], worn["bases"][res["base"]]["metrics"])
+
+    def test_a_two_handed_weapon_still_removes_the_off_hand(self):
+        for off_hand, life in (("shield", 300), ("focus", 500), ("sceptre", 400)):
+            self.load(off_hand)
+            for raw in (self.GREATCLUB, self.BOW):
+                answer = self.compare(raw)
+                for res in answer["results"]:
+                    with self.subTest(off_hand=off_hand, slot=res["slot"], item=raw.split("\n")[2]):
+                        self.assertIn("alsoReplaces", res)
+                        before = answer["bases"][res["base"]]["metrics"]["Life"]
+                        self.assertEqual(res["metrics"]["Life"], before - life)
+
+    def test_a_bow_keeps_its_quiver_and_a_sceptre_in_its_place_removes_it(self):
+        self.worker.request("load_build", {"xml": WEAPONS_BUILD.read_text(encoding="utf-8"),
+                                           "name": "bow and quiver"})
+        for raw, kept in ((self.SCEPTRE, False), (self.BOW, True)):    # the bow after a sceptre
+            answer = self.worker.request("compare", {"raw": raw, "sets": [1], "slots": ["Weapon 1"]})
+            res, = answer["results"]
+            self.assertEqual("alsoReplaces" in res, not kept)
+            before = answer["bases"]["1"]["metrics"]["Life"]           # the old bow's 10 life
+            self.assertEqual(res["metrics"]["Life"], before - 10 + 400 - (0 if kept else 200))
+
+    def test_the_build_and_the_next_comparison_are_as_before(self):
+        others = (self.MACE, self.GREATCLUB, self.BOW)
+        self.load("shield")
+        first = [self.compare(raw) for raw in others]
+        self.load("shield")
+        before = self.worker.request("summary")["metrics"]
+        sceptre = self.compare(self.BETTER)
+        self.assertEqual(self.worker.request("summary")["metrics"], before)
+        self.assertEqual([self.compare(raw) for raw in others], first)
+        self.assertEqual(self.compare(self.BETTER), sceptre)
+        self.assertEqual(self.worker.request("check_seen")["now"], False)
+
+    def test_pobs_list_is_put_back_after_an_error_too(self):
+        self.load("shield")
+        before = self.worker.request("summary")["metrics"]
+        good = self.compare(self.BETTER, sets=[3 if 3 in self.sets else 1])
+        types = self.worker.request("check_types")["listed"]
+        self.worker.request("check_fail", {"on": True})
+        try:
+            with self.assertRaisesRegex(PobError, "made to fail"):
+                self.compare(self.BETTER, sets=[3 if 3 in self.sets else 1])
+        finally:
+            self.worker.request("check_fail", {"on": False})
+        listed = "Sceptre" in types                 # a PoB that knows sceptres keeps its entry
+        self.assertEqual(self.worker.request("check_seen"), {"during": True, "now": listed})
+        self.assertCountEqual(self.worker.request("check_types")["listed"], types)
+        self.assertEqual(self.worker.request("summary")["metrics"], before)
+        self.assertEqual(self.compare(self.BETTER, sets=[3 if 3 in self.sets else 1]), good)
+
+    def test_sceptres_are_the_only_one_handed_type_missing_from_pobs_list(self):
+        self.assertLessEqual(set(self.worker.request("check_types")["missing"]), {"Sceptre"})
+
+    def test_find_upgrades_measures_a_sceptre_beside_its_off_hand(self):
+        for off_hand in self.OFF_HANDS:
+            self.load(off_hand)
+            used = self.compare(self.SCEPTRE)["bases"]
+            for number in self.sets:
+                # a set the main skill isn't used with (here the shield's Raise Shield in set
+                # III): the probe measures another set then, for every weapon, a mace too
+                if not used[str(number)]["mainUsed"]:
+                    self.assertEqual((off_hand, number), ("shield", 3))
+                    continue
+                with self.subTest(off_hand=off_hand, set=number):
+                    slot = self.MAIN[number]
+                    probe = self.worker.request("probe", {"slot": slot, "set": number, "keep": True,
+                                                          "lines": ["+50 to maximum Life"]})
+                    base = probe["build"]["metrics"]
+                    self.assertEqual(probe["current"]["metrics"], base)
+                    self.assertEqual(probe["worn"]["metrics"], base)
+                    self.assertEqual(probe["keepBase"]["metrics"], base)
+                    self.assertEqual(probe["lines"][0]["worn"]["metrics"]["Life"], base["Life"] + 50)
+                    # the plain copy and the item without its one line: only its 400 life is gone
+                    self.assertEqual(probe["plain"]["metrics"]["Life"], base["Life"] - 400)
+                    self.assertEqual(probe["keep"][0]["metrics"]["Life"], base["Life"] - 400)
+                    swap = self.worker.request("swap_line", {
+                        "slot": slot, "set": number, "index": probe["keep"][0]["index"],
+                        "lines": ["+400 to maximum Life", "+300 to maximum Life"]})
+                    self.assertEqual(swap["lines"][0]["metrics"], base)
+                    self.assertEqual(swap["lines"][1]["metrics"]["Life"], base["Life"] - 100)
+
+    def test_the_tooltip_check_still_calculates_as_pob_does(self):
+        """PoB's own tooltip makes the mistake; `keepOffhand` must show the same lines."""
+        from windhover.pob.tooltip_check import check_texts
+        text = ("Item Class: Sceptres\nRarity: Rare\nTest Sceptre B\nRattling Sceptre\n--------\n"
+                "Item Level: 80\n--------\n+450 to maximum Life\n")
+        for off_hand in self.OFF_HANDS:
+            self.load(off_hand, active=1)       # the check knows sets I and II
+            result = check_texts(self.worker, [("sceptre", text)],
+                                 self.worker.request("summary")["weaponSet"])
+            self.assertGreater(result.lines, 0)
+            self.assertEqual([m.describe() for m in result.mismatches], [], off_hand)
+
+
 STAFF_CURSE_BUILD = tests.FIXTURES / "pob" / "staff_curse_build.xml"
 
 

@@ -8,7 +8,8 @@
 -- Nothing here writes a file, touches the network or reads anything but its arguments.
 -- The only state it changes is in this process's memory: the build's main skill when the user
 -- chose another skill for DPS (set_dps_skill), and for the length of one calculation the
--- active weapon set (put back at once).
+-- active weapon set, an off-hand that can't stay and PoB's list entry for sceptres (sideCalc;
+-- each put back at once).
 
 local json = require("dkjson")
 
@@ -501,14 +502,35 @@ local function displacedOffhand(slotName, item)
 	return off, offItem
 end
 
+-- 1.0.19.8: PoB's side calculation empties the off-hand when the new main hand isn't `oneHand`
+-- in its weapon type list (Modules/CalcSetup.lua "overrideTwoHand"), and sceptres aren't in
+-- that list (0.27.0 to 0.28.1), so a sceptre lost the shield, focus or second sceptre beside
+-- it. For a sceptre in a main hand the list gets this entry for the length of one
+-- calculation. Nothing else in it asks for a sceptre: the other readers look up a weapon's
+-- damage data, which sceptres don't have. The entry holds `oneHand` alone, so a reader PoB
+-- adds later that needs more fails instead of counting wrong. A PoB that lists sceptres
+-- itself keeps its own entry. Answers the list to change, or nil.
+local SCEPTRE = "Sceptre"
+local function listWithoutSceptre(slotName, item)
+	if not slotName:match("^Weapon 1") or not item.base or item.base.type ~= SCEPTRE then
+		return nil
+	end
+	local list = build.data.weaponTypeInfo
+	return type(list) == "table" and list[SCEPTRE] == nil and list or nil
+end
+
 -- One side calculation: the build with `item` in `slotName`; an off-hand that can't stay
--- with it is emptied for this one calculation (its selection is put back at once)
+-- with it is emptied for this one calculation (its selection is put back at once).
+-- keepOffhand (the tooltip check only): exactly as PoB's tooltip, its mistakes included
 local function sideCalc(calcFunc, slotName, item, keepOffhand, weaponSet)
 	local off = not keepOffhand and displacedOffhand(slotName, item)
+	local list = not keepOffhand and listWithoutSceptre(slotName, item)
 	local saved = off and off.selItemId
 	if off then off.selItemId = 0 end
+	if list then list[SCEPTRE] = { oneHand = true } end
 	local ok, result = pcall(calcFunc, { repSlotName = slotName, repItem = item,
 		weaponSet = weaponSet })
+	if list then list[SCEPTRE] = nil end
 	if off then off.selItemId = saved end
 	if not ok then error(result, 0) end
 	return result
