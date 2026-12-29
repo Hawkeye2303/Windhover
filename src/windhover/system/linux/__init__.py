@@ -10,6 +10,7 @@ PARTS: dict[str, str] = {
     "login": "login",
     "processes": "processes",
     "path_of_building": "path_of_building",
+    "discord": "discord",
     "folders": "folders",
     "desktop": "desktop",
 }

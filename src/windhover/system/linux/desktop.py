@@ -33,8 +33,8 @@ DIFFERENCES = (
     "<b>Path of Building:</b> its Flatpak's files and builds are read, never changed, and run with a "
     "LuaJIT of this system.",
     "<b>Start at login:</b> one file in <i>~/.config/autostart</i>, only while you have it ticked.",
-    "<b>Not available yet:</b> loot mode's key, the Runeshape prices, the browser extension's helper "
-    "and the Discord status.",
+    "<b>Discord status:</b> as on Windows, through the socket Discord makes in your own runtime folder.",
+    "<b>Not available yet:</b> loot mode's key, the Runeshape prices and the browser extension's helper.",
 )
 
 

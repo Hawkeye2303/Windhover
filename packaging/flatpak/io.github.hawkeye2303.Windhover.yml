@@ -20,6 +20,10 @@ finish-args:
   - --filesystem=~/snap/steam/common/.local/share/Steam/steamapps:ro
   # Path of Building's Flatpak and its builds, read only
   - --filesystem=~/.var/app/community.pathofbuilding.PathOfBuilding/data:ro
+  # the Discord status (off by default): the socket of Discord's Flatpaks and of a normal install
+  - --filesystem=xdg-run/app/com.discordapp.Discord:create
+  - --filesystem=xdg-run/app/com.discordapp.DiscordCanary:create
+  - --filesystem=xdg-run/discord-ipc-0:ro
   # "Start at login"
   - --filesystem=xdg-config/autostart:create
 cleanup:
