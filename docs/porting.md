@@ -96,8 +96,8 @@ can't be typed safely but there is a safe way of its own, the backend has a `sen
 | `game_log` | Finds `Client.txt` | Works | Works | Works | Easy: the Steam folders |
 | `login` | Starts Windhover at login, only when ticked | Works | Untested | Untested | Easy: a file in `~/.config/autostart` |
 | `discord` | Talks to the Discord app on the same PC | Works | Missing | Missing | Easy: a local socket |
-| `browser_install` | Tells the browsers where the extension's helper is | Works | Missing | Missing | Easy: a file per browser |
-| `browser_host` | The running helper: finds the app, ends for an update | Works | Missing | Missing | Medium |
+| `browser_install` | Tells the browsers where the extension's helper is | Works | Missing | Works | Easy: a file per browser |
+| `browser_host` | The running helper: finds the app, ends for an update | Works | Missing | Works | Medium |
 | `processes` | Our helper processes end with the app and run at low priority | Works | Missing | Works | Easy; needed for Path of Building |
 | `path_of_building` | Finds Path of Building and opens its Lua library | Works | Missing | Works | Hard: it ships a Windows library |
 | `one_copy` | Tells an installer that Windhover runs | Works | Not needed | Not needed | None: the Flatpak installs without it |

@@ -211,5 +211,12 @@ def pressed_hotkey(event_type, message) -> None:
     """Never: `X11Backend.listen` reports the hotkeys."""
 
 
-def window_in_front() -> None:
-    """Not asked for: only the browser extension needs it, which isn't available here yet."""
+def window_in_front() -> tuple[str, tuple[int, int, int, int]] | None:
+    """(class, (left, top, right, bottom)) of the window in front: never its content."""
+    x = X11.shared()
+    front = x.windows("_NET_ACTIVE_WINDOW")
+    named, area = (x.title_and_class(front[0]), x.area(front[0])) if front else (None, None)
+    if named is None or area is None:
+        return None
+    left, top, width, height = area
+    return named[1], (left, top, left + width, top + height)

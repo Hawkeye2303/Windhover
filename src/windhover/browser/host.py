@@ -5,7 +5,8 @@ install.py) and ends it when the extension disconnects:
     python -m windhover.browser.host chrome-extension://<id>/ [--parent-window=…]
 
 - It accepts only our extension: the first argument must be messages.ALLOWED_ORIGIN, else
-  it ends at once (Chrome also checks the manifest's allowed_origins).
+  it ends at once (Chrome also checks the manifest's allowed_origins). Firefox passes the
+  manifest's path and then the extension's id, messages.FIREFOX_ID.
 - It reads Chrome's frames from stdin (4-byte little-endian length, then UTF-8 JSON), at
   most messages.MAX_MESSAGE bytes; a longer frame ends it.
 - Every message is checked against the strict format (messages.parse); one that doesn't fit
@@ -124,7 +125,8 @@ def run(argv: list[str], stdin: BinaryIO, stdout: BinaryIO,
     extension, 3 for a frame over the limit. `watch` (main and the launcher pass
     stop_watch; tests leave it out or pass their own) watches the stop event: on a stop the
     host logs it and calls `end(0)` (the read of Chrome's pipe can't be woken otherwise)."""
-    if len(argv) < 2 or argv[1] != messages.ALLOWED_ORIGIN:
+    if argv[1:2] != [messages.ALLOWED_ORIGIN] and not (
+            system.browser_install.FIREFOX and argv[2:3] == [messages.FIREFOX_ID]):
         log("origin")
         return 2
     if watch is not None:

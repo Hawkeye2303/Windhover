@@ -32,11 +32,12 @@ class FlatpakTests(unittest.TestCase):
             self.assertEqual(version, windows[name], name)
 
     def test_other_folders_are_only_read(self):
-        """All but the one for "Start at login"."""
+        """All but the one for "Start at login" and the browsers' own for helpers."""
         folders = re.findall(r"^  - --filesystem=(\S+)", read(f"{ID}.yml"), re.M)
         self.assertGreater(len(folders), 1)
         for folder in folders:
-            if folder != "xdg-config/autostart:create":
+            if not re.fullmatch(r"xdg-config/autostart:create|\S+/(NativeMessagingHosts|native-messaging-hosts:create)",
+                                folder):
                 self.assertTrue(folder.endswith(":ro"), folder)
                 self.assertNotIn(folder.removesuffix(":ro"), ("home", "host", "~", "/"))
 

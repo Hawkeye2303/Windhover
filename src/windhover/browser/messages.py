@@ -103,6 +103,8 @@ EXTENSION_ID = "effgooeklckonhfgdcfkcnaobadhgdld"
 it); the private key was never kept."""
 ALLOWED_ORIGIN = f"chrome-extension://{EXTENSION_ID}/"
 """The only caller the host accepts (Chrome passes it as the host's first argument)."""
+FIREFOX_ID = "trade-bridge@windhover"
+"""The add-on's id in Firefox and Zen (browser/firefox.py), which they pass as the second argument."""
 MAX_MESSAGE = FORMAT["max_message"]
 ITEM_KEYS = frozenset(FORMAT["item_keys"])
 SOCKETED_KEYS = frozenset(FORMAT["socketed_keys"])

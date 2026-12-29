@@ -19,6 +19,12 @@ changes the lookup only on Linux and macOS (app/brave_main_delegate.cc), and a t
 158 on Windows found the host through Chrome's key and not through
 Software\\BraveSoftware\\Brave-Browser (devlanes-run/devlanes pull request 279, 2026-11).
 Vivaldi and Opera: not confirmed, so not named."""
+FIREFOX = False   # not tried on Windows yet
+INSTALL_NOTE = ("<b>Install</b> writes a small start file and the helper's description into "
+                "userdata/browser_host and one registry entry per browser for your Windows user: "
+                + "; ".join(f"HKCU\\{key}" for key in BROWSERS.values()) + ". Brave reads Chrome's "
+                "entry. No administrator rights. <b>Remove</b> takes all of it away again. If you "
+                "move this tool's folder, click Install again.")
 BAT_NAME = "host.bat"
 BAD_PATH_CHARS = '%"\r\n'
 """A batch file can't hold these safely in a path: such a folder is refused."""

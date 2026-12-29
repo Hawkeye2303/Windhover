@@ -20,6 +20,13 @@ finish-args:
   - --filesystem=~/snap/steam/common/.local/share/Steam/steamapps:ro
   # Path of Building's Flatpak and its builds, read only
   - --filesystem=~/.var/app/community.pathofbuilding.PathOfBuilding/data:ro
+  # Settings > Browser extension > Install: one link in the folder where a browser looks for helpers.
+  # Chrome and its relatives make theirs themselves, Firefox doesn't
+  - --filesystem=xdg-config/google-chrome/NativeMessagingHosts
+  - --filesystem=xdg-config/chromium/NativeMessagingHosts
+  - --filesystem=xdg-config/microsoft-edge/NativeMessagingHosts
+  - --filesystem=xdg-config/BraveSoftware/Brave-Browser/NativeMessagingHosts
+  - --filesystem=~/.mozilla/native-messaging-hosts:create
   # "Start at login"
   - --filesystem=xdg-config/autostart:create
 cleanup:
@@ -77,7 +84,7 @@ modules:
     buildsystem: simple
     build-commands:
       - mkdir -p /app/share/windhover
-      - cp -r src data /app/share/windhover/
+      - cp -r src data extension /app/share/windhover/
       - install -Dm644 -t /app/share/licenses/windhover LICENSE THIRD_PARTY_NOTICES.md
       - install -Dm755 packaging/flatpak/windhover.sh /app/bin/windhover
       - install -Dm644 -t /app/share/applications packaging/flatpak/io.github.hawkeye2303.Windhover.desktop
@@ -90,4 +97,4 @@ modules:
     sources:
       - type: dir
         path: ../..
-        skip: [.git, .venv, .deps, .tmp, build, userdata, samples, tests, extension]
+        skip: [.git, .venv, .deps, .tmp, build, userdata, samples, tests]
