@@ -209,7 +209,7 @@ class ShadeTests(UiTestCase):
         from windhover.ui import themes
         self.assertEqual({k: t.logo_ink for k, t in themes.THEMES.items()},
                          {"gold": "#8a6526", "blue": "#1f68c4", "violet": "#6a4cc6",
-                          "yule": "#8a1f2e"})
+                          "yule": "#8a1f2e", "cyberpunk": "#00707a"})
 
     def test_taskbar_shade_is_read_without_failing(self):
         from windhover.ui import app_icon

@@ -92,6 +92,17 @@ def flag_colour(flag: str, t: Theme) -> str:
 
 # ---- the frame ----------------------------------------------------------------------------
 
+def opening(window) -> None:
+    """A window was shown: the theme's opening (off with Reduce motion)."""
+    t = window.window_theme
+    if t.frame_art:   # Breach's
+        from . import breach
+        breach.open_window(window)
+    elif t.cyber:
+        from . import cyber
+        cyber.glitch(window)
+
+
 def edge_colour(t: Theme) -> str:
     """The frame's outline, solid (the colour it shows over the full panel)."""
     if t.panel == "open":   # an outlined panel: the accent at a third
@@ -109,6 +120,9 @@ def frame_margins(t: Theme, margins: tuple[int, int, int, int]) -> tuple[int, in
 def frame_path(rect: QRectF, t: Theme) -> QPainterPath:
     if t.panel == "plate":
         return kit.chamfer(rect, kit.PLATE_CUT)
+    if t.cyber:
+        from . import cyber
+        return cyber.shape(rect)
     path = QPainterPath()
     path.addRoundedRect(rect, t.radius, t.radius)
     return path
@@ -135,6 +149,10 @@ def paint_frame(p: QPainter, rect: QRectF, t: Theme, opacity: float = 1.0,
     if t.frame_art == "stone":
         from . import breach
         breach.paint_frame(p, rect, t, opacity, fill, edge)
+        return
+    if t.cyber:
+        from . import cyber
+        cyber.paint_frame(p, rect, t, opacity, fill, edge)
         return
     r = QRectF(rect).adjusted(0.5, 0.5, -0.5, -0.5)
     path = frame_path(r, t)
@@ -223,7 +241,11 @@ def window_style(t: Theme) -> str:
                   f"\n#chip[corrupted=\"true\"] {{ border-color: {t.bad}; }}"
                   f"\n#chip[corrupted=\"true\"] QLabel {{ color: {t.bad}; }}"
                   if t.frame_art == "stone" else "")
-    return f"""
+    plain = ""
+    if t.cyber:   # the plain buttons in the theme's own font (elsewhere the app's is the same)
+        plain = (f'QPushButton[role="primary"], QPushButton[role="secondary"], '
+                 f'QPushButton[role="quiet"] {{ {qss_font(t, "body")} }}\n')
+    return plain + f"""
 #panel {{ background: transparent; border: none; }}   /* painted by the window (opacity) */
 QLabel {{ color: {t.text}; }}
 QLabel[role="muted"], #info, #counter, #note, #subtitle, #windowTitle {{ color: {t.muted}; }}

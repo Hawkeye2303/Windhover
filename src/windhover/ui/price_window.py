@@ -2093,8 +2093,7 @@ class PriceWindow(QWidget):
     def showEvent(self, event) -> None:   # noqa: N802
         ingame.refresh_backing(self, self.opacity)
         super().showEvent(event)
-        if self.window_theme.frame_art:   # Breach's opening (off with Reduce motion)
-            breach.open_window(self)
+        ingame.opening(self)
 
     def paintEvent(self, event) -> None:
         p = QPainter(self)

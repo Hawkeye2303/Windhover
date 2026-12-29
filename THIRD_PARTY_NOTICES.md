@@ -28,6 +28,37 @@ It includes or uses the following.
   hand, which lists the addresses and asks first. Research: `docs/research/own-regex-data.md`.
 - The Regex builders (our own engine, `src/windhover/regex_engine/`) read only this data.
 
+## Cyberpunk's font and colours
+
+The Cyberpunk theme's font, in `src/windhover/ui/assets/fonts/`, is **Chakra Petch**
+(https://github.com/google/fonts), Copyright 2018 The Chakra Petch Project Authors, under the SIL
+Open Font License 1.1 (`OFL-ChakraPetch.txt` beside it).
+
+The theme's bright colours are from **cyberdream.nvim**
+(https://github.com/scottmckendry/cyberdream.nvim); none of its code is used. Its licence:
+
+  > MIT License
+  >
+  > Copyright (c) 2023 Scott McKendry
+  >
+  > Permission is hereby granted, free of charge, to any person obtaining a copy
+  > of this software and associated documentation files (the "Software"), to deal
+  > in the Software without restriction, including without limitation the rights
+  > to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  > copies of the Software, and to permit persons to whom the Software is
+  > furnished to do so, subject to the following conditions:
+  >
+  > The above copyright notice and this permission notice shall be included in all
+  > copies or substantial portions of the Software.
+  >
+  > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  > IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  > FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  > AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  > LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  > SOFTWARE.
+
 ## Item fingerprints (`data/item_fingerprints.json`, `data/item_marks.json`)
 
 - `item_fingerprints.json` is made by `tools/ritual_fingerprints.py` (our own code) from item

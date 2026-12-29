@@ -15,7 +15,7 @@ Sends nothing: the tests' network block (tests/__init__.py) is on, the app's tra
 the tests' offline one, Path of Building is the tests' fake worker. Runs itself again in a
 subprocess with the offscreen platform, a 3840x2160 screen at scale 2 (a 1920x1080 desktop;
 the theme pictures at scale 1, `ONE_X`),
-Windows' fonts and the Gold theme (the theme pictures: each of the five). Each picture is
+Windows' fonts and the Gold theme (the theme pictures: each of the six). Each picture is
 re-compressed losslessly (`optimise_png`, the standard library only) and must stay under
 420 KB (`MAX_BYTES`; theme-breach.png 500 KB, `OWN_LIMIT`): the tool stops with an error for a
 larger one (make that window smaller).
@@ -35,8 +35,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCALE = 2
-ONE_X = ("theme-gold", "theme-blue", "theme-violet", "theme-yule", "theme-breach", "yule-popups")
-"""Drawn at scale 1: the five theme pictures sit in a 2 x 2 grid, a quarter of the page wide
+ONE_X = ("theme-gold", "theme-blue", "theme-violet", "theme-yule", "theme-breach",
+         "theme-cyberpunk", "yule-popups")
+"""Drawn at scale 1: the six theme pictures sit in a grid of two columns, a quarter of the page wide
 each, and Yule's pine and snow at scale 2 would be three times the size limit (the three
 Yule popups side by side likewise)."""
 MAX_BYTES = 420 * 1024
@@ -46,7 +47,7 @@ packs far worse than the flat themes; 488 KB with three listings). Every other o
 """About 400 KB (the maintainer's limit, approximate): Yule's theme picture, its pine and snow,
 is about 410 KB at the smallest sizes that still read well; every other picture is under 400."""
 THEME = "gold"
-THEME_KEYS = ("gold", "blue", "violet", "yule", "breach")
+THEME_KEYS = ("gold", "blue", "violet", "yule", "breach", "cyberpunk")
 THEME_WINDOW = (1024, 660)   # the main window in the theme pictures
 WHEEL_SIZE = 60   # the regex wheel's size in per cent (Settings > Overlay): 100 is too big
 UPGRADES_WINDOW = (1600, 1000)   # Find upgrades: 1 | 2 over the results
@@ -55,7 +56,7 @@ BREACH_LISTINGS = 3   # Breach's theme picture: three listings (its stone packs 
 SCREENS = ("overlay", "price-check", "build-compare", "exchange", "session", "runs-loot",
            "regex-builder", "regex-saved", "find-upgrades", "settings-appearance",
            "theme-gold", "theme-blue", "theme-violet", "theme-yule", "theme-breach",
-           "yule-ingame", "yule-wheel", "yule-popups")
+           "theme-cyberpunk", "yule-ingame", "yule-wheel", "yule-popups")
 
 
 def main() -> None:
@@ -359,6 +360,15 @@ class Studio:
             # the stone's grain packs far worse than flat colour: three listings, and its own
             # size limit (OWN_LIMIT; the main window can't be drawn smaller than its minimum)
             return self.theme_shot("breach", listings=BREACH_LISTINGS)
+        finally:
+            festive._ACTIVE = board
+
+    def theme_cyberpunk(self):
+        """Cyberpunk at rest: without its windows' opening flicker."""
+        from windhover.ui import festive
+        board, festive._ACTIVE = festive._ACTIVE, None
+        try:
+            return self.theme_shot("cyberpunk")
         finally:
             festive._ACTIVE = board
 

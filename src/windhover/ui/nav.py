@@ -71,6 +71,14 @@ class Nav(QFrame):
         self.group.addButton(b, index)
         return b
 
+    def paintEvent(self, event) -> None:   # noqa: N802
+        super().paintEvent(event)
+        if self.theme.cyber:
+            from . import cyber
+            p = QPainter(self)
+            cyber.paint_nav(self, p, self.theme)
+            p.end()
+
     def footprint(self) -> QSize:
         """The room it takes from the page area (left: width; top: height)."""
         return QSize(self.width(), 0)
@@ -424,6 +432,8 @@ class _BandLine(QWidget):
     def paintEvent(self, event) -> None:   # noqa: N802
         from PySide6.QtGui import QColor, QLinearGradient, QPainter
         t = kit.theme_of(self)
+        if t.cyber:   # ui/cyber.py draws the menu's edge
+            return
         p = QPainter(self)
         g = QLinearGradient(0, 0, self.width(), 0)
         c = QColor(t.accent)

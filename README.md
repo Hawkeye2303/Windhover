@@ -119,7 +119,7 @@ Also: F5 takes you to your hideout. Each hotkey can be changed, or switched off,
 
 ## Themes
 
-Five themes. Settings → Appearance picks one for the **main window** and one for the
+Six themes. Settings → Appearance picks one for the **main window** and one for the
 **in-game windows**, separately, and applies it at once.
 
 <table>
@@ -145,7 +145,15 @@ Five themes. Settings → Appearance picks one for the **main window** and one f
   <tr>
     <td colspan="2"><em><b>Breach</b>: grey stone, black chitin and a corner of flesh, with its own "It That..." wording ("We That Price Check").</em></td>
   </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/theme-cyberpunk.png" alt="The Cyberpunk theme"></td>
+  </tr>
+  <tr>
+    <td colspan="2"><em><b>Cyberpunk</b>: cyan and magenta light on near-black, cut corners and a faint grid.</em></td>
+  </tr>
 </table>
+
+In **Cyberpunk** the in-game windows open with a short flicker; **Reduce motion** turns it off.
 
 **Yule** goes all out: snow falls over the main window, garlands with bows, baubles and lights
 hang across its top and lie on every in-game window, the Session figures and the price
