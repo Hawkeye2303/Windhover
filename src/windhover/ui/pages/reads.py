@@ -29,8 +29,9 @@ def regex_credit() -> str:
             "tools/build_regex_data.py from "
             '<a href="https://github.com/repoe-fork/repoe">RePoE-fork</a>\'s export of '
             f"the game's mod list ({sources.version() or 'version unknown'}, "
-            f"{sources.data_date()}; RePoE-fork's code is MIT-licensed; nothing is "
-            "downloaded). Game text belongs to Grinding Gear Games.")
+            f"{sources.data_date()}; RePoE-fork's code is MIT-licensed; "
+            "downloaded only by <b>Update regex data</b> in Settings). Game text belongs to "
+            "Grinding Gear Games.")
 
 
 def builder_footer() -> str:
@@ -449,9 +450,13 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "one of its uniques list (about 170 kB) for the pictures' paths (kept in "
                "<i>userdata/item_pictures.json</i>: names and paths only).")
          + _p("These two are community data sites. The wiki is contacted only by this button, "
-              "repoe-fork.github.io also for the next button and the pictures below.")
+              "repoe-fork.github.io also for the next buttons and the pictures below.")
          + _p("<b>Update everything</b> (Settings, and the setup): Update trade data, Update item "
-              "names and Update item data, one after the other, each as described here.")
+              "names and Update item data, one after the other, each as described here. Update regex "
+              "data, clicked as well, waits and comes last. The Linux Flatpak "
+              "and a copy from source come without the item names and the regex data: a line in "
+              "the main window and in the price window then says what is missing and leads to "
+              "these buttons. Nothing is downloaded until you click one.")
          + _p("<b>Update item data</b> (Settings, for the Ritual window): one request for the "
               "trade site's list of exchange items (<b>www.pathofexile.com</b>), one for the "
               "list of uniques (<b>repoe-fork.github.io</b>), then one for each picture of an "
@@ -459,6 +464,14 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
               "The pictures are turned into fingerprints (patterns of light and dark) on this "
               "PC and not kept; the fingerprints go to <i>userdata/item_data.json</i>. Only the "
               "tool's name, version and a contact are sent (which one: below).")
+         + _p("<b>Update regex data</b> (Settings; not part of Update everything), also in the "
+              "setup when there is none: the index page and three files of the game's mod and "
+              "item lists from <b>repoe-fork.github.io</b>, "
+              "about 17 MB, one request every 2 s; only the first file when you already have the "
+              "newest. This tool then builds the regexes from them on this PC, in a helper "
+              "process at low priority that ends with the update, a cancel or this tool, and "
+              "deletes the downloads. Only the tool's name, version and the project's page are "
+              "sent.")
          + _p("<b>poe.ninja</b>, only with <b>Read the Ritual window</b> on: its published "
               "prices of uniques, when your press of the price key found Ritual's Favours "
               "window with a unique in it and the saved prices of your league are over an hour "
@@ -527,9 +540,9 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "the address itself. Only on your click, once per click; a plain click on a row "
                "opens nothing. The trade site counts that search against your IP address's "
                "limit, as it does for the Trade ↗ button.",
-               "The <b>Regex builders</b> send nothing: their data ships with this tool "
-               "(<i>data/regex_own</i>, built by a tool from RePoE-fork's data), and the app "
-               "never contacts RePoE-fork for it.",
+               "The <b>Regex builders</b> send nothing. Their data ships with this tool (not "
+               "with the Linux download) or was made by your click on <b>Update regex data</b>, "
+               "above.",
                "The <b>browser extension</b> (if you installed it) sends nothing either: it "
                "only passes on what your trade page already loaded, through Chrome's native "
                "messaging and this tool's local pipe, never over the network.")),
@@ -548,6 +561,8 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "is kept beside them with <i>.broken</i> in its name;",
                "the Regex builders' prepared texts in <i>userdata/cache/regex_engine</i>, so "
                "they open faster (made from this tool's own data);",
+               "after Update regex data, the regexes it built in <i>userdata/regex_data</i> "
+               "(about 3 MB; the ones they replace are deleted by the next update);",
                "your build's items equipped here in <i>userdata/pob</i> (Path of Building, "
                "above), and, only with Save panel pictures on, Runeshape panel and "
                "Ritual window pictures "
@@ -580,7 +595,8 @@ READS: tuple[tuple[str, tuple[tuple[str, str, bool, str], ...]], ...] = (
                "after Update item names, the names in <i>userdata/currency_names.json</i> plus, "
                "in <i>userdata/name_update</i>, which item ids traded in each exchange hour (ids "
                "only, no prices), so the next update downloads only new hours;",
-               "your saved regexes (name, note, regex) in <i>userdata/regex.json</i>;",
+               "your saved regexes (name, note, regex and what you picked) in "
+               "<i>userdata/regex.json</i>;",
                "only when you click Install in Settings → Browser extension: the helper's "
                "start file and Chrome's description of it in <i>userdata/browser_host</i> "
                "(Remove deletes them), and <i>browser_host.log</i>: fixed lines when the "

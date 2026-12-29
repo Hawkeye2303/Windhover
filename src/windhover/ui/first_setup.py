@@ -3,7 +3,8 @@ v0.74.0): nine steps in one window, each skippable, and the whole setup too.
 
   a. Welcome: what this tool is, and the rules in two sentences.
   b. Game data: "Update everything" with progress; nothing is downloaded without that click
-     (Settings → Game data's own button, ui/update_everything.py).
+     (Settings → Game data's own button, ui/update_everything.py). Without regex data (the
+     Flatpak, a source copy) also "Update regex data" (1.0.20.8); the installer brings it.
   b2. Prices in Ritual and Runeshape (1.0.16.26): the two screen settings, on in a new install,
      and what they do, in plain words.
   c. League: picked from the list the download brought (before it: the leagues the app
@@ -71,7 +72,14 @@ RULES = ("{app} never reads the game's memory or its network traffic. It reads t
          "“What this tool reads” lists every file, key and website.").format(
              app=APP_NAME, picture="" if screen.missing() else PICTURE_RULE)
 DOWNLOAD = "Update everything"
-DOWNLOAD_LINE = "About a minute. Later: Settings → Game data."
+DOWNLOAD_LINE = "About {minutes} minutes. Later: Settings → Game data."
+MINUTES, MINUTES_WITHOUT_NAMES = 4, 6
+"""Worked out from the requests' pace (1.0.20.8): five lists, up to 28 exchange hours and the names,
+which are all looked up when the app came without any. Another update soon after is quicker."""
+REGEX_LINE = ("The Regex page's builders and Find upgrades need this too. It takes about 10 minutes "
+              "and goes on in the background after the setup is closed.")
+REGEX_HOSTS = ("About 17 MB from repoe-fork.github.io, with this tool's name and the project's page "
+               "as the contact. The regexes are then built on this PC.")
 DOWNLOAD_HOSTS = ("From www.pathofexile.com (the trade site's public lists), web.poecdn.com "
                   "(GGG's recent exchange hours), www.poe2wiki.net and repoe-fork.github.io "
                   "(names, and pictures of new items). Each request names this tool and a "
@@ -237,7 +245,9 @@ class SetupWindow(QWidget):
         """Whether a step has what it is for: then the main button reads Next (and applies
         it), else Skip (and changes nothing)."""
         if index == GAME_DATA:
-            run = self.app.update_everything
+            run, regex = self.app.update_everything, self.app.regex_data_task
+            if self.regex_update is not None and (regex.running or regex.ok):
+                return True
             return bool(run.running or run.ok or self.app.trade_data_task.ok
                         or self.app.site_leagues() is not None)
         if index == LEAGUE:
@@ -300,6 +310,7 @@ class SetupWindow(QWidget):
             self.app.settings.first_notice_shown = True
             self.app.settings.save(self.app.settings_path)
         super().closeEvent(event)
+        self.app.refresh_game_data_line()
         self.closed.emit()
 
     # ---- a. welcome ----
@@ -332,13 +343,28 @@ class SetupWindow(QWidget):
         row = kit.hbox(self.download, spacing=10)
         row.addWidget(self.download_progress, 1)
         row.addWidget(self.download_cancel)
-        where = self._words(DOWNLOAD_LINE, "help", "small")
+        minutes = MINUTES_WITHOUT_NAMES if self.app.names_missing() else MINUTES
+        where = self._words(DOWNLOAD_LINE.format(minutes=minutes), "help", "small")
         where.setToolTip(DOWNLOAD_HOSTS)
         return self._column(
             self._words("Price checks need the current mods, item types, leagues and item names. "
                         "Nothing is downloaded until you click, and you can go on while it "
                         "runs."),
-            where, row, self.download_status)
+            where, row, self.download_status, *self._regex_data())
+
+    def _regex_data(self) -> list[QWidget]:
+        """Only where the app came without the regex data and there is none yet."""
+        from .. import regex_data
+        self.regex_update = None
+        if not (regex_data.missing() or self.app.regex_data_task.running):
+            return []
+        from .pages.settings import _UpdateRow
+        self.regex_update = _UpdateRow("Update regex data", self.app.regex_data_task,
+                                       self.app.start_regex_data_update)
+        self.app.regex_data_task.changed.connect(self.update_main_button)
+        words = self._words(REGEX_LINE, "help", "small")
+        words.setToolTip(REGEX_HOSTS)
+        return [kit.divider(), words, self.regex_update]
 
     def _start_download(self) -> None:
         problem = self.app.update_everything.start()

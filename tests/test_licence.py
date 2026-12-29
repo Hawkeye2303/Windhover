@@ -176,7 +176,9 @@ class CreditTests(unittest.TestCase):
         self.assertRegex(reads.credit.text(), link)
         self.assertTrue(reads.credit.openExternalLinks())
         text = " ".join(l.text() for l in reads.findChildren(QLabel))
-        self.assertIn("never contacts RePoE-fork", text)
+        self.assertNotIn("never contacts RePoE-fork", text)   # since 1.0.20.4, on a click
+        self.assertIn("<b>Update regex data</b> (Settings; not part of Update everything)", text)
+        self.assertIn("repoe-fork.github.io", text)
         for page_text in (text, about.credits.text()):
             self.assertNotIn("poe2.re", page_text)
             self.assertNotIn("Vegard", page_text)

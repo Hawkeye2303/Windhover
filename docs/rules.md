@@ -150,6 +150,13 @@ and each list is used only by the code that needs it (tests check this).
   list of uniques, then the pictures of new or changed items (`repoe-fork.github.io`), one at a
   time, 0.3 s apart, stopped by a 403, 429 or 503 answer. The pictures are turned into
   fingerprints on the PC and never saved.
+- **Regex data:** only on a click on **Update regex data** in Settings → Game data, or in the first setup
+  when that data is missing (never part of "Update everything"; clicked both, it runs after it), the app asks RePoE-fork (`repoe-fork.github.io`) for its index page and
+  three files, about 17 MB, one request every 2 s, no retries, with the app's name and version and
+  the project's page as the contact. When the player already has the newest data it stops after the
+  first file. The regexes are built on the player's own PC by a helper process at low priority,
+  which ends with the app. The downloads are deleted; the result stays in the player's own data
+  folder and is never uploaded.
 - **poe.ninja:** only its published economy API, for the prices of uniques in the Ritual
   window. Asked only when a press of the price key found that window with a unique in it and
   the league's saved prices are over an hour old: six requests, one at a time, with the app's

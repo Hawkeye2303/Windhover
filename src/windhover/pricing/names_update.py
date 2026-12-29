@@ -108,6 +108,11 @@ def item_data_transport() -> UrllibTransport:
     return UrllibTransport(NAMES_TIMEOUT, PICTURE_HOSTS, ITEM_DATA_BYTES)
 
 
+def regex_data_transport() -> UrllibTransport:
+    """The only transport of "Update regex data" (regex_update.py): RePoE-fork's export."""
+    return UrllibTransport(NAMES_TIMEOUT, PICTURE_HOSTS, 1_000_000)   # its index page
+
+
 def picture_url(art_path: object) -> str:
     """RePoE's picture for an art path ('Art/2DItems/…/X.dds' -> its .png), or ''."""
     if not isinstance(art_path, str) or not ART_PATH.fullmatch(art_path) or ".." in art_path:
@@ -161,6 +166,13 @@ def load_names_file(path: Path) -> dict:
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) and isinstance(data.get("names"), dict) else {}
+
+
+def names_lacking(data: Mapping) -> bool:
+    """A names file's content without names, or one begun while neither the wiki nor RePoE
+    answered to the end: currency isn't recognised by name (1.0.20.8; the Flatpak and a source
+    copy come without the shipped file)."""
+    return not data.get("names") or bool(data.get("incomplete"))
 
 
 def names_file_in_use(shipped: Path, updated: Path | None) -> Path:
@@ -483,7 +495,7 @@ class NameUpdate:
         ids = sorted(traded)
         todo = [i for i in ids if i not in names]
         steps = math.ceil(len(todo) / BATCH)
-        wiki_failed = False
+        wiki_failed = repoe_failed = False
         for n, start in enumerate(range(0, len(todo), BATCH)):
             if cancelled():
                 raise UpdateCancelled()
@@ -510,6 +522,7 @@ class NameUpdate:
                 by_name.update(self.wiki_ids_by_name(wanted[start:start + BATCH]))
             except HttpError as exc:
                 result.problems.append(f"The wiki didn't answer ({exc}); RePoE was still used.")
+                wiki_failed = True
                 break
         for name, item_id in by_name.items():
             names.setdefault(item_id, name)
@@ -525,6 +538,7 @@ class NameUpdate:
                 data = self.fetch_repoe()
             except HttpError as exc:
                 result.problems.append(f"RePoE didn't answer ({exc}): only the wiki was used.")
+                repoe_failed = True
             else:
                 current, everything = repoe_names(data), repoe_names(data, current_only=False)
                 bases = base_art(data)
@@ -553,6 +567,9 @@ class NameUpdate:
         result.data = names_file(names, traded, sorted(set(wanted) - set(by_name)),
                                  from_repoe, differs,
                                  datetime.fromtimestamp(self.clock()).strftime("%Y-%m-%dT%H:%M"))
+        # either of the two names nearly everything alone; only a start without both is a gap
+        if wiki_failed and repoe_failed and names_lacking(self.current):
+            result.data["incomplete"] = True
         return result
 
 

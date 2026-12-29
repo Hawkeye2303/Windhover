@@ -463,10 +463,11 @@ class SetupWindowTests(UiTestCase):
 
     def test_step_2_says_it_in_one_line_with_the_hosts_in_a_tooltip(self):
         from windhover.ui import first_setup
-        _app, window, _gate, _names = self.download_app()
+        app, window, _gate, _names = self.download_app()
         from PySide6.QtWidgets import QLabel
+        minutes = 6 if app.names_missing() else 4
         line = next(w for w in window.findChildren(QLabel)
-                    if w.text() == first_setup.DOWNLOAD_LINE)
+                    if w.text() == first_setup.DOWNLOAD_LINE.format(minutes=minutes))
         self.assertEqual(line.property("role"), "help")
         self.assertNotIn(".com", line.text())
         for host in ("www.pathofexile.com", "web.poecdn.com", "www.poe2wiki.net",

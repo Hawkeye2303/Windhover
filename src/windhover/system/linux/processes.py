@@ -1,4 +1,4 @@
-"""Our helper processes on Linux: only Path of Building's worker."""
+"""Our helper processes on Linux: Path of Building's worker and the regex data's builder."""
 import os
 import subprocess
 import sys

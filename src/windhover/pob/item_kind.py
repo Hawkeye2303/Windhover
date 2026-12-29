@@ -1,18 +1,16 @@
 """What kind of item a build's slot holds, for the Build page's inventory (no Qt).
 
-The item class comes from the base type, looked up in the bundled copy of poe2.re's base
-type list (data/regex_own/Basetypes.json, never downloaded), else from the slot (a ring slot holds a ring)
+The item class comes from the base type, looked up in the regex data's base type list
+(Basetypes.json, ../regex_data.py), else from the slot (a ring slot holds a ring)
 or the last word of the base type ("Penetrating Quiver"). The kind picks our own symbol;
 two-handed classes are data/pob.json "two_handed" (the same list the comparison uses).
 """
 import json
 from functools import lru_cache
+from pathlib import Path
 
-from ..config.paths import DATA_DIR
+from .. import regex_data
 from .rules import DATA as POB_FILE
-
-BASES_FILE = DATA_DIR / "regex_own" / "Basetypes.json"
-"""The same bundled file the Items regex builder reads (regex_engine/item.py)."""
 
 SLOT_CLASSES = {
     "Helmet": "Helmets", "Body Armour": "Body Armours", "Gloves": "Gloves", "Boots": "Boots",
@@ -43,10 +41,14 @@ LAST_WORDS = {
 """A base type's last word, for bases the bundled list doesn't have yet (a 1.0 base)."""
 
 
-@lru_cache(maxsize=1)
 def _classes() -> dict[str, str]:
+    return _classes_in(regex_data.path("Basetypes.json"), regex_data.missing())
+
+
+@lru_cache(maxsize=2)
+def _classes_in(path: Path, _missing: bool) -> dict[str, str]:
     try:
-        groups = json.loads(BASES_FILE.read_text(encoding="utf-8"))
+        groups = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     out: dict[str, str] = {}

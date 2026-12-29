@@ -30,6 +30,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget, QWidgetItem,
 )
 
+from ... import regex_data
 from ...regex_builder.ranges import range_tolerant
 from ...regex_store import too_long_text
 from .. import kit, live_resize, themes
@@ -38,6 +39,12 @@ from ..widgets import DropDown, FlowLayout
 
 NEUTRAL, WANT, EXCLUDE = 0, 1, 2
 STATE_NAMES = {NEUTRAL: "", WANT: "want", EXCLUDE: "exclude"}
+
+
+NO_REGEX_DATA = (
+    "This page needs the regex data, which isn't on this PC yet. You can make it in Settings → "
+    "Game data with one click; it takes about 10 minutes in the background.")
+"""In place of a builder while there is no data (docs/regex.md "The player's own regex data")."""
 
 
 def credit_text() -> str:
@@ -947,11 +954,18 @@ class BuilderPage(QWidget):
             self.load_data()
             self.load_error = ""
         except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
-            self.load_error = (f"Couldn't read the bundled data ({exc}). Check "
-                               "data/regex_own/.")
+            self.load_error = (f"The regex data can't be read ({exc}). Settings → Game data → "
+                               "Update regex data makes it again.")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
+        if self.load_error and regex_data.missing():
+            layout.addWidget(kit.text(NO_REGEX_DATA, "muted", "body", wrap=True))
+            self.data_button = kit.button("Go to Update regex data", "primary")
+            self.data_button.clicked.connect(lambda: self.app.show_regex_data_setting())
+            layout.addWidget(self.data_button, 0, Qt.AlignmentFlag.AlignLeft)
+            layout.addStretch()
+            return
         if self.load_error:
             layout.addWidget(kit.text(self.load_error, "bad", "body", wrap=True))
             layout.addStretch()
@@ -1468,13 +1482,31 @@ class BuilderPage(QWidget):
                              row.value()])
         return {"options": options, "match": self.match.value(), "mods": mods}
 
-    def restore(self, state: dict, name: str = "", note: str = "") -> bool:
+    def pick_texts(self, state: dict) -> list[str]:
+        """The picked mods' texts, in the order of the state's "mods"."""
+        texts = {json.dumps(list(k) if isinstance(k, tuple) else k): row.spec.text
+                 for k, row in self.mods.rows.items()}
+        return [texts.get(json.dumps(item[0]), "") for item in state["mods"]]
+
+    def _row_key(self, by_json: dict, saved, text: str | None):
+        """The row a saved pick means: its key's, when that is still the same mod; else the one
+        row with its text (other regex data numbers the mods differently); else None."""
+        key = by_json.get(json.dumps(saved))
+        if not text or (key is not None and self.mods.rows[key].spec.text == text):
+            return key
+        same = [k for k, row in self.mods.rows.items() if row.spec.text == text]
+        return same[0] if len(same) == 1 else None
+
+    def restore(self, state: dict, name: str = "", note: str = "", texts=None) -> bool:
         """Show a saved state again (the Saved page's "Open in builder"): the options in
         their order, the mods (rebuilt for the chosen options), the match switch, and the
-        entry's name and note as if typed. Picks the data no longer has are left out.
+        entry's name and note as if typed. Picks the data no longer has are left out
+        (`left_out`); `texts`: the picks' own texts, saved since 1.0.20.5.
         Returns False when the state isn't one this builder can read."""
         if not isinstance(state, dict) or not hasattr(self, "mods"):
             return False
+        texts = texts if isinstance(texts, list) else []
+        self.left_out = 0
         self._loading = True
         try:
             self.filter.clear()
@@ -1492,11 +1524,12 @@ class BuilderPage(QWidget):
                 self.match.set_value(match)
             by_json = {json.dumps(list(k) if isinstance(k, tuple) else k): k
                        for k in self.mods.rows}
-            for item in state.get("mods") or []:
+            for n, item in enumerate(state.get("mods") or []):
                 if not isinstance(item, list) or len(item) != 3:
                     continue
-                key = by_json.get(json.dumps(item[0]))
+                key = self._row_key(by_json, item[0], texts[n] if n < len(texts) else None)
                 if key is None or item[1] not in (WANT, EXCLUDE):
+                    self.left_out += key is None
                     continue
                 self.mods.set_state(key, item[1])
                 if isinstance(item[2], int) and item[2] > 0:
@@ -1589,7 +1622,21 @@ class BuilderPage(QWidget):
             "Add it to the saved regexes (and the Ctrl+Alt+R picker) with this name and note.")
 
     def builder_state(self) -> dict:
-        return {"tab": self.tab, "state": self.state()} if self.tab else {}
+        if not self.tab:
+            return {}
+        state = self.state()
+        return {"tab": self.tab, "state": state, "texts": self.pick_texts(state)}
+
+    def check_picks(self, regex: str, with_texts: bool) -> None:
+        """After an entry was opened: says so when its picks may not be the ones it was saved
+        with, because the regex data changed since. Its saved regex stays as it is until Save."""
+        if self.left_out:
+            mods = "1 pick is" if self.left_out == 1 else f"{self.left_out} picks are"
+            self._message(f"{mods} no longer in the regex data and left out. Your saved regex "
+                          "stays as it is until you save.", ok=False)
+        elif not with_texts and self.regex() != regex:
+            self._message("The regex data changed since you saved this, so check the picks before "
+                          "you save. Until then your saved regex stays as it is.", ok=False)
 
     def save(self, as_new: bool = False) -> str | None:
         """Add the regex as a new saved entry (or, when opened from one, save to that

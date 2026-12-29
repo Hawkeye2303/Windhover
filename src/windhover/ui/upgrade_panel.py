@@ -38,6 +38,7 @@ from PySide6.QtWidgets import (
     QStackedLayout, QVBoxLayout, QWidget,
 )
 
+from .. import regex_data
 from ..pob import goals as goal_mod
 from ..pob import upgrade
 from ..pob.goals import AlwaysStat, Floor, Goal, Part
@@ -173,6 +174,10 @@ ADD_TIP = ("The gain of a typical roll of each stat put on top of your item as i
            "your build as it is now: the same item and scale as Keep's losses. A line one of "
            "the item's totals searches, and an empty slot, are measured on a plain copy of the "
            "slot's item.")
+NO_REGEX_DATA = (
+    "Find upgrades needs the regex data (it lists the stats an item can have), which isn't on "
+    "this PC yet. You can make it in Settings → Game data with one click; it takes about 10 "
+    "minutes in the background.")
 MEASURE_TIP = ("Measures every stat again with Path of Building (on your computer; nothing is "
                "sent)")
 MIX_HELP = "Only listings whose weighted sum reaches this; 0 lets the site only sort."
@@ -1448,7 +1453,12 @@ class UpgradePanel(kit.Sheet):
         status.addWidget(self.retry_button, 0, Qt.AlignmentFlag.AlignTop)
         status.addWidget(self.cancel_button, 0, Qt.AlignmentFlag.AlignTop)
         status.addWidget(self.stats_status, 1)
+        self.regex_data_button = kit.button("Go to Update regex data", "primary")
+        self.regex_data_button.clicked.connect(lambda: self.app.show_regex_data_setting())
+        self.regex_data_button.hide()
+        self.app.regex_data_task.changed.connect(self._regex_data_changed)
         c1.addLayout(status)
+        c1.addWidget(self.regex_data_button, 0, Qt.AlignmentFlag.AlignLeft)
         # Keep: the item's own lines (tick, line, chip, loss; v1.0.0.20)
         self.keep_box = QWidget()
         kc = self.keep_col = QVBoxLayout(self.keep_box)
@@ -2624,12 +2634,17 @@ class UpgradePanel(kit.Sheet):
         service.cancel_rank()         # another slot's measurement must not land here
         self.keep_results = []        # another slot or a new measurement: its own lines
         self.floors_row.hide()        # filled from the measurement (the item worn now)
+        self.regex_data_button.hide()
         if target.problem:
             self._show_stats([], [], target.problem)
             return
         if self.app.trade_stats() is None:
             self._show_stats([], [], "The trade site's stat list isn't downloaded yet: "
                                      "Settings → Update trade data (only on that click).")
+            return
+        if regex_data.missing():
+            self._show_stats([], [], NO_REGEX_DATA)
+            self.regex_data_button.show()
             return
         kept = None if force else service.measured(target)
         if kept is not None:
@@ -2640,6 +2655,12 @@ class UpgradePanel(kit.Sheet):
         self.retry_button.hide()
         self._clear_stats()
         service.rank(target, self._rank_progress, self._measured, self._rank_failed)
+
+    def _regex_data_changed(self) -> None:
+        """The first regex data has arrived: the slot that waited for it is measured."""
+        if (not self.regex_data_button.isHidden() and not self.app.regex_data_task.running
+                and not regex_data.missing()):
+            self._start_rank()
 
     def _rank_progress(self, done: int, total: int) -> None:
         self.stats_status.setText(f"Measuring with Path of Building: {done} of {total} "

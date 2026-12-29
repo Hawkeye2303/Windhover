@@ -275,6 +275,10 @@ class OverlayApp:
         self.names_task = UpdateTask()       # Settings → Update item names (only on a click)
         self.trade_data_task = UpdateTask()  # Settings → Update trade data (only on a click)
         self.item_data_task = UpdateTask()   # Settings → Update item data (only on a click)
+        self.regex_data_task = UpdateTask()  # Settings → Update regex data (only on a click)
+        self._regex_data_update = None       # the last one; its pace is the app's
+        self._regex_data_pace = None
+        self._regex_data_transport = None    # tests: a fake one
         self._item_data = None               # the Ritual window's fingerprints, on first use
         self._item_data_transport = None     # tests: a fake one
         self._item_data_asks = False         # its request to the trade site is still to come
@@ -282,6 +286,14 @@ class OverlayApp:
         from .update_everything import UpdateEverything
         self.update_everything = UpdateEverything(self)   # the three, one after the other
         self.trade_data_task.changed.connect(self._trade_update_shown)
+        self._regex_data_again = False       # it was stopped for Update everything
+        self._game_data_seen = None          # (`_game_data_changed`)
+        self.regex_data_task.changed.connect(self._regex_data_changed)
+        for source in (self.names_task, self.trade_data_task, self.item_data_task,
+                       self.update_everything):
+            source.changed.connect(self._regex_data_turn)
+        for source in (self.names_task, self.regex_data_task, self.update_everything):
+            source.changed.connect(self._game_data_changed)
         self._cx_limiter = None   # the exchange host's pace, kept when the names reload
         self._regex_store = None  # saved regexes (Regex page, picker), loaded on first use
         self.regex_picker = None  # the Ctrl+Alt+R wheel, built on the first press
@@ -436,7 +448,9 @@ class OverlayApp:
         # Every job is cancelled (it stops at its next step) and its handler dropped: it
         # never runs again, nothing more is written by it, no new job starts.
         self.threads.close()
-        for task in (self.names_task, self.trade_data_task, self.item_data_task):
+        tasks = (self.names_task, self.trade_data_task, self.item_data_task,
+                 self.regex_data_task)
+        for task in tasks:
             task.close()
         # Saved before any wait (v1.0.0.8, review T-2): no worker thread can write the
         # database (its connection belongs to this thread) or the settings, and no handler
@@ -451,7 +465,7 @@ class OverlayApp:
         # after that ends with the process (main()).
         until = time.monotonic() + QUIT_WAIT_S
         left = self.threads.wait_closed(until)
-        for task in (self.names_task, self.trade_data_task, self.item_data_task):
+        for task in tasks:
             left += task.wait_closed(until)
         self.jobs_left_running = getattr(self, "jobs_left_running", 0) + len(left)
         self._pob_job = self._search_job = self._icon_job = None
@@ -766,6 +780,7 @@ class OverlayApp:
         self.price_item, self.price_text = item, text
         if note := self.price_key_note():
             view.notes.insert(0, note)
+        view.names_missing = self._needs_names(item, view)
         window = self.price_window_widget()
         busy = self._search_job is not None
         window.show_view(view, self.pricing_league(), search_ready=not busy)
@@ -775,6 +790,16 @@ class OverlayApp:
         if view.exchange is not None and view.exchange.known:
             self._start_exchange_price()   # this key press: at most the price download(s)
         return True
+
+    def _needs_names(self, item, view) -> bool:
+        """This item's price waits for the item names, which aren't there (1.0.20.8): one of the
+        trade site's exchange items without its id, or, while that list isn't there either, a
+        currency item."""
+        if view.exchange is not None:
+            return not view.exchange.known and self.names_missing()
+        return (item.rarity == "Currency" and self.exchange_catalogue() is None
+                and not self.exchange_ids().only_on_the_trade_site(item.base_type)
+                and self.names_missing())
 
     # ---- Path of Building: the build comparison, Ctrl+Alt+B (section 4g) ----
 
@@ -2578,9 +2603,14 @@ class OverlayApp:
     def names_file(self) -> Path:
         """The Currency Exchange names in use: the user's update (userdata) when it is at
         least as new as the shipped data/currency_names.json, else the shipped one."""
-        from ..config.paths import DATA_DIR
         from ..pricing.names_update import names_file_in_use
-        return names_file_in_use(DATA_DIR / "currency_names.json", self.updated_names_path)
+        return names_file_in_use(self.shipped_names_path, self.updated_names_path)
+
+    @property
+    def shipped_names_path(self) -> Path:
+        """The Flatpak and a source copy don't have it."""
+        from ..config.paths import DATA_DIR
+        return DATA_DIR / "currency_names.json"
 
     @property
     def updated_names_path(self) -> Path:
@@ -2672,6 +2702,7 @@ class OverlayApp:
             self.price_window.focus_changed.connect(self._price_window_focus)
             self.price_window.set_opacity(self.settings.price_window_opacity)
             self.price_window.update_names_clicked.connect(self._update_names_from_window)
+            self.price_window.game_data_clicked.connect(self.open_game_data)
             self.price_window.save_text_clicked.connect(self.save_unrecognised_text)
             self.price_window.stat_search = self.stat_suggestions
             self.price_window.picture_links = self.unique_picture_links
@@ -3649,7 +3680,7 @@ class OverlayApp:
         on a worker thread. Returns why it couldn't start, or None."""
         if self.names_task.running:
             return "The item names update is already running."
-        problem = self._contact_problem()
+        problem = self.regex_download_reason() or self._contact_problem()
         if problem:
             return problem
         from ..pricing.names_update import NameUpdate, load_names_file, names_transport
@@ -3685,7 +3716,7 @@ class OverlayApp:
             return screen.missing()
         if self.item_data_task.running:
             return "The item data update is already running."
-        busy = self.trade_busy_reason()
+        busy = self.regex_download_reason() or self.trade_busy_reason()
         if busy:
             return busy
         problem = self._contact_problem()
@@ -3735,6 +3766,143 @@ class OverlayApp:
         self.item_data_task.forget()   # "13 new …" isn't true any more
         return ""
 
+    # Update regex data (docs/regex.md "The player's own regex data")
+
+    def regex_download_reason(self) -> str:
+        """Why nothing else may ask RePoE-fork right now, or ""."""
+        update = self._regex_data_update
+        if self.regex_data_task.job is not None and update is not None and not update.building:
+            return "The regex data is being downloaded. Try again in a minute."
+        return ""
+
+    def start_regex_data_update(self) -> str | None:
+        """RePoE-fork's export, then the building in a helper process (regex_update.py), on a
+        worker thread. Needs no contact: nothing is asked of GGG. While another update runs it
+        waits for its end (1.0.20.8: the building can use the new trade data, and RePoE-fork is
+        asked by one update at a time). Returns why it couldn't start, or None."""
+        if self.regex_data_task.running and not self._regex_data_free():
+            return "The regex data update is already running."
+        if self._other_update_running():
+            everything = self.update_everything.running
+            self.regex_data_task.wait(
+                f"Waiting until {'Update everything' if everything else 'the other update'} "
+                "has ended…", f"Cancelled. {self._regex_data_kept()}")
+            return None
+        from .. import regex_data, regex_update
+        from ..pricing.names_update import regex_data_transport
+        if self._regex_data_pace is None:
+            self._regex_data_pace = regex_update.limiter()
+        self._regex_data_update = update = regex_update.RegexDataUpdate(
+            regex_data.DATA, self._regex_data_transport or regex_data_transport(),
+            self._regex_data_pace, trade_dir=self.trade_data_dir,
+            copies=self.samples_dir / "items")
+        self.regex_data_task.start(lambda report, cancelled: update.run(report, cancelled),
+                                   self._regex_data_done, "Starting…")
+        return None
+
+    def _other_update_running(self) -> bool:
+        return (self.names_task.running or self.trade_data_task.running
+                or self.item_data_task.running or self.update_everything.running)
+
+    def _regex_data_free(self) -> bool:
+        """It waits, and what it waited for has ended."""
+        return self.regex_data_task.waiting and not self._other_update_running()
+
+    def _regex_data_turn(self) -> None:
+        """Another update changed: when all have ended, the waiting one begins."""
+        if self._quitting or not self._regex_data_free():
+            return
+        if self._regex_data_pace is None:
+            from .. import regex_update
+            self._regex_data_pace = regex_update.limiter()
+        self._regex_data_pace.record_request("repoe")   # it may just have been asked
+        self.start_regex_data_update()
+
+    def regex_data_last(self) -> bool:
+        """Update everything was clicked: a regex data update that runs is stopped and begins
+        again after it (it can use the new trade data). False: none runs."""
+        if self.regex_data_task.job is None:
+            return False
+        self._regex_data_again = True
+        self.regex_data_task.cancel()
+        return True
+
+    def _regex_data_changed(self) -> None:
+        task = self.regex_data_task
+        if self._quitting or task.job is not None or not self._regex_data_again:
+            return
+        self._regex_data_again = False
+        if not task.ok:   # stopped (else it had just ended by itself)
+            self.start_regex_data_update()
+        self.update_everything.go_on()
+
+    def _regex_data_kept(self) -> str:
+        from .. import regex_data
+        return ("There is still no regex data." if regex_data.missing()
+                else "The regex data wasn't changed.")
+
+    # What is missing (the Flatpak and a source copy come without the game's texts, 1.0.20.8)
+
+    def names_missing(self) -> bool:
+        """Currency isn't recognised by name: there is no names file, or only a beginning."""
+        from ..pricing.names_update import load_names_file, names_lacking
+        return names_lacking(load_names_file(self.names_file()))
+
+    def missing_game_data(self) -> tuple[str, ...]:
+        """What the main window's line tells about: "names", "regex", both or nothing. Not
+        before the first setup is over: its Game data step has the same buttons."""
+        from .. import regex_data
+        if not self.settings.first_notice_shown:
+            return ()
+        return (("names",) if self.names_missing() else ()) + (
+            ("regex",) if regex_data.missing() else ())
+
+    def refresh_game_data_line(self) -> None:
+        if self.main_window is not None and not self._quitting:
+            self.main_window.refresh_game_data_line()
+
+    def _game_data_changed(self) -> None:
+        """An update changed: the line looks again when one began or ended, not on every step."""
+        seen = tuple((s.running, s.ok) for s in (self.names_task, self.regex_data_task,
+                                                 self.update_everything))
+        if seen != self._game_data_seen:
+            self._game_data_seen = seen
+            self.refresh_game_data_line()
+
+    def open_game_data(self) -> None:
+        """The line's button, in the main window and in the price window (a click): Settings →
+        Game data, at Update everything, or at Update regex data when only that is missing."""
+        if self.main_window is None or not self.main_window.isVisible():
+            self.open_main_window()
+        if self.missing_game_data() == ("regex",):
+            self.show_regex_data_setting()
+            return
+        from .pages.settings import GAME_DATA
+        window = self.main_window
+        window.show_page("Settings")
+        window.settings_page.show_section(GAME_DATA)
+        window.settings_page.show_update_everything()
+
+    def _regex_data_done(self, job) -> tuple[bool, str]:
+        from ..pricing.names_update import UpdateCancelled
+        kept = self._regex_data_kept()
+        if isinstance(job.error, UpdateCancelled):
+            return False, f"Cancelled. {kept}"
+        if job.error is not None:
+            return False, f"The update failed: {job.error}. {kept}"
+        if job.result.made is None:
+            return True, "You already have the newest regex data."
+        return True, "The new regex data is ready."
+
+    def show_regex_data_setting(self) -> None:
+        """The main window at Settings → Game data, Update regex data in view: where the Regex
+        page and Find upgrades lead while there is no regex data."""
+        from .pages.settings import GAME_DATA
+        window = self.main_window
+        window.show_page("Settings")
+        window.settings_page.show_section(GAME_DATA)
+        window.settings_page.show_regex_data()
+
     def _user_agent(self) -> str:
         from ..pricing.http import user_agent
         return user_agent(self.settings.trade_contact)
@@ -3745,6 +3913,9 @@ class OverlayApp:
             return False, "Cancelled. The names weren't changed."
         if job.error is not None:
             return False, f"The update failed, the names weren't changed: {job.error}"
+        if not job.result.data["names"]:   # nothing answered, and there were none before
+            return False, "\n".join(["There are still no item names. Try again later.",
+                                     *job.result.problems])
         try:
             write_names_file(self.updated_names_path, job.result.data)
             if job.result.pictures:   # RePoE's picture paths, for the Build page
@@ -3755,6 +3926,9 @@ class OverlayApp:
             return False, f"Couldn't save the names: {exc}"
         self._exchange_ids = None   # the next price check uses the new names
         self._prices = None         # (the exchange host's pace is kept: _cx_limiter)
+        if job.result.data.get("incomplete"):
+            return False, "\n".join(["Many item names are still missing. Try again later.",
+                                     *job.result.problems])
         self.names_task.brief = job.result.brief()
         return True, job.result.summary()
 

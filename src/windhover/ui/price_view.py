@@ -353,6 +353,8 @@ class PriceView:
     """An unidentified unique's possible uniques, from the trade site's downloaded item list
     (its base type; 1.0.1.6). Two or more: the window shows the picker until one is picked;
     one: it is picked at once. Kept for this item only."""
+    names_missing: bool = False
+    """Its price needs the item names, and there are none yet: the window says so (1.0.20.8)."""
     picked: str | None = None
     """The unique an unidentified unique is searched as (by name): picked on the picker, or
     the only unique on its base."""

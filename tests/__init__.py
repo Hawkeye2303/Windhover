@@ -36,6 +36,11 @@ if "WINDHOVER_ENGINE_CACHE" not in os.environ:
     os.environ["WINDHOVER_ENGINE_CACHE"] = _ENGINE_CACHE
     atexit.register(shutil.rmtree, _ENGINE_CACHE, True)
 
+# --- The player's own regex data never in a test ------------------------------------------
+# windhover/regex_data.py prefers the set made by Settings -> "Update regex data" when it is newer;
+# the suite reads the shipped data (tests/test_regex_data_choice.py makes its own sets).
+os.environ["WINDHOVER_REGEX_DATA"] = str(Path(__file__).parent / "fixtures" / "no-regex-data")
+
 # --- No test may reach the network (v0.46.2, review R-1) ---------------------------------
 # Every outside socket is blocked for the whole suite: a connection, a datagram or a name
 # lookup for anything but this machine (loopback: test_pricing_base's local server) raises

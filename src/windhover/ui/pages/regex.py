@@ -296,6 +296,7 @@ class RegexPage(QWidget):
         self.nav_keys = [key for key, _, _ in VIEWS]
         self.nav.idClicked.connect(lambda index: self.show_view(self.nav_keys[index]))
         page_column(self, header).addWidget(self.views, 1)
+        self.app.regex_data_task.changed.connect(self._regex_data_changed)
         self.refresh()
 
     # ---- views ----
@@ -330,6 +331,22 @@ class RegexPage(QWidget):
         builder.open_entry.connect(self.select_entry)
         self.views.addWidget(builder)
         self.builders[key] = builder
+
+    def _regex_data_changed(self) -> None:
+        """The first regex data has arrived: the tabs that found none are built again."""
+        from ... import regex_data
+        if self.app.regex_data_task.running or regex_data.missing():
+            return
+        for key in [key for key, b in self.builders.items() if b.load_error]:
+            old = self.builders.pop(key)
+            shown = self.views.currentWidget() is old
+            if shown:
+                self.show_view(key)
+            self.views.removeWidget(old)
+            old.deleteLater()
+        self._rebuilt.clear()
+        if self.isVisible():
+            self._go_ahead()
 
     # ---- the builder tabs built ahead (1.0.0.40) ----
     # Each tab's first open took 0.5 to 1.5 s (reading and working out the engine's data,
@@ -399,8 +416,12 @@ class RegexPage(QWidget):
             entry = self.store.get(entry.id)
         self.show_view(entry.builder_tab)
         builder = self.builders[entry.builder_tab]
-        builder.restore(entry.builder.get("state", {}), entry.name, entry.note)
+        if builder.load_error:   # it says why
+            return False
+        texts = entry.builder.get("texts")
+        builder.restore(entry.builder.get("state", {}), entry.name, entry.note, texts)
         builder.link_entry(entry.id)
+        builder.check_picks(entry.regex, isinstance(texts, list))
         return True
 
     # ---- state ----

@@ -2,7 +2,7 @@
 a slot most, and how the trade listings found rank for the build. No Qt, no network.
 
 **Which stats help (Part 4).** The mods a slot's kind of item can roll come from the
-bundled regex data (data/regex_own/Item.json, the item classes' prefixes and suffixes with their
+regex data (Item.json, ../regex_data.py: the item classes' prefixes and suffixes with their
 tiers); hybrid mods (two lines) are left out, their parts are mods of their own, and the
 local defence mods only where the base has that defence (data/upgrade_search.json
 `local_defences`). Each mod is measured with a **typical roll** (the middle of the tier at
@@ -30,8 +30,10 @@ import math
 import re
 import statistics
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
+from .. import regex_data
 from ..config.paths import DATA_DIR
 from .builds import slot_weapon_set
 from .goals import Goal, Measure, broken_floors, gain, gain_bounded
@@ -39,7 +41,6 @@ from .numbers import Catalogue, catalogue
 
 ROOT = DATA_DIR.parent   # the source tree or the exe's bundle (config/paths.py)
 DATA = ROOT / "data" / "upgrade_search.json"
-ITEM_MODS = ROOT / "data" / "regex_own" / "Item.json"
 ELEMENTS = ("Fire", "Cold", "Lightning", "Chaos")
 ATTRIBUTES = (("Str", "Strength"), ("Dex", "Dexterity"), ("Int", "Intelligence"))
 ARMOUR_CLASSES = frozenset({"Helmets", "Body Armours", "Gloves", "Boots", "Shields", "Foci",
@@ -174,22 +175,21 @@ def empty_slot_base(slot: str, bases: dict, level: int, defence: str = "EnergySh
 
 # ---- the mods a slot can roll ----------------------------------------------------------------
 
-_POOL: dict[str, list[dict]] | None = None
+def mod_pool(item_cls: str) -> list[dict]:
+    """The regex data's prefixes and suffixes of an item class (read once)."""
+    return list(_pool(regex_data.path("Item.json")).get(item_cls) or [])
 
 
-def mod_pool(item_cls: str, path: Path = ITEM_MODS) -> list[dict]:
-    """The bundled data's prefixes and suffixes of an item class (read once)."""
-    global _POOL
-    if _POOL is None:
-        pool: dict[str, list[dict]] = {}
-        for entry in json.loads(path.read_text(encoding="utf-8")):
-            mods = []
-            for group in entry.get("categoryRegex") or []:
-                if group.get("category") in ("prefix", "suffix"):
-                    mods += group.get("modifiers") or []
-            pool[entry.get("basetype")] = mods
-        _POOL = pool
-    return list(_POOL.get(item_cls) or [])
+@lru_cache(maxsize=1)
+def _pool(path: Path) -> dict[str, list[dict]]:
+    pool: dict[str, list[dict]] = {}
+    for entry in json.loads(path.read_text(encoding="utf-8")):
+        mods = []
+        for group in entry.get("categoryRegex") or []:
+            if group.get("category") in ("prefix", "suffix"):
+                mods += group.get("modifiers") or []
+        pool[entry.get("basetype")] = mods
+    return pool
 
 
 _TIER_NUMBER = re.compile(r"\((-?\d+(?:\.\d+)?)-(-?\d+(?:\.\d+)?)\)|(-?\d+(?:\.\d+)?)")

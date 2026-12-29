@@ -87,6 +87,9 @@ class ExchangeIds:
                                 None if verified == "all" else frozenset(map(str, verified))))
         return cls(by_name, tuple(rules), frozenset(manual), trade_only)
 
+    def only_on_the_trade_site(self, name: str) -> bool:
+        return _trade_only(self.trade_only, name)
+
     def match(self, name: str) -> ExchangeMatch | None:
         """The exchange id for an item's name (its base type for currency-like items)."""
         if _trade_only(self.trade_only, name):

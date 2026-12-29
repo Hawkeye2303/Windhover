@@ -3,7 +3,8 @@ r"""Our own regex data (CLAUDE.md section 4e, docs/regex.md "Own regex data"). N
 Builds the files the regex builders read (data/regex_own/:
 Waystone.json, Tablet.json, Relic.json, Item.json, Basetypes.json), from RePoE-fork's PoE2
 export (mods.min.json, mods_by_base.min.json, base_items.min.json; downloaded by
-tools/build_regex_data.py into the git-ignored data_raw/repoe-poe2/), with our own shortest
+tools/build_regex_data.py into the git-ignored data_raw/repoe-poe2/, or by the app's "Update
+regex data", ../regex_update.py), with our own shortest
 unique regex for every mod. Written for this project; no poe.re code or data is used here.
 
 - **What a mod is:** RePoE's mods per item class (mods_by_base), one per mod type (its tiers
@@ -34,13 +35,15 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .. import regex_data
 from ..config.paths import DATA_DIR
 from . import collisions as C
 from . import value_place
 from .ranges import range_tolerant
 
 CONFIG_FILE = DATA_DIR / "regex_generate.json"
-OUT_DIR = DATA_DIR / "regex_own"
+OUT_DIR = regex_data.DATA.shipped
+"""Where tools/build_regex_data.py writes."""
 GENERATOR_VERSION = 3
 RAW_FILES = ("mods.min.json", "mods_by_base.min.json", "base_items.min.json")
 
@@ -831,14 +834,16 @@ def _worker_find(job: tuple) -> Found:
 
 
 def solve(jobs: list[tuple], corpus: C.Corpus, longest: int, cap: int, workers: int = 1,
-          log=lambda text: None) -> list[Found]:
+          log=lambda text: None, progress=lambda done, total: None) -> list[Found]:
     """A Found per job (lines, allowed, keep_first_free), in the jobs' order. Each job only
-    depends on its own lines and the corpus, so several processes give the same result."""
+    depends on its own lines and the corpus, so several processes give the same result.
+    progress(done, total) after each."""
     if workers <= 1 or len(jobs) < 50:
         finder = Finder(corpus, longest, cap)
         out = []
         for n, job in enumerate(jobs, 1):
             out.append(finder.find([list(t) for t in job[0]], list(job[1]), job[2]))
+            progress(n, len(jobs))
             if n % 200 == 0:
                 log(f"  {n} of {len(jobs)}")
         return out
@@ -848,13 +853,15 @@ def solve(jobs: list[tuple], corpus: C.Corpus, longest: int, cap: int, workers: 
         out = []
         for n, found in enumerate(pool.map(_worker_find, jobs, chunksize=4), 1):
             out.append(found)
+            progress(n, len(jobs))
             if n % 200 == 0:
                 log(f"  {n} of {len(jobs)}")
         return out
 
 
 def build(raw: Raw, config: dict, base_corpus: C.Corpus, rules: dict | None = None,
-          log=lambda text: None, workers: int = 1) -> Built:
+          log=lambda text: None, workers: int = 1,
+          progress=lambda done, total: None) -> Built:
     """Everything data/regex_own/ holds. base_corpus: collisions.build_corpus of the trade
     texts, names, check rules and item copies (without any builder's data); it is extended."""
     rules = C.load_check_rules() if rules is None else rules
@@ -897,7 +904,7 @@ def build(raw: Raw, config: dict, base_corpus: C.Corpus, rules: dict | None = No
             jobs.setdefault(job, len(jobs))
             job_of[id(mod)] = job
     log(f"Finding {len(jobs)} regexes ({workers} process{'es' if workers > 1 else ''})")
-    results = solve(list(jobs), corpus, longest, cap, workers, log)
+    results = solve(list(jobs), corpus, longest, cap, workers, log, progress)
     partial: dict[tuple, dict] = {}
 
     def found_for(builder: str, mod: Mod) -> Found:

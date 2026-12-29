@@ -1832,6 +1832,8 @@ class PriceWindow(QWidget):
     """True while this window has keyboard focus (the tracker doesn't count it as away)."""
     update_names_clicked = Signal()
     """"Update now" under an exchange item whose id isn't known (the names may be old)."""
+    game_data_clicked = Signal()
+    """The button of the line about missing item names: Settings → Game data (1.0.20.8)."""
     save_text_clicked = Signal()
     """"Save item text" under the note about text that isn't recognised (v0.25.4)."""
     manual_match_chosen = Signal(object, str, object)
@@ -1956,6 +1958,21 @@ class PriceWindow(QWidget):
         self.notes = Label(objectName="note", wordWrap=True)
         kit.font_role(self.notes, "small")
         layout.addWidget(self.notes)
+        # 1.0.20.8: there are no item names yet, and this item's price needs them
+        self.names_box = QWidget()
+        names_row = QHBoxLayout(self.names_box)
+        names_row.setContentsMargins(0, 0, 0, 0)
+        self.names_label = Label(objectName="info", wordWrap=True)
+        self.names_button = QPushButton("Settings → Game data")
+        self.names_button.setProperty("role", "secondary")
+        self.names_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.names_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.names_button.setToolTip("Opens the main window there. Nothing is downloaded yet.")
+        self.names_button.clicked.connect(self.game_data_clicked.emit)
+        names_row.addWidget(self.names_label, 1)
+        names_row.addWidget(self.names_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.names_box.hide()
+        layout.addWidget(self.names_box)
         # v0.25.4: item text that isn't recognised can be kept for a later fix, from the
         # text this key press already read (no second copy, no clipboard read)
         self.unrecognised_box = QWidget()
@@ -2154,6 +2171,7 @@ class PriceWindow(QWidget):
         self._retire_unique_picker()
         if not self.names_running:   # an earlier update's result was about the earlier item
             self.names_text, self.names_ok = "", None
+        self._show_names_line()
         self.league = league
         self._set_heading()
         self.title.setText(view.title)
@@ -2259,6 +2277,7 @@ class PriceWindow(QWidget):
         self.notes.setText(note)   # the price key's one-time note (1.0.0.41), if due
         self.notes.setVisible(bool(note))
         self.unrecognised_box.hide()
+        self.names_box.hide()
         self.chips_layout.clear()
         self.chip_widgets = {}
         self.row_widgets = {}
@@ -2604,7 +2623,7 @@ class PriceWindow(QWidget):
         message = Label(ex.message or "Priced on the Currency Exchange (no trade search).",
                         objectName="faint", wordWrap=True)
         grid.addWidget(message, line, 0, 1, 2)
-        if not ex.known:
+        if not ex.known and not view.names_missing:   # else the line above says it
             grid.addWidget(self._names_hint(), line + 1, 0, 1, 2)
 
     def _names_hint(self) -> QWidget:
@@ -2612,11 +2631,8 @@ class PriceWindow(QWidget):
         box = QWidget()
         row = QHBoxLayout(box)
         row.setContentsMargins(0, 2, 0, 0)
-        if self.names_running:
-            text = f"Updating item names: {self.names_text}"
-        elif self.names_ok:
-            text = ("Item names updated. Press the price-check key on the item again "
-                    "to price it.")
+        if self.names_running or self.names_ok:
+            text = self._names_state()
         elif self.names_ok is False and self.names_text:
             text = self.names_text
         else:
@@ -2630,11 +2646,25 @@ class PriceWindow(QWidget):
             button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
             button.setToolTip("Updates the Currency Exchange item names (as Settings → Update "
                               "item names): recent exchange hours, the community wiki and "
-                              "RePoE. Takes about a minute; nothing is priced by itself.")
+                              "RePoE. Takes a few minutes; nothing is priced by itself.")
             button.clicked.connect(self.update_names_clicked.emit)
             row.addWidget(button, 0, Qt.AlignmentFlag.AlignTop)
         self.names_hint_label = hint
         return box
+
+    def _names_state(self) -> str:
+        return (f"Updating item names: {self.names_text}" if self.names_running else
+                "Item names updated. Press the price-check key on the item again to price it.")
+
+    def _show_names_line(self) -> None:
+        """The line about missing item names, or how their update goes (1.0.20.8)."""
+        there = self.view is not None and self.view.names_missing
+        self.names_box.setVisible(there)
+        if there:
+            under_way = self.names_running or bool(self.names_ok)
+            self.names_label.setText(self._names_state() if under_way else
+                                     "Item names are missing, so currency isn't recognised by name.")
+            self.names_button.setVisible(not under_way)
 
     def show_saved_text(self, text: str, ok: bool) -> None:
         """The result of "Save item text" (the button stays off after a save)."""
@@ -2645,7 +2675,11 @@ class PriceWindow(QWidget):
     def set_names_update(self, text: str, running: bool, ok: bool | None) -> None:
         """The item names update's state (it runs in the app, started here or in Settings)."""
         self.names_text, self.names_running, self.names_ok = text, running, ok
-        if (self.isVisible() and self.view is not None and self.view.exchange is not None
+        if self.view is not None and self.view.names_missing:
+            self._show_names_line()
+            if self.isVisible():
+                self._fit()
+        elif (self.isVisible() and self.view is not None and self.view.exchange is not None
                 and not self.view.exchange.known):
             self.update_exchange()
 

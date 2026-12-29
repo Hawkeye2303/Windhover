@@ -17,6 +17,10 @@ again; older entries have none. The file's "version" is 2 from then on; before t
 save of a version 1 file it is copied once to userdata/backups/ (CLAUDE.md section 6 "Data
 format changes"). Main (v0.56.x) reads a version 2 file (it ignores the new key), but drops
 the builder states when it saves.
+Since 1.0.20.5 `builder` also holds "texts", the picked mods' texts in the order of the state's
+"mods": the picks are positions in the regex data, which other data numbers differently. Entries
+without them are read as before; 1.0.20 keeps the key and doesn't use it. The file is copied once
+before the first save that writes them.
 No Qt, no network, no clipboard here.
 """
 import json
@@ -125,6 +129,11 @@ class RegexStore:
         self.file_format = FORMAT
         """The format of the file as it was read (1 before v0.60.0)."""
         self.load()
+        self._texts = self._with_texts()
+        """The file holds texts of picked mods (since 1.0.20.5)."""
+
+    def _with_texts(self) -> bool:
+        return any("texts" in entry.builder for entry in self.entries)
 
     def load(self) -> None:
         self.entries, self.load_error = [], ""
@@ -153,18 +162,20 @@ class RegexStore:
             self.load_error = ""
         if self.file_format < FORMAT and self.path.is_file():
             self.backup_old_format()
-        self.file_format = FORMAT
+        elif not self._texts and self._with_texts() and self.path.is_file():
+            self.backup_old_format("1.0.20.5")
+        self.file_format, self._texts = FORMAT, self._with_texts()
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"version": FORMAT,
                                    "entries": [asdict(e) for e in self.entries]},
                                   indent=1, ensure_ascii=False), encoding="utf-8")
         tmp.replace(self.path)
 
-    def backup_old_format(self) -> Path | None:
+    def backup_old_format(self, version: str = "0.60.0") -> Path | None:
         """Copy the file as an older version wrote it to backups/ beside it, once
         ("regex.before-v0.60.0-<date>.json"; a copy already there is kept)."""
         folder = self.path.parent / "backups"
-        target = folder / f"{self.path.stem}.before-v0.60.0-{date.today().isoformat()}.json"
+        target = folder / f"{self.path.stem}.before-v{version}-{date.today().isoformat()}.json"
         if target.exists():
             return None
         folder.mkdir(parents=True, exist_ok=True)
