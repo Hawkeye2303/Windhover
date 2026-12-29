@@ -189,6 +189,10 @@ class browser_install(Protocol):
     """{browser: where its entry goes}, the browsers Install writes an entry for."""
     SHARED_KEYS: dict
     """{browser: the one of BROWSERS whose entry it reads too}."""
+    FIREFOX: bool
+    """Firefox is one of BROWSERS: Install also makes the add-on's file for it."""
+    INSTALL_NOTE: str
+    """What Install writes and where, for Settings (rich text)."""
     BAT_NAME: str
     """The start file's name."""
     BAD_PATH_CHARS: str

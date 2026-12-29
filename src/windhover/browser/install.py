@@ -18,13 +18,15 @@ form and the browsers' entries are the system's `browser_install` part.
 from __future__ import annotations
 
 import json
+import logging
+import shutil
 import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
 from .. import system
-from . import messages
+from . import firefox, messages
 
 MANIFEST_NAME = messages.HOST_NAME + ".json"
 
@@ -44,12 +46,34 @@ def extension_folder(frozen: bool | None = None, executable: str | Path | None =
     tools/build_installer.bat, replaced by every update), else the older
     <program folder>\\_internal\\extension (v1.0.0.5, still shipped for anyone who
     loaded it from there)."""
-    from ..config.paths import BUNDLE_ROOT, FROZEN
+    from ..config.paths import BUNDLE_ROOT, FROZEN, INSTALLED, USERDATA_DIR
+    if frozen is None and INSTALLED and not FROZEN:
+        # a Flatpak: the browser can't see into it, and its own folder moves with every update
+        copy = USERDATA_DIR / EXTENSION_FOLDER
+        if copy.is_dir():
+            _copy_files(BUNDLE_ROOT / "extension", copy)
+        return copy
     if FROZEN if frozen is None else frozen:
         shipped = Path(executable or sys.executable).parent / EXTENSION_FOLDER
         if (shipped / "manifest.json").is_file():
             return shipped
     return BUNDLE_ROOT / "extension"
+
+
+def _copy_files(shipped: Path, copy: Path) -> None:
+    """Makes `copy` the same as `shipped`; a file that already is stays untouched."""
+    wanted = {p.relative_to(shipped): p for p in shipped.rglob("*") if p.is_file()}
+    try:
+        for old in [p for p in copy.rglob("*") if p.is_file()]:
+            if old.relative_to(copy) not in wanted:
+                old.unlink()
+        for name, source in wanted.items():
+            target, data = copy / name, source.read_bytes()
+            if not target.is_file() or target.read_bytes() != data:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+    except OSError:   # the browser keeps the copy it has
+        logging.getLogger("windhover.browser").exception("the extension's folder can't be updated")
 
 
 def source_folder() -> Path:
@@ -114,6 +138,19 @@ class HostInstall:
     def manifest_path(self) -> Path:
         return self.folder / MANIFEST_NAME
 
+    @property
+    def firefox_manifest_path(self) -> Path:
+        return self.folder / f"firefox-{MANIFEST_NAME}"
+
+    def manifest_path_for(self, browser: str) -> Path:
+        """Firefox refuses a description with Chrome's `allowed_origins`, so it has its own."""
+        return self.firefox_manifest_path if browser == "Firefox" else self.manifest_path
+
+    @property
+    def xpi_path(self) -> Path:
+        """The add-on for Firefox and Zen, where the system has it."""
+        return self.folder / firefox.XPI_NAME
+
     def problem(self) -> str:
         """Why Install can't write a working host here, or ""."""
         if system.browser_install.missing:
@@ -152,18 +189,30 @@ class HostInstall:
                 "type": "stdio",
                 "allowed_origins": [messages.ALLOWED_ORIGIN]}
 
+    def firefox_manifest(self) -> dict:
+        data = self.manifest()
+        del data["allowed_origins"]
+        return data | {"allowed_extensions": [messages.FIREFOX_ID]}
+
+    def _manifests(self) -> dict[Path, dict]:
+        """The helper's descriptions this system's browsers need."""
+        found = {self.manifest_path: self.manifest()}
+        if system.browser_install.FIREFOX:
+            found[self.firefox_manifest_path] = self.firefox_manifest()
+        return found
+
     def state(self) -> State:
         problem = self.problem()
         try:
             files = (self.bat_path.read_bytes().decode("utf-8") == self.bat_text()
-                     and json.loads(self.manifest_path.read_text(encoding="utf-8"))
-                     == self.manifest())
+                     and all(json.loads(path.read_text(encoding="utf-8")) == data
+                             for path, data in self._manifests().items()))
         except (OSError, ValueError):
             files = False
         browsers = []
         for name, key in system.browser_install.BROWSERS.items():
             value = self.registry.get(key)
-            if value and Path(value) == self.manifest_path:
+            if value and Path(value) == self.manifest_path_for(name):
                 browsers.append(name)
         return State(files, tuple(browsers), problem)
 
@@ -175,19 +224,29 @@ class HostInstall:
             raise ValueError(problem)
         self.folder.mkdir(parents=True, exist_ok=True)
         self.bat_path.write_text(self.bat_text(), encoding="utf-8", newline="")
-        self.manifest_path.write_text(json.dumps(self.manifest(), indent=2),
-                                      encoding="utf-8")
-        for key in system.browser_install.BROWSERS.values():
-            self.registry.set(key, str(self.manifest_path))
+        self.bat_path.chmod(0o755)
+        for path, data in self._manifests().items():
+            path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        folder = extension_folder()
+        if not folder.exists():   # the Flatpak's copy, from now on kept up to date
+            from ..config.paths import BUNDLE_ROOT
+            _copy_files(BUNDLE_ROOT / "extension", folder)
+        if system.browser_install.FIREFOX:
+            firefox.write_xpi(folder, self.xpi_path)
+        for name, key in system.browser_install.BROWSERS.items():
+            self.registry.set(key, str(self.manifest_path_for(name)))
         return self.state()
 
     def remove(self) -> State:
         """Deletes both keys (only when they point at our manifest) and the two files."""
-        for key in system.browser_install.BROWSERS.values():
+        for name, key in system.browser_install.BROWSERS.items():
             value = self.registry.get(key)
-            if value is not None and Path(value) == self.manifest_path:
+            if value is not None and Path(value) == self.manifest_path_for(name):
                 self.registry.delete(key)
-        for path in (self.bat_path, self.manifest_path):
+        from ..config.paths import USERDATA_DIR
+        if extension_folder() == USERDATA_DIR / EXTENSION_FOLDER:   # the Flatpak's copy, nothing else
+            shutil.rmtree(USERDATA_DIR / EXTENSION_FOLDER, ignore_errors=True)
+        for path in (self.bat_path, self.manifest_path, self.firefox_manifest_path, self.xpi_path):
             try:
                 path.unlink()
             except FileNotFoundError:

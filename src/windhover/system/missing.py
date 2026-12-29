@@ -185,6 +185,8 @@ class discord:
 class browser_install:
     BROWSERS: dict = {}
     SHARED_KEYS: dict = {}
+    FIREFOX = False
+    INSTALL_NOTE = ""
     BAT_NAME = "host"
     BAD_PATH_CHARS = ""
 

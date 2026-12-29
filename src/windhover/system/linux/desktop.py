@@ -33,8 +33,10 @@ DIFFERENCES = (
     "<b>Path of Building:</b> its Flatpak's files and builds are read, never changed, and run with a "
     "LuaJIT of this system.",
     "<b>Start at login:</b> one file in <i>~/.config/autostart</i>, only while you have it ticked.",
-    "<b>Not available yet:</b> loot mode's key, the Runeshape prices, the browser extension's helper "
-    "and the Discord status.",
+    "<b>Browser extension:</b> for Firefox and Zen too. Its helper is started by <i>browser_host/host.sh</i> in "
+    "this tool's data folder. There is no registry: only when you click Install, each browser's own folder for "
+    "helpers gets one link to the helper's description. Remove deletes the links.",
+    "<b>Not available yet:</b> loot mode's key, the Runeshape prices and the Discord status.",
 )
 
 

@@ -174,11 +174,11 @@ function connect() {
   const p = port;
   p.onMessage.addListener(onHostMessage);
   p.onDisconnect.addListener(() => {
-    const error = chrome.runtime.lastError;
+    const error = chrome.runtime.lastError || p.error;   // Firefox tells it on the port
     if (port !== p) return;
     port = null;
     if (error) {
-      state.status = /not found|forbidden/i.test(error.message || "") ? "notInstalled"
+      state.status = /not found|forbidden|no such native/i.test(error.message || "") ? "notInstalled"
         : "hostError";
       state.diag.lastError = String(error.message || "").slice(0, 200);
       save();

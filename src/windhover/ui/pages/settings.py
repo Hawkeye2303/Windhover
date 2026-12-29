@@ -1020,12 +1020,7 @@ class SettingsPage(QWidget):
                               stretch_at=2), self.browser_state, self.browser_contact,
               self.browser_note)
         if not system.browser_install.missing:
-            keys = "; ".join(f"HKCU\\{key}" for key in system.browser_install.BROWSERS.values())
-            s.add(_hint("<b>Install</b> writes a small start file and the helper's description "
-                        "into userdata/browser_host and one registry entry per browser for your "
-                        f"Windows user: {keys}. Brave reads Chrome's entry. No administrator "
-                        "rights. <b>Remove</b> takes all of it away again. If you move this "
-                        "tool's folder, click Install again.", rich=True))
+            s.add(_hint(system.browser_install.INSTALL_NOTE, rich=True))
         # 1.0.1.14: the steps in Chrome, Edge or Brave, and the folder they end with
         # (1.0.1.16: Install as step 1, Brave named)
         s.part("Load it in Chrome, Edge or Brave")
@@ -1051,6 +1046,8 @@ class SettingsPage(QWidget):
               _hint("After an update of this tool, press <b>Reload</b> on the extension in "
                     "chrome://extensions (edge://, brave://): the browser keeps the old one "
                     "until then. This page says so when it sees an older one.", rich=True))
+        if system.browser_install.FIREFOX:
+            self._add_firefox(s)
         s.part("Using it")
         s.add(_hint("Pin the extension (the puzzle piece in the toolbar). Its badge: "
                     "green with the number of listings passed on, amber when this tool isn't "
@@ -1067,6 +1064,28 @@ class SettingsPage(QWidget):
                     "Browser extension."))
         self.browser_contact.setTextFormat(Qt.TextFormat.PlainText)
         s.finish()
+
+    def _add_firefox(self, s) -> None:
+        """How the add-on gets into Firefox or Zen (browser/firefox.py makes its file)."""
+        s.part("Load it in Zen or Firefox")
+        xpi = self.app.browser_install().xpi_path
+        path = _hint(str(xpi))
+        path.setTextFormat(Qt.TextFormat.PlainText)
+        path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        show = kit.button("Open add-on folder", "", tip="Opens the folder with the add-on's file")
+        show.clicked.connect(lambda: self._show_folder(xpi.parent))
+        s.add(_hint("1. Click <b>Install</b> above. It also makes this file:", rich=True), path,
+              kit.BaselineRow(show, spacing=12, stretch_at=1),
+              _hint("2. <b>Zen</b> only: open <b>about:config</b> and set "
+                    "<b>xpinstall.signatures.required</b> to false. From then on Zen takes any add-on "
+                    "without Mozilla's signature, not only this one.", rich=True),
+              _hint("3. <b>Zen</b>: open <b>about:addons</b>, click the gear, <b>Install Add-on From "
+                    "File</b>, and pick the file.", rich=True),
+              _hint("<b>Firefox</b> takes only signed add-ons, and this one isn't signed. It can be "
+                    "loaded until Firefox closes: open <b>about:debugging#/runtime/this-firefox</b>, click "
+                    "<b>Load Temporary Add-on</b> and pick the file.", rich=True),
+              _hint("Then open the trade site in a new tab: one that was already open may not get the "
+                    "buttons. After an update of this tool, do steps 1 and 3 again."))
 
     def _install_browser(self) -> None:
         try:

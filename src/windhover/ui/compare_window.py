@@ -921,8 +921,9 @@ def place_card(size: QSize, taken: list[QRect], area: QRect, near: QRect | None,
     return clamp(QRect(start - step, area.top() + step, w, h), area)
 
 
-BROWSER_CLASSES = ("Chrome_WidgetWin_1",)
-"""The window class of Chrome's, Edge's and Brave's browser windows."""
+BROWSER_CLASSES = ("Chrome_WidgetWin_1",
+                   "Google-chrome", "Chromium", "Microsoft-edge", "Brave-browser", "firefox", "zen")
+"""The window class of Chrome's, Edge's and Brave's browser windows; the second line: on X11."""
 BROWSER_GAP = 16
 """Pixels between the browser's right edge and a window opened from a Compare click."""
 BROWSER_TOP = 110

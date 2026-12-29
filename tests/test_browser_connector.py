@@ -428,6 +428,7 @@ class NoHelperHereTests(unittest.TestCase):
 
 class InstallTests(unittest.TestCase):
     def setUp(self):
+        system_fakes.use(self, browser_install=windows)
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
@@ -1371,6 +1372,7 @@ class AppRoutingTests(PanelBase):
         self.assertEqual(panel.listings, [])
 
     def test_settings_install_and_remove(self):
+        system_fakes.use(self, browser_install=windows)
         app, panel = self.open()
         root = Path(self._dir.name)
         python = root / "python.exe"

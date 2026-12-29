@@ -21,6 +21,10 @@ def imports(path: Path) -> set[str]:
     return found
 
 
+LOCAL_SOCKETS = ("system/linux/browser_host.py",)
+"""Linux' named pipes are sockets with a file's name: the only modules that open one."""
+
+
 class PricingRuleTests(unittest.TestCase):
     def test_no_background_work_in_pricing(self):
         """No timers or threads: every request comes from a call made for a user action."""
@@ -47,8 +51,14 @@ class PricingRuleTests(unittest.TestCase):
         for path in SRC.rglob("*.py"):
             if path == PRICING / "http.py":
                 continue
+            text = path.read_text(encoding="utf-8")
+            local = path.relative_to(SRC).as_posix() in LOCAL_SOCKETS
+            if local:   # a file on this PC, never an address
+                self.assertEqual(text.count("socket.socket("), text.count("socket.socket(socket.AF_UNIX"))
+                self.assertNotIn("create_connection", text)
             for module in imports(path):
-                self.assertFalse(module.startswith(("urllib.request", "http.client", "socket")),
+                self.assertFalse(module.startswith(("urllib.request", "http.client", "socket"))
+                                 and not (local and module == "socket"),
                                  f"{path.relative_to(SRC)} imports {module}")
 
     def test_name_sources_only_for_the_names_update(self):
