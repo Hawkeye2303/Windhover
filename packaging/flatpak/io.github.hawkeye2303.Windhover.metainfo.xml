@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.hawkeye2303.Windhover</id>
+  <name>Windhover</name>
+  <summary>Price checks, maps and builds over your game</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.github.hawkeye2303">
+    <name>The Windhover contributors</name>
+  </developer>
+  <description>
+    <p>An overlay for Path of Exile 2: price checks, the currency exchange, a build comparison
+    with your own Path of Building, regex builders and map tracking. Each action comes from your
+    own key press.</p>
+    <p>The Linux version is experimental and needs an X11 session.</p>
+    <p>This product isn't affiliated with or endorsed by Grinding Gear Games in any way.</p>
+  </description>
+  <launchable type="desktop-id">io.github.hawkeye2303.Windhover.desktop</launchable>
+  <url type="homepage">https://github.com/Hawkeye2303/Windhover</url>
+  <url type="bugtracker">https://github.com/Hawkeye2303/Windhover/issues</url>
+  <url type="vcs-browser">https://github.com/Hawkeye2303/Windhover</url>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/Hawkeye2303/Windhover/main/docs/images/session.png</image>
+      <caption>The current session</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/Hawkeye2303/Windhover/main/docs/images/price-check.png</image>
+      <caption>A price check</caption>
+    </screenshot>
+  </screenshots>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <!-- the build puts the app's version and the day in -->
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>

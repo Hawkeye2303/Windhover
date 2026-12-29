@@ -101,7 +101,7 @@ can't be typed safely but there is a safe way of its own, the backend has a `sen
 | `path_of_building` | Finds Path of Building and opens its Lua library | Works | Missing | Works | Hard: it ships a Windows library |
 | `one_copy` | Tells an installer that Windhover runs | Works | Not needed | Not needed | None before there is a package |
 | `updates` | Starts the installer of a new version | Works | Missing | Missing | Hard: needs a package first |
-| `folders` | Where an installed copy keeps its data | Works | Not needed from source | Works | Easy, with a package |
+| `folders` | Where an installed copy keeps its data | Works | Not needed from source | Works | Easy, with a package: the [Flatpak](../packaging/flatpak/README.md) |
 | `desktop` | Names, tray icon, key names, the words on "What this tool reads" | Works | Works, two answers missing | Works, two answers missing | Easy, and a good first one |
 
 These are shared and have no part: only one copy runs at a time, the check for a new version (without
