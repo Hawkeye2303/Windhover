@@ -104,26 +104,7 @@ if not getattr(socket, "_tests_blocked", False):
 
     _run = unittest.TestCase.run
 
-    def _fonts_as_found():
-        """The offscreen test platform has no fonts, only Qt's fallback. A theme's own font
-        (themes.BUNDLED) would be the only one from then on, used for every theme, so whether a
-        later layout test passes would depend on what ran before it (1.0.19.7). Where the
-        system's fonts are there, as on a player's PC, nothing is done."""
-        themes = sys.modules.get("windhover.ui.themes")
-        if themes is None:
-            return
-        from PySide6.QtGui import QFontDatabase, QGuiApplication
-        if QGuiApplication.instance() is None:
-            return
-        found = set(QFontDatabase.families())
-        if found and found <= set(themes.BUNDLED):
-            QFontDatabase.removeAllApplicationFonts()
-            for cached in (themes._load_bundled, themes._family, themes._styles,
-                           themes._made_font):
-                cached.cache_clear()
-
     def _run_checked(self, result=None):
-        self.addCleanup(_fonts_as_found)   # registered first, so it runs last
         start = len(BLOCKED)
 
         def check():
@@ -131,7 +112,7 @@ if not getattr(socket, "_tests_blocked", False):
             if tried:
                 raise AssertionError("this test tried to reach the network (blocked): "
                                      + ", ".join(tried))
-        self.addCleanup(check)   # registered before the test's own, so it runs after them
+        self.addCleanup(check)   # registered first, so it runs after the test's own
         return _run(self, result)
     unittest.TestCase.run = _run_checked
 
@@ -203,3 +184,23 @@ if MADE_UP:
 
     _system._table.update({"picture": _system._stand_ins.picture, "text_recognition": _Reader})
     _system.use(None)
+
+
+# --- No theme's own font where the system has none (1.0.19.7) -----------------------------
+# The offscreen test platform has no fonts, only Qt's fallback, in which every theme is
+# measured. A theme's own font (themes.BUNDLED) would be the only one from then on, for every
+# theme and window, so whether a later layout test passes would depend on what ran before it.
+# Where the system's fonts are there, as on a player's PC and in the layout checks that run
+# with Windows' fonts, it is loaded as in the app. (Loading it: tests/test_theme_cyber.py.)
+try:
+    from windhover.ui import themes as _themes
+except ImportError:   # without PySide6 the tests of windows are skipped
+    pass
+else:
+    _load_bundled = _themes._load_bundled
+
+    def _load_beside_the_systems(family):
+        if _themes.QFontDatabase.families():
+            _load_bundled(family)
+
+    _themes._load_bundled = _load_beside_the_systems

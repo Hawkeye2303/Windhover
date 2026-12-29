@@ -15,8 +15,36 @@ class CyberTokenTests(unittest.TestCase):
     def setUpClass(cls):
         cls.qt = QApplication.instance() or QApplication([])
 
-    def test_every_bundled_font_is_there_with_its_licence_and_loads(self):
+    @staticmethod
+    def loaded(family) -> list:
+        """The family the app takes, and whether it is there then: in a process of its own, as
+        the font would stay for the tests after this one (tests/__init__.py)."""
+        import json
+        import os
+        import subprocess
+        import sys
+        code = ("import json, sys; from PySide6.QtGui import QFontDatabase, QGuiApplication; "
+                "app = QGuiApplication([]); from windhover.ui import themes; "
+                "family = themes._family((sys.argv[1], 'Segoe UI')); "
+                "print(json.dumps([family, sys.argv[1] in QFontDatabase.families()]))")
+        env = dict(os.environ, QT_QPA_PLATFORM="offscreen",
+                   PYTHONPATH=str(tests.FIXTURES.parents[1] / "src"))
+        done = subprocess.run([sys.executable, "-c", code, family], capture_output=True,
+                              text=True, env=env, timeout=120)
+        return json.loads(done.stdout.strip().splitlines()[-1]) if done.stdout else [done.stderr]
+
+    def test_no_test_leaves_the_font_as_the_only_one(self):
+        """tests/__init__.py: without the system's fonts it isn't loaded in the tests."""
         from PySide6.QtGui import QFontDatabase
+        from windhover.ui import themes
+        before = QFontDatabase.families()
+        themes._family.cache_clear()
+        themes._made_font.cache_clear()
+        themes.make_font(themes.THEMES["cyberpunk"].fonts["body"])
+        if not before:
+            self.assertEqual(QFontDatabase.families(), [])
+
+    def test_every_bundled_font_is_there_with_its_licence_and_loads(self):
         from windhover.ui import themes
         for family, files in themes.BUNDLED.items():
             with self.subTest(family=family):
@@ -24,8 +52,7 @@ class CyberTokenTests(unittest.TestCase):
                     self.assertTrue((themes.FONT_FILES / f"{name}.ttf").is_file(), name)
                 licence = themes.FONT_FILES / f"OFL-{family.replace(' ', '')}.txt"
                 self.assertIn("SIL OPEN FONT LICENSE", licence.read_text(encoding="utf-8"))
-                self.assertEqual(themes._family((family, "Segoe UI")), family)
-                self.assertIn(family, QFontDatabase.families())
+                self.assertEqual(self.loaded(family), [family, True])
 
     def test_an_install_from_source_carries_the_fonts_and_breachs_pictures(self):
         """pyproject.toml names their folders (1.0.19.5, 1.0.19.7): `assets/*` alone leaves
@@ -64,27 +91,6 @@ class CyberTokenTests(unittest.TestCase):
             self.assertGreaterEqual(themes.contrast(t.accent, ground), 3.0)
 
 
-@unittest.skipIf(QApplication is None, "PySide6 not installed (use the .venv interpreter)")
-class FontsAsFoundTests(unittest.TestCase):
-    def test_a_test_leaves_no_font_behind(self):
-        """tests/__init__.py: a font a test loaded isn't the next test's only one."""
-        from PySide6.QtGui import QFontDatabase
-        from windhover.ui import themes
-        qt = QApplication.instance() or QApplication([])
-        before = QFontDatabase.families()
-
-        class Loads(unittest.TestCase):
-            def runTest(self):
-                themes.make_font(themes.THEMES["cyberpunk"].fonts["body"])
-                self.assertIn("Chakra Petch", QFontDatabase.families())
-        result = unittest.TestResult()
-        Loads().run(result)
-        self.assertEqual((result.errors, result.failures), ([], []))
-        if not before:
-            self.assertEqual(QFontDatabase.families(), [])
-        self.assertIsNotNone(qt)
-
-
 class CyberWindowTests(UiTestCase):
     @tests.needs_regex_data
     def test_its_font_moves_nothing_in_the_other_themes(self):
@@ -105,8 +111,6 @@ class CyberWindowTests(UiTestCase):
         page.show_view("waystone")
         self.qt.processEvents()
         mods = page.builder.mods
-        # measured before Cyberpunk's font is loaded: on the test platform it is then the
-        # only one (tests/__init__.py)
         ranges = [r.spec.range_text for r in mods.rows.values() if r.spec.range_text]
         others = math.ceil(max(
             QFontMetricsF(themes.THEMES[k].font("figureSmall")).horizontalAdvance(x)
