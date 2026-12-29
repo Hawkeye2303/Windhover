@@ -197,8 +197,10 @@ class HotkeyManager:
         for i, (action, key) in enumerate(sorted(optional.items()), start=first):
             self._hotkeys[i] = (action, parse_hotkey(key))
         self._optional = {i for i in range(first, first + len(optional))}
-        self._hook_only = {i for i, (_, key) in self._hotkeys.items() if key.vk in SENT_VKS}
-        """Keys we send ourselves: caught by the keyboard hook only (SENT_VKS)."""
+        self._hook_only = {i for i, (_, key) in self._hotkeys.items()
+                           if key.vk in SENT_VKS and not getattr(backend, "own_keys_pass", False)}
+        """Keys we send ourselves: caught by the keyboard hook only (SENT_VKS), unless the backend
+        can register them and still let our own through to the game (`own_keys_pass`)."""
         self._enabled: set[int] = set()
         self._registered: set[int] = set()
         self._hooked: set[int] = set()

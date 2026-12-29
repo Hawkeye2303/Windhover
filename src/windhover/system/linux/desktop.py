@@ -9,7 +9,8 @@ DIFFERENCES = (
     "title and class only. Whether the game is open is asked the same way.",
     "<b>Keyboard:</b> there is no keyboard hook and no helper process. While the game is in front, "
     "this tool's hotkeys are taken from the X server (<i>XGrabKey</i>), which reports only those and "
-    "keeps them from the game. In a Wayland session they are off.",
+    "keeps them from the game. In a Wayland session they are off. Loot mode's Ctrl+Alt+C is taken only "
+    "while loot mode is on, and given back for the moment this tool sends its own copy.",
     "<b>Input to the game:</b> one item copy per key press, sent with the X server's test "
     "keys (<i>XTEST</i>), and only when the game's window has the keyboard at that moment. When you "
     "press a hotkey, its own key is also let go for the game, so that the game doesn't take it for held.",
@@ -33,7 +34,7 @@ DIFFERENCES = (
     "<b>Path of Building:</b> its Flatpak's files and builds are read, never changed, and run with a "
     "LuaJIT of this system.",
     "<b>Start at login:</b> one file in <i>~/.config/autostart</i>, only while you have it ticked.",
-    "<b>Not available yet:</b> loot mode's key, the Runeshape prices, the browser extension's helper "
+    "<b>Not available yet:</b> the Runeshape prices, the browser extension's helper "
     "and the Discord status.",
 )
 

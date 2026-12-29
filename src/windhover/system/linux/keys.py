@@ -6,7 +6,9 @@ hotkeys/manager.py's.
   while the game is in front. The X server keeps those from the game and tells of no other key.
 - One item copy: XTest key events. They go to the window with the keyboard (programs
   may ignore XSendEvent's, and the game under Proton does), so that is looked at right before: it must
-  be the window `foreground_window` told of, or one inside it.
+  be the window `foreground_window` told of, or one inside it. A taken combination would catch these too
+  (loot mode's is the game's own Ctrl+Alt+C), so one with a key we are about to send is given back
+  first and taken again right after.
 - The chat command /hideout is pasted (paste.py): its letters would be real key presses, and if the
   chat didn't open each could do something in the game. Typed text is never sent.
 - Presses while the Ritual or Runeshape prices show: XInput2's raw events, a copy of each press; the
@@ -84,6 +86,7 @@ class X11Backend:
     """HotkeyManager's backend (the methods of ../windows/keys.py Win32Backend)."""
     send_refused = "The copy key couldn't be sent (nothing was sent to the game)"
     action_notes = {"hideout": HIDEOUT_NOTE}
+    own_keys_pass = True   # send_to gives a taken key back while we send it
 
     def __init__(self, x: X11 | None = None):
         self.x = x if x is not None else X11.shared()
@@ -166,8 +169,15 @@ class X11Backend:
             return 0
         if first is not None:
             first()
+        sent = {keycode for keycode, _ in strokes}
+        ours = [(code, _state(modifiers)) for code, modifiers, _ in self._keys.values() if code in sent]
+        for key in ours:
+            self.x.ungrab(*key)
         for stroke in strokes:
             self.x.send_key(*stroke)
+        for key in ours:
+            if not self.x.grab(*key):
+                log.warning("a hotkey was taken by another program while the copy was sent")
         self.x.flush()
         return len(events)
 
@@ -199,8 +209,8 @@ def backend() -> X11Backend:
     return X11Backend()
 
 
-NO_SHARED_KEY = ("Loot mode isn't available on Linux yet: its key is the game's own Ctrl+Alt+C, "
-                 "which the X server would keep from the game.", "Not on Linux yet: loot off")
+NO_SHARED_KEY = ("Loot mode's key, Ctrl+Alt+C, is in use by another program: loot mode stays off.",
+                 "Ctrl+Alt+C in use: loot off")
 
 
 def hook() -> None:
