@@ -40,7 +40,9 @@ class keys(Protocol):
         can't do safely: its key is left to the game, and Settings and the setup show the sentence;
         `send_command(command)`, its own way to send a chat command where typing one isn't safe (at
         once or in steps, but never twice, and it ignores a press while one runs); `action_notes`,
-        {action: a sentence Settings and the setup add to what it does}; a
+        {action: a sentence Settings and the setup add to what it does}; `own_keys_pass`, True when
+        a hotkey on a key this tool sends itself (loot mode's Ctrl+Alt+C) can be registered and its own
+        copy still reaches the game; a
         `press_window(listen, unlisten)`, for closing the Runeshape prices at the next press:
         open(send, button) sends [(Windows key code, down, extra), or None for a mouse button]
         from any thread, close() ends it, and it runs only in between (ui/press_watch.py)."""

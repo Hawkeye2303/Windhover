@@ -19,7 +19,7 @@ from windhover.hotkeys.chat import chat_command_events  # noqa: E402
 from windhover.hotkeys.clipboard import ClipboardBusy  # noqa: E402
 from windhover.hotkeys.copy import item_copy_batches  # noqa: E402
 from windhover.hotkeys.game_window import GameWindowMatcher  # noqa: E402
-from windhover.hotkeys.manager import ACTIONS, HotkeyManager  # noqa: E402
+from windhover.hotkeys.manager import ACTIONS, LOOT_KEY, HotkeyManager  # noqa: E402
 from windhover.hotkeys.own_input import MOD_CONTROL, OWN_INPUT_MARKER  # noqa: E402
 from windhover.system.linux import (clipboard, folders, game_log, game_windows, keys, login,  # noqa: E402
                                     mouse, paste, path_of_building, processes)
@@ -204,6 +204,34 @@ class KeyTests(XTest):
         sent = [c[1:] for c in self.x.calls]
         self.assertEqual(sent, [(0xE9, True), (ord("c"), True), (ord("c"), False), (0xE9, False)])
 
+    def test_loot_modes_key_lets_our_own_copy_through(self):
+        """It is the copy's own Ctrl+Alt+C: given back while we send ours, or it would come to us."""
+        both = x11.CONTROL | x11.ALT
+        manager = HotkeyManager(self.backend, GameWindowMatcher(frozenset({GAME[0]}), frozenset({GAME[1]})),
+                                {"price_check": "Ctrl+D"}, optional={"loot_copy": LOOT_KEY})
+        self.backend.listen(manager.on_hotkey)
+        self.backend.clipboard_sequence = lambda: 0
+        manager.update_focus()
+        self.assertNotIn(("grab", ord("c"), both), self.x.calls)   # off: the game's alone
+        self.x.down = {0xFFE3, 0xFFE9}
+        for on_key in ((ord("d"), x11.CONTROL), (ord("c"), both)):   # a price check, then a loot press
+            self.assertTrue(manager.set_enabled("loot_copy", True))
+            self.x.calls.clear()
+            self.x.key_pressed.emit(*on_key)
+            self.assertEqual(self.x.calls, [
+                ("key", on_key[0], False), ("keyboard free",), ("ungrab", ord("c"), both),
+                ("key", ord("c"), True), ("key", ord("c"), False), ("grab", ord("c"), both)])
+        self.x.calls.clear()
+        manager.set_enabled("loot_copy", False)
+        self.assertEqual(self.x.calls, [("ungrab", ord("c"), both)])
+
+    def test_loot_modes_key_in_another_programs_hands(self):
+        self.x.taken = {(ord("c"), x11.CONTROL | x11.ALT)}
+        manager = HotkeyManager(self.backend, GameWindowMatcher(frozenset({GAME[0]}), frozenset({GAME[1]})),
+                                {}, optional={"loot_copy": LOOT_KEY})
+        manager.update_focus()
+        self.assertFalse(manager.set_enabled("loot_copy", True))
+
     def test_a_keyboard_without_one_of_the_copys_keys(self):
         self.x.lacks = {ord("c")}
         press, _ = item_copy_batches(ctrl_held=False, alt_held=False)
@@ -219,7 +247,7 @@ class KeyTests(XTest):
     def test_only_linux_pastes_a_chat_command(self):
         for name in ("windows", "macos"):
             source = (Path(keys.__file__).parents[1] / name / "keys.py").read_text(encoding="utf-8")
-            for word in ("send_command", "action_notes", "not_offered"):
+            for word in ("send_command", "action_notes", "not_offered", "own_keys_pass"):
                 self.assertNotIn(word, source, name)
         self.assertIn("clears what you had copied", keys.X11Backend.action_notes["hideout"])
 

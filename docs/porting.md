@@ -84,7 +84,7 @@ can't be typed safely but there is a safe way of its own, the backend has a `sen
 | Part | What it does | Windows | macOS | Linux (X11) | Work on Linux |
 |---|---|---|---|---|---|
 | `keys`: game window | Is the game open, and is it in front? | Works | Works | Works | Easy: `_NET_ACTIVE_WINDOW` and the window's class |
-| `keys`: hotkeys | A few keys, only while the game is in front | Works | Works, but not loot mode's key | Works, but not loot mode's key | Medium: `XGrabKey` |
+| `keys`: hotkeys | A few keys, only while the game is in front | Works | Works, but not loot mode's key | Works; loot mode's key: untested | Medium: `XGrabKey` |
 | `keys`: sending | One item copy or one chat command | Works | Works | Works for the item copy; `/hideout` is pasted: untested | Hard: see "Open points" |
 | `keys`: any press | Closes the prices drawn over the game | Works | Missing | Works | Medium: XInput2, only while prices show |
 | `keyboard_helper` | Keeps our keys from the game where registering them doesn't | Works | Not needed | Not needed | None if `XGrabKey` is enough |
