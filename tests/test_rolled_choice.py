@@ -262,5 +262,44 @@ class RealCopyTests(unittest.TestCase):
                       "{ Unique Modifier }\nGrants Moderate Tumble Affinity", text)
 
 
+FROM_NOTHING = """Item Class: Jewels
+Rarity: Unique
+From Nothing
+Diamond
+--------
+Limited to: 1
+Radius: Small
+--------
+Item Level: 81
+--------
+{ Unique Modifier }
+Passives in Radius of Whispers of Doom() can be Allocated
+without being connected to your tree — Unscalable Value
+--------
+Corrupted
+"""
+"""Rebuilt from a player's screenshot of the item and the price window (NOT a real copy)."""
+
+
+class EmptyMarkerTests(unittest.TestCase):
+    """From Nothing's keystone is followed by an empty "()": its lines matched nothing, so their
+    tick boxes couldn't be clicked."""
+
+    def test_from_nothing_is_searched_by_its_keystone(self):
+        ident = "explicit.stat_2422708892|47759"
+        stats = TradeStats.from_data({"result": [{
+            "id": "explicit", "label": "Explicit",
+            "entries": [{"id": ident, "type": "explicit",
+                         "text": "Passives in Radius of Whispers of Doom can be Allocated\n"
+                                 "without being connected to your tree"}]}]})
+        item = parse_item(FROM_NOTHING)
+        view = build_price_view(item, None, stats)
+        rows = [r for r in view.rows if r.section == "Mods"]
+        self.assertEqual([(r.text, r.stat_id, r.searchable, r.enabled) for r in rows], [(
+            "Passives in Radius of Whispers of Doom can be Allocated "
+            "without being connected to your tree", ident, True, True)])
+        self.assertEqual([i for i, _ in stat_filters(item, view)], [ident])
+
+
 if __name__ == "__main__":
     unittest.main()
